@@ -57,7 +57,7 @@ router.put('/playlists/:id', session, requireMusic, async (req, res, next) => {
     const { id } = req.params;
     const { name, tracks } = req.body || {};
     if ((id !== 'new' && !validList(id)) || typeof name !== 'string' || !name.trim() || name.length > 100 ||
-        !Array.isArray(tracks) || !tracks.length || tracks.length > 1000 || !tracks.every(validTrack)) return res.sendStatus(400);
+        !Array.isArray(tracks) || (id === 'new' && !tracks.length) || tracks.length > 1000 || !tracks.every(validTrack)) return res.sendStatus(400);
     try {
         const accountId = req.user.id;
         const playlist = { id: id === 'new' ? randomUUID() : id, name: name.trim(), tracks };

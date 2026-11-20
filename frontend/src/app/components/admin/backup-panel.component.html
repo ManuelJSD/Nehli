@@ -1,0 +1,26 @@
+<section aria-labelledby="backup-title">
+  <h2 id="backup-title">Copias de seguridad</h2>
+  <p>La copia incluye datos de las cuentas. Guárdala en un lugar privado.</p>
+  <label for="backup-password">Contraseña de administrador</label>
+  <input id="backup-password" type="password" autocomplete="current-password" [(ngModel)]="password" [disabled]="busy">
+  <button type="button" [disabled]="busy || !password" (click)="exportBackup()">Exportar copia</button>
+
+  <label for="backup-file">Archivo para restaurar</label>
+  <input id="backup-file" type="file" accept=".json,application/json" #file [disabled]="busy" (change)="inspect(file)">
+  <ng-container *ngIf="preview as plan">
+    <dl class="counts">
+      <div *ngFor="let item of plan.counts | keyvalue">
+        <dt>{{ labels[item.key] }}</dt><dd>{{ item.value }} ({{ plan.replacements[item.key] || 0 }} se actualizarán)</dd>
+      </div>
+    </dl>
+    <p *ngIf="plan.conflict" role="alert">La copia contiene cuentas que entran en conflicto con las actuales.</p>
+    <ng-container *ngIf="!plan.conflict">
+      <p>Los registros y fichas con el mismo identificador se actualizarán y los demás datos se conservarán.</p>
+      <label><input type="checkbox" [(ngModel)]="confirmed" [disabled]="busy"> Confirmo que quiero aplicar esta copia</label>
+      <button type="button" [disabled]="busy || !confirmed || !password" (click)="restore()">Restaurar copia</button>
+    </ng-container>
+  </ng-container>
+  <p *ngIf="busy" role="status">Procesando copia…</p>
+  <p *ngIf="error" role="alert">{{ error }}</p>
+  <p *ngIf="status" role="status">{{ status }}</p>
+</section>

@@ -42,4 +42,45 @@ function decodeImage(value) {
     if (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') return { bytes, mime: 'image/webp' };
 }
 
-module.exports = { read, write, decodeImage };
+async function exportOverrides() {
+    const names = await fs.readdir(directory).catch(error => {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+    });
+    const entries = await Promise.all(names.filter(name => /^[a-f0-9]{64}\.json$/.test(name)).map(async name => [
+        name, JSON.parse(await fs.readFile(path.join(directory, name), 'utf8'))
+    ]));
+    return Object.fromEntries(entries);
+}
+
+async function restoreOverrides(rows) {
+    const previous = await exportOverrides();
+    const applied = [];
+    const put = async (name, value) => {
+        const target = path.join(directory, name);
+        if (value === undefined) return fs.unlink(target).catch(error => {
+            if (error.code !== 'ENOENT') throw error;
+        });
+        const temporary = target + '.' + randomUUID();
+        try {
+            await fs.writeFile(temporary, JSON.stringify(value), { flag: 'wx', mode: 0o600 });
+            await fs.rename(temporary, target);
+        } finally { await fs.unlink(temporary).catch(() => {}); }
+    };
+    const undo = async () => {
+        for (const name of applied.reverse()) await put(name, previous[name]);
+    };
+    await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+    try {
+        for (const [name, value] of Object.entries(rows)) {
+            await put(name, value);
+            applied.push(name);
+        }
+        return undo;
+    } catch (error) {
+        await undo();
+        throw error;
+    }
+}
+
+module.exports = { read, write, decodeImage, exportOverrides, restoreOverrides };

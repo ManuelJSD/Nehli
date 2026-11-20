@@ -1,5 +1,5 @@
 import { ActivatedRoute } from '@angular/router';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { exhaustMap, Subscription, takeWhile, timer } from 'rxjs';
 import { MusicAlbum, MusicPlaylist, MusicService, MusicTrack } from '../../services/music.service';
 import { MusicPlayerService } from '../../services/music-player.service';
@@ -42,6 +42,10 @@ export class MusicComponent implements OnInit, OnDestroy {
   libraryTracks = new Map<string, MusicTrack>();
   collectionError = '';
   collectionBusy = false;
+  listName = '';
+  pendingTrack?: MusicTrack;
+  targetList = '';
+  @ViewChild('choosePlaylist', { static: true }) private choosePlaylist!: ElementRef<HTMLDialogElement>;
   private readonly collectionRequests = new Subscription();
   private request?: Subscription;
 
@@ -106,20 +110,51 @@ export class MusicComponent implements OnInit, OnDestroy {
 
   trackLabel(id: string): string { return this.libraryTracks.get(id)?.title || 'Pista no disponible'; }
 
+  openList(list: MusicPlaylist): void { this.list = list; this.listName = list.name; }
+
+  chooseList(track: MusicTrack): void {
+    this.pendingTrack = track;
+    this.targetList = '';
+    this.loadCollection();
+    this.choosePlaylist.nativeElement.showModal();
+  }
+
+  addToList(): void {
+    const list = this.playlists.find(item => item.id === this.targetList);
+    if (list && this.pendingTrack) {
+      this.updateList(list, list.name, [...list.tracks, this.pendingTrack.id], () => this.choosePlaylist.nativeElement.close());
+    }
+  }
+
+  renameList(): void {
+    if (this.list && this.listName.trim()) this.updateList(this.list, this.listName, this.list.tracks);
+  }
+
+  removeTrack(index: number): void {
+    if (this.list) this.updateList(this.list, this.list.name, this.list.tracks.filter((_, position) => position !== index));
+  }
+
   moveTrack(index: number, direction: -1 | 1): void {
     const list = this.list;
     const target = index + direction;
     if (!list || target < 0 || target >= list.tracks.length || this.collectionBusy) return;
     const tracks = [...list.tracks];
     [tracks[index], tracks[target]] = [tracks[target], tracks[index]];
+    this.updateList(list, list.name, tracks);
+  }
+
+  private updateList(list: MusicPlaylist, name: string, tracks: string[], done?: () => void): void {
+    if (this.collectionBusy) return;
     this.collectionBusy = true;
-    this.collectionRequests.add(this.music.savePlaylist(list.id, list.name, tracks).subscribe({
+    this.collectionError = '';
+    this.collectionRequests.add(this.music.savePlaylist(list.id, name, tracks).subscribe({
       next: updated => {
         this.playlists = this.playlists.map(item => item.id === updated.id ? updated : item);
-        this.list = updated;
+        if (this.list?.id === updated.id) this.openList(updated);
         this.collectionBusy = false;
+        done?.();
       },
-      error: () => { this.collectionBusy = false; this.collectionError = 'No se pudo guardar el orden.'; }
+      error: () => { this.collectionBusy = false; this.collectionError = 'No se pudo guardar la lista.'; }
     }));
   }
 

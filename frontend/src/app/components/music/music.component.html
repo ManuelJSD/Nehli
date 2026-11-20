@@ -25,17 +25,24 @@
   <section *ngIf="view === 'collection'">
     <h2>Mis listas</h2>
     <div class="music-views">
-      <button class="music-button" type="button" *ngFor="let item of playlists" (click)="list = item">{{ item.name }}</button>
+      <button class="music-button" type="button" *ngFor="let item of playlists" (click)="openList(item)">{{ item.name }}</button>
     </div>
     <p *ngIf="!playlists.length">Puedes guardar la cola actual desde el reproductor.</p>
     <ng-container *ngIf="list as selected">
       <h3>{{ selected.name }}</h3>
       <button class="music-button primary" type="button" (click)="playCollection(selected.name, selected.tracks)">Reproducir lista</button>
+      <form class="list-edit" (ngSubmit)="renameList()">
+        <input name="listName" [(ngModel)]="listName" maxlength="100" aria-label="Nombre de la lista">
+        <button class="music-button" type="submit" [disabled]="collectionBusy || !listName.trim()">Renombrar</button>
+      </form>
       <ol class="track-list">
         <li class="collection-row" *ngFor="let id of selected.tracks; let i = index">
           <span>{{ trackLabel(id) }}</span>
           <button class="music-button" type="button" [disabled]="collectionBusy || i === 0" (click)="moveTrack(i, -1)" aria-label="Subir pista">↑</button>
           <button class="music-button" type="button" [disabled]="collectionBusy || i === selected.tracks.length - 1" (click)="moveTrack(i, 1)" aria-label="Bajar pista">↓</button>
+          <button class="music-button" type="button" [disabled]="collectionBusy" (click)="removeTrack(i)" aria-label="Quitar pista">
+            <i class="pi pi-times" aria-hidden="true"></i>
+          </button>
         </li>
       </ol>
     </ng-container>
@@ -44,6 +51,9 @@
     <ul class="track-list" *ngIf="favoriteTracks.length">
       <li class="collection-row" *ngFor="let track of favoriteTracks">
         <button class="track" type="button" (click)="playCollection(track.title, [track.id])">{{ track.title }}</button>
+        <button class="queue-add" type="button" (click)="chooseList(track)" [attr.aria-label]="'Añadir a lista: ' + track.title">
+          <i class="pi pi-list" aria-hidden="true"></i>
+        </button>
         <button class="queue-add" type="button" (click)="toggleFavorite(track)" [attr.aria-label]="'Quitar de favoritos: ' + track.title">♥</button>
       </li>
     </ul>
@@ -79,6 +89,7 @@
             <i class="pi pi-play" aria-hidden="true"></i>
           </button>
           <button type="button" class="queue-add" (click)="toggleFavorite(track)" [attr.aria-pressed]="favorites.has(track.id)" [attr.aria-label]="'Favorito: ' + track.title"><i class="pi" [ngClass]="favorites.has(track.id) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i></button>
+          <button type="button" class="queue-add" (click)="chooseList(track)" [attr.aria-label]="'Añadir a lista: ' + track.title" title="Añadir a lista"><i class="pi pi-list" aria-hidden="true"></i></button>
           <button type="button" class="queue-add" (click)="addTrack(track)"
                   [attr.aria-label]="'Añadir a la cola: ' + track.title" title="Añadir a la cola">
             <i class="pi pi-plus" aria-hidden="true"></i>
@@ -116,6 +127,7 @@
             <i class="pi pi-play" aria-hidden="true"></i>
           </button>
           <button type="button" class="queue-add" (click)="toggleFavorite(track)" [attr.aria-pressed]="favorites.has(track.id)" [attr.aria-label]="'Favorito: ' + track.title"><i class="pi" [ngClass]="favorites.has(track.id) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i></button>
+          <button type="button" class="queue-add" (click)="chooseList(track)" [attr.aria-label]="'Añadir a lista: ' + track.title" title="Añadir a lista"><i class="pi pi-list" aria-hidden="true"></i></button>
           <button type="button" class="queue-add" (click)="addTrack(track)"
                   [attr.aria-label]="'Añadir a la cola: ' + track.title" title="Añadir a la cola">
             <i class="pi pi-plus" aria-hidden="true"></i>
@@ -150,6 +162,7 @@
               <time>{{ duration(result.track.duration) }}</time>
             </button>
           <button type="button" class="queue-add" (click)="toggleFavorite(result.track)" [attr.aria-pressed]="favorites.has(result.track.id)" [attr.aria-label]="'Favorito: ' + result.track.title"><i class="pi" [ngClass]="favorites.has(result.track.id) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i></button>
+          <button type="button" class="queue-add" (click)="chooseList(result.track)" [attr.aria-label]="'Añadir a lista: ' + result.track.title" title="Añadir a lista"><i class="pi pi-list" aria-hidden="true"></i></button>
           <button type="button" class="queue-add" (click)="addTrack(result.track)"
                   [attr.aria-label]="'Añadir a la cola: ' + result.track.title" title="Añadir a la cola">
             <i class="pi pi-plus" aria-hidden="true"></i>
@@ -178,3 +191,18 @@
     </ng-template>
   </ng-container>
 </div>
+
+<dialog #choosePlaylist class="playlist-dialog" aria-labelledby="playlist-dialog-title">
+  <h2 id="playlist-dialog-title">Añadir a lista</h2>
+  <p>{{ pendingTrack?.title }}</p>
+  <p *ngIf="!playlists.length">Guarda una cola desde el reproductor para crear tu primera lista.</p>
+  <label *ngIf="playlists.length">Lista
+    <select [(ngModel)]="targetList">
+      <option value="">Selecciona una lista</option>
+      <option *ngFor="let item of playlists" [value]="item.id">{{ item.name }}</option>
+    </select>
+  </label>
+  <p *ngIf="collectionError" role="alert">{{ collectionError }}</p>
+  <button class="music-button" type="button" (click)="choosePlaylist.close()">Cerrar</button>
+  <button class="music-button primary" type="button" (click)="addToList()" [disabled]="!targetList || collectionBusy">Añadir</button>
+</dialog>
