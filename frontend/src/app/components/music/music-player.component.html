@@ -13,14 +13,24 @@
 
   <div class="transport" *ngIf="selected as queue">
     <div class="transport-buttons">
+      <button type="button" class="icon-button" (click)="player.toggleShuffle()" [attr.aria-pressed]="player.shuffle"
+              title="Aleatorio" aria-label="Aleatorio">
+        <i class="pi pi-arrows-h" aria-hidden="true"></i>
+      </button>
       <button type="button" class="icon-button" (click)="player.skip(-1)" [disabled]="queue.index === 0" aria-label="Pista anterior">
         <i class="pi pi-step-backward" aria-hidden="true"></i>
       </button>
       <button type="button" class="icon-button play-toggle" (click)="togglePlayback()" [attr.aria-label]="playing ? 'Pausar' : 'Reproducir'">
         <i class="pi" [ngClass]="playing ? 'pi-pause' : 'pi-play'" aria-hidden="true"></i>
       </button>
-      <button type="button" class="icon-button" (click)="player.skip(1)" [disabled]="queue.index + 1 === queue.tracks.length" aria-label="Pista siguiente">
+      <button type="button" class="icon-button" (click)="player.skip(1)" [disabled]="queue.index + 1 === queue.tracks.length && player.repeat !== 'all'" aria-label="Pista siguiente">
         <i class="pi pi-step-forward" aria-hidden="true"></i>
+      </button>
+      <button type="button" class="icon-button repeat-mode" (click)="player.cycleRepeat()"
+              [attr.aria-pressed]="player.repeat !== 'off'"
+              [attr.aria-label]="player.repeat === 'one' ? 'Repetir pista' : player.repeat === 'all' ? 'Repetir cola' : 'Repetición desactivada'"
+              [title]="player.repeat === 'one' ? 'Repetir pista' : player.repeat === 'all' ? 'Repetir cola' : 'Repetición desactivada'">
+        <i class="pi pi-refresh" aria-hidden="true"></i><small *ngIf="player.repeat === 'one'" aria-hidden="true">1</small>
       </button>
     </div>
     <div class="timeline">

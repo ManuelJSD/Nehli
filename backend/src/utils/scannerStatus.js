@@ -14,6 +14,10 @@ function createScannerStatus(root) {
 
     return {
         checkDirectory,
+        seed(ids, lastScan) {
+            previous = new Set(ids);
+            snapshot = { lastScan, files: previous.size, added: 0, failed: false };
+        },
         complete(ids) {
             const current = new Set(ids);
             const added = [...current].filter(id => !previous.has(id)).length;

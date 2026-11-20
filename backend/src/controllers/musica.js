@@ -23,6 +23,16 @@ let scanFailed = false;
 let activeConversions = 0;
 let artworkQueue = Promise.resolve();
 
+const index = require('../utils/catalogIndex').indexStore('music', root);
+const restoreIndex = index.read().then(saved => {
+    if (!saved?.catalog) return;
+    catalog = {
+        ...saved.catalog,
+        albums: new Map(saved.catalog.albums),
+        tracks: new Map(saved.catalog.tracks)
+    };
+    scanner.seed(catalog.tracks.keys(), saved.savedAt);
+});
 const hash = value => createHash('sha256').update(value).digest('hex');
 const text = value => typeof value === 'string' ? value.trim().slice(0, 512) : '';
 const discFolder = /^(?:cd|dis[ck]o?|vol(?:ume|umen)?)\s*[-_.]?\s*(\d+)$/i;
@@ -154,16 +164,20 @@ async function scan() {
 
 function refresh(force = false) {
     if (!refreshing && (force || Date.now() >= nextScan)) {
-        refreshing = scanner.checkDirectory().then(available => {
+        refreshing = restoreIndex.then(() => scanner.checkDirectory()).then(available => {
             if (!available) { scanner.fail(); return null; }
             return scan();
-        }).then(result => {
+        }).then(async result => {
             if (!result) {
                 catalog ??= { albums: new Map(), tracks: new Map(), summaries: [] };
                 return;
             }
             scanner.complete(result.tracks.keys());
             catalog = result;
+            await index.write({
+                catalog: { ...result, albums: [...result.albums], tracks: [...result.tracks] },
+                savedAt: Date.now()
+            });
             scanFailed = false;
         }).catch(error => {
             scanFailed = true;
@@ -177,7 +191,8 @@ function refresh(force = false) {
     return refreshing;
 }
 
-function getCatalog(req, res) {
+async function getCatalog(req, res) {
+    await restoreIndex;
     refresh();
     if (!catalog && scanFailed && !refreshing) return res.status(503).json({ error: 'No se pudo leer la carpeta de música.' });
     res.json({ albums: catalog?.summaries || [], scanning: !catalog });

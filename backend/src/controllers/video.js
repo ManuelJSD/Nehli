@@ -30,6 +30,16 @@ const CACHE_TTL = 300000; // 5 minutos
 let refreshPromise = null;
 let probeCache = new Map();
 const scanner = require('../utils/scannerStatus').createScannerStatus(videoFolder);
+const index = require('../utils/catalogIndex').indexStore('video', videoFolder);
+const catalogIds = tree => Object.values(tree).flatMap(group => Object.values(group).flatMap(function ids(entry) {
+  return [...entry.videos.map(file => file.relPath), ...Object.values(entry.folders).flatMap(ids)];
+}));
+const restoreIndex = index.read().then(saved => {
+  if (!saved?.catalog) return;
+  videoCache = saved.catalog;
+  probeCache = new Map(saved.probes);
+  scanner.seed(catalogIds(videoCache), saved.savedAt);
+});
 const catalogListeners = [];
 
 async function isVideo(filePath, scan) {
@@ -172,6 +182,7 @@ async function generateVideoCatalog() {
  * Caché con refresco inteligente
  */
 async function getVideos(force = false) {
+  await restoreIndex;
   if (!force && videoCache && Date.now() - lastCacheTime < CACHE_TTL) {
     return videoCache;
   }
@@ -180,15 +191,15 @@ async function getVideos(force = false) {
     refreshPromise = scanner.checkDirectory().then(available => {
       if (!available) { scanner.fail(); return null; }
       return generateVideoCatalog();
-    }).then(newVideos => {
+    }).then(async newVideos => {
       if (!newVideos) {
         lastCacheTime = Date.now();
         return videoCache || {};
       }
-      const ids = entry => [...entry.videos.map(file => file.relPath), ...Object.values(entry.folders).flatMap(ids)];
-      scanner.complete(Object.values(newVideos).flatMap(group => Object.values(group).flatMap(ids)));
+      scanner.complete(catalogIds(newVideos));
       videoCache = newVideos;
       lastCacheTime = Date.now();
+      await index.write({ catalog: newVideos, probes: [...probeCache], savedAt: lastCacheTime });
       return newVideos;
     }).catch(() => {
       scanner.fail();

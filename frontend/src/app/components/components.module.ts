@@ -17,6 +17,7 @@ import { RecoveryComponent } from './recovery/recovery.component';
 import { SearchComponent } from './search/search.component';
 import { MusicComponent } from './music/music.component';
 import { MusicPlayerComponent } from './music/music-player.component';
+import { BackupPanelComponent } from './admin/backup-panel.component';
 import { AdminComponent } from './admin/admin.component';
 
 @NgModule({
@@ -28,6 +29,7 @@ import { AdminComponent } from './admin/admin.component';
     VideoComponent,
     FooterComponent,
     NavbarComponent,
+    BackupPanelComponent,
     AdminComponent,
     RecoveryComponent,
     SearchComponent,

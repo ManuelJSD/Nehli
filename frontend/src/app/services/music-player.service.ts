@@ -13,6 +13,11 @@ export class MusicPlayerService {
   private readonly current = new BehaviorSubject<MusicQueue | null>(null);
   private playbackId = 0;
   private ended = false;
+  shuffle = false;
+  repeat: 'off' | 'all' | 'one' = 'off';
+
+  toggleShuffle(): void { this.shuffle = !this.shuffle; }
+  cycleRepeat(): void { this.repeat = this.repeat === 'off' ? 'all' : this.repeat === 'all' ? 'one' : 'off'; }
   readonly current$ = this.current.asObservable();
 
   play(album: MusicAlbum, index = 0): void {
@@ -38,12 +43,26 @@ export class MusicPlayerService {
 
   skip(direction: -1 | 1): void {
     const queue = this.current.value;
-    if (queue) this.start(queue.tracks, queue.index + direction);
+    if (!queue) return;
+    const next = queue.index + direction;
+    if (direction === 1 && this.shuffle && queue.tracks[next]) {
+      const tracks = [...queue.tracks];
+      const random = next + Math.floor(Math.random() * (tracks.length - next));
+      const [track] = tracks.splice(random, 1);
+      tracks.splice(next, 0, track);
+      this.start(tracks, next);
+    } else if (queue.tracks[next]) {
+      this.start(queue.tracks, next);
+    } else if (direction === 1 && this.repeat === 'all') {
+      this.start(queue.tracks, 0);
+    }
   }
 
   finish(): void {
     const queue = this.current.value;
-    if (queue?.tracks[queue.index + 1]) this.skip(1);
+    if (!queue) return;
+    if (this.repeat === 'one') this.start(queue.tracks, queue.index);
+    else if (queue.tracks[queue.index + 1] || this.repeat === 'all') this.skip(1);
     else this.ended = true;
   }
 
