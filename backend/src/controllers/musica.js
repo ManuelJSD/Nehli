@@ -125,6 +125,18 @@ async function readTrack(filename, previous) {
     };
 }
 
+async function movedTrackIds(source, target, directory) {
+    const files = directory ? [] : [source];
+    if (directory) await inventory(source, files, new Map());
+    const ids = new Map();
+    const library = await fs.realpath(root);
+    for (const file of files) {
+        const moved = directory ? path.join(target, path.relative(source, file)) : target;
+        ids.set(hash(path.relative(library, file)), hash(path.relative(library, moved)));
+    }
+    return ids;
+}
+
 async function scan() {
     const files = [];
     const art = new Map();
@@ -156,7 +168,10 @@ async function scan() {
         album.embedded = album.trackRows.find(row => row.embedded !== undefined);
         return {
             id: album.id, title: album.title, artist: album.artist,
-            hasArtwork: !!(album.artwork || album.embedded), tracks: album.trackRows.map(row => row.track)
+            hasArtwork: !!(album.artwork || album.embedded),
+            tracks: album.trackRows.map(row => ({
+                ...row.track, artworkId: row.embedded === undefined ? undefined : row.track.id
+            }))
         };
     });
     return { albums, tracks, summaries };
@@ -207,8 +222,7 @@ async function getMusicas() {
 async function sendArtwork(req, res, next) {
     try {
         const album = catalog?.albums.get(req.params.id);
-        if (!album) return res.sendStatus(404);
-        if (album.artwork) {
+        if (album?.artwork) {
             const art = await localFile(album.artwork);
             if (art && art.stat.size <= 10 * 1024 * 1024) {
                 return res.type(artTypes.get(path.extname(album.artwork).toLowerCase()))
@@ -216,8 +230,8 @@ async function sendArtwork(req, res, next) {
             }
         }
 
-        const row = album.embedded;
-        if (!row) return res.sendStatus(404);
+        const row = album?.embedded || catalog?.tracks.get(req.params.id);
+        if (row?.embedded === undefined) return res.sendStatus(404);
         const key = JSON.stringify(['music-artwork', row.filename, row.version, row.embedded]);
         const bytes = await disk.load('jpg', key, Infinity, () => {
             const task = artworkQueue.then(async () => {
@@ -278,4 +292,9 @@ async function playTrack(req, res, next) {
     } catch (error) { next(error); }
 }
 
-module.exports = { getMusicas, getCatalog, sendArtwork, playTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };
+function refreshAfterImport() {
+    if (refreshing) void refreshing.then(() => refresh(true));
+    else void refresh(true);
+}
+
+module.exports = { refreshAfterImport, movedTrackIds, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, sendArtwork, playTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };

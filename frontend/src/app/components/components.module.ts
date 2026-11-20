@@ -17,6 +17,8 @@ import { RecoveryComponent } from './recovery/recovery.component';
 import { SearchComponent } from './search/search.component';
 import { MusicComponent } from './music/music.component';
 import { MusicPlayerComponent } from './music/music-player.component';
+import { MusicImportComponent } from './admin/music-import.component';
+import { MusicFilesComponent } from './admin/music-files.component';
 import { BackupPanelComponent } from './admin/backup-panel.component';
 import { AdminComponent } from './admin/admin.component';
 
@@ -29,6 +31,8 @@ import { AdminComponent } from './admin/admin.component';
     VideoComponent,
     FooterComponent,
     NavbarComponent,
+    MusicImportComponent,
+    MusicFilesComponent,
     BackupPanelComponent,
     AdminComponent,
     RecoveryComponent,

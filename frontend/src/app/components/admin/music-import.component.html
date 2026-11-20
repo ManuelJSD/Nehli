@@ -1,0 +1,42 @@
+<section aria-labelledby="music-import-title">
+  <h2 id="music-import-title">Importar música</h2>
+  <form (ngSubmit)="uploadFiles(files)">
+    <label>Archivos de audio
+      <input #files type="file" multiple accept=".mp3,.wav,.m4a,.flac,.ogg,.opus,.aac,.aiff,.aif,.wma" [disabled]="busy">
+    </label>
+    <button type="submit" [disabled]="busy">Subir archivos</button>
+  </form>
+
+  <form (ngSubmit)="importLink()">
+    <label>Enlace directo a un archivo de audio
+      <input name="link" type="url" placeholder="https://…" [(ngModel)]="link" [disabled]="busy">
+    </label>
+    <label>Nombre de archivo (opcional)
+      <input name="linkName" type="text" placeholder="canción.mp3" maxlength="120" [(ngModel)]="linkName" [disabled]="busy">
+    </label>
+    <button type="submit" [disabled]="busy || !link.trim()">Importar enlace</button>
+  </form>
+  <form (ngSubmit)="importYouTube()">
+    <label>Enlace a un vídeo de YouTube
+      <input name="youtubeLink" type="url" placeholder="https://www.youtube.com/watch?v=…" maxlength="2048"
+             [(ngModel)]="youtubeLink" [disabled]="busy" aria-describedby="youtube-import-help">
+    </label>
+    <p id="youtube-import-help">Importa el audio como MP3. Usa vídeos que tengas autorización para descargar.</p>
+    <label>Guardar en
+      <select name="destination" [(ngModel)]="destination" [disabled]="busy">
+        <option value="Importaciones">Importaciones</option>
+        <option value="">Música (carpeta principal)</option>
+        <option *ngFor="let folder of folders" [value]="folder">{{ folder }}</option>
+      </select>
+    </label>
+    <p *ngIf="foldersError" role="status">
+      {{ foldersError }} <button type="button" (click)="loadFolders()" [disabled]="busy">Reintentar</button>
+    </p>
+    <label>Nueva carpeta dentro del destino (opcional)
+      <input name="newFolder" type="text" maxlength="120" [(ngModel)]="newFolder" [disabled]="busy">
+    </label>
+    <button type="submit" [disabled]="busy || !youtubeLink.trim()">Importar desde YouTube</button>
+  </form>
+  <p *ngIf="status" role="status">{{ status }}</p>
+  <p *ngIf="error" role="alert">{{ error }}</p>
+</section>

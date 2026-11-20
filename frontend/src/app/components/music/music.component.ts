@@ -68,7 +68,7 @@ export class MusicComponent implements OnInit, OnDestroy {
         this.scanning = response.scanning;
         this.albums = response.albums.map(album => ({
           ...album,
-          tracks: album.tracks.map(track => ({ ...track, artworkId: album.hasArtwork ? album.id : undefined }))
+          tracks: album.tracks.map(track => ({ ...track, artworkId: track.artworkId ?? (album.hasArtwork ? album.id : undefined) }))
         }));
         this.libraryTracks = new Map(this.albums.flatMap(album => album.tracks.map(track => [track.id, track])));
         this.buildFolders();

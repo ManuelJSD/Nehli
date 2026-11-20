@@ -80,10 +80,15 @@
       <button *ngIf="queue.tracks.length" class="music-button primary" type="button" (click)="player.play(queue)">
         <i class="pi pi-play" aria-hidden="true"></i> Reproducir carpeta
       </button>
-      <ul class="track-list" *ngIf="queue.tracks.length">
+      <ul class="track-list folder-track-list" *ngIf="queue.tracks.length">
         <li *ngFor="let track of queue.tracks; let index = index">
           <button type="button" class="track" (click)="player.play(queue, index)">
             <span class="track-number">{{ index + 1 }}</span>
+            <span class="track-cover" aria-hidden="true">
+              <i class="pi pi-volume-up"></i>
+              <img *ngIf="track.artworkId as id" #cover [src]="music.artwork(id)" alt="" loading="lazy"
+                   width="40" height="40" (error)="cover.hidden = true">
+            </span>
             <span class="track-title"><strong>{{ track.filename || track.title }}</strong></span>
             <time>{{ duration(track.duration) }}</time>
             <i class="pi pi-play" aria-hidden="true"></i>
