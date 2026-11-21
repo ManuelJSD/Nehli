@@ -247,6 +247,47 @@ async function checkYouTubeDuplicate(directory, id) {
     }
 }
 
+router.post('/youtube/playlist', session, admin, async (req, res, next) => {
+    let list;
+    try {
+        const value = req.body?.url;
+        if (typeof value !== 'string' || value.length > 2048) throw new Error();
+        const url = new URL(value);
+        if (url.protocol !== 'https:' || url.port || url.username || url.password ||
+            !['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'].includes(url.hostname)) {
+            throw new Error();
+        }
+        list = url.searchParams.get('list');
+        if (!/^[A-Za-z0-9_-]{2,100}$/.test(list || '')) throw new Error();
+    } catch {
+        return res.status(400).json({ error: 'Introduce un enlace HTTPS a una lista de reproducción de YouTube.' });
+    }
+    if (editing || active >= 2) return res.status(503).json({ error: 'Hay otras operaciones de música en curso.' });
+    active++;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once('close', cancel);
+    try {
+        const { stdout } = await probe(process.env.YT_DLP_PATH || 'yt-dlp', [
+            '--ignore-config', '--yes-playlist', '--flat-playlist', '--skip-download',
+            '--socket-timeout', '20', '--retries', '3', '--print', '%(id)s',
+            '--', 'https://www.youtube.com/playlist?list=' + list
+        ], { windowsHide: true, timeout: 120_000, maxBuffer: 2 * 1024 * 1024, signal: controller.signal });
+        const ids = [...new Set(stdout.split(/\r?\n/).filter(id => /^[A-Za-z0-9_-]{11}$/.test(id)))];
+        if (!ids.length) return res.status(422).json({ error: 'La lista no contiene vídeos disponibles.' });
+        res.set('Cache-Control', 'private, no-store').json({ ids });
+    } catch (err) {
+        if (res.destroyed) return;
+        if (err.code === 'ENOENT') return res.status(503).json({ error: 'yt-dlp no está instalado en el servidor.' });
+        if (err.killed) return res.status(504).json({ error: 'YouTube tardó demasiado en devolver la lista.' });
+        if (typeof err.code === 'number') return res.status(422).json({ error: 'No se pudo leer la lista de YouTube. Comprueba que el enlace sea accesible.' });
+        next(err);
+    } finally {
+        res.off('close', cancel);
+        active--;
+    }
+});
+
 router.post('/youtube', session, admin, async (req, res, next) => {
     const id = youtubeVideoId(req.body?.url);
     if (!id) return res.status(400).json({ error: 'Introduce un enlace HTTPS a un vídeo de YouTube.' });

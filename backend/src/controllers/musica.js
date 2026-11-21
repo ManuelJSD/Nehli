@@ -251,6 +251,17 @@ async function sendArtwork(req, res, next) {
     } catch (error) { next(error); }
 }
 
+async function downloadTrack(req, res, next) {
+    try {
+        const row = catalog?.tracks.get(req.params.id);
+        const file = row && await localFile(row.filename);
+        if (!file) return res.sendStatus(404);
+        res.download(file.filename, row.name, { cacheControl: false }, error => {
+            if (error && !res.destroyed) next(error);
+        });
+    } catch (error) { next(error); }
+}
+
 async function playTrack(req, res, next) {
     try {
         const row = catalog?.tracks.get(req.params.id);
@@ -297,4 +308,4 @@ function refreshAfterImport() {
     else void refresh(true);
 }
 
-module.exports = { refreshAfterImport, movedTrackIds, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, sendArtwork, playTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };
+module.exports = { refreshAfterImport, movedTrackIds, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, sendArtwork, playTrack, downloadTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };

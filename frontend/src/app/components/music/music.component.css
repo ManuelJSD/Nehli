@@ -119,6 +119,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   cursor: pointer;
 }
 .queue-add:hover { background: #243857; }
+.track-download { display: grid; place-items: center; text-decoration: none; flex: 0 0 auto; }
 .queue-feedback { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .folder-grid { margin-bottom: 1rem; }

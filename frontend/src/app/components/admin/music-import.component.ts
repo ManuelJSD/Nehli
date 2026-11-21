@@ -15,6 +15,7 @@ const maxBytes = 100 * 1024 * 1024;
     button { padding: .55rem .75rem; color: inherit; background: #2b4163; border: 1px solid #405474; border-radius: .45rem; cursor: pointer; }
     button:disabled { opacity: .5; cursor: default; }
     form + form { padding-top: 1rem; margin-top: 1rem; border-top: 1px solid #405474; }
+    .playlist-option { display: flex; align-items: center; gap: .5rem; }
   `]
 })
 export class MusicImportComponent implements OnInit {
@@ -22,6 +23,7 @@ export class MusicImportComponent implements OnInit {
   link = '';
   linkName = '';
   youtubeLink = '';
+  importPlaylist = false;
   destination = 'Importaciones';
   newFolder = '';
   folders: string[] = [];
@@ -122,6 +124,10 @@ export class MusicImportComponent implements OnInit {
   async importYouTube(): Promise<void> {
     const url = this.youtubeLink.trim();
     if (this.busy || !url) return;
+    if (this.importPlaylist) {
+      await this.importYouTubePlaylist(url);
+      return;
+    }
     this.begin();
     this.status = 'Descargando y convirtiendo el audio de YouTube…';
     try {
@@ -150,6 +156,52 @@ export class MusicImportComponent implements OnInit {
     return firstValueFrom(this.http.post<{ name: string }>(environments.baseURL + '/api/music-import', file, {
       params: { name }, headers: { 'Content-Type': 'application/octet-stream' }
     }));
+  }
+
+  private async importYouTubePlaylist(url: string): Promise<void> {
+    this.begin();
+    const endpoint = environments.baseURL + '/api/music-import/youtube';
+    const folder = this.destination;
+    const newFolder = this.newFolder.trim();
+    let imported = 0;
+    let skipped = 0;
+    let savedFolder: string | undefined;
+    const failures: string[] = [];
+    try {
+      this.status = 'Leyendo la lista de YouTube…';
+      const { ids } = await firstValueFrom(this.http.post<{ ids: string[] }>(endpoint + '/playlist', { url }));
+      for (const [index, id] of ids.entries()) {
+        this.status = 'Importando vídeo ' + (index + 1) + ' de ' + ids.length + '…';
+        try {
+          const result = await firstValueFrom(this.http.post<{ folder: string }>(endpoint, {
+            url: 'https://www.youtube.com/watch?v=' + id, folder, newFolder
+          }));
+          savedFolder = result.folder;
+          imported++;
+        } catch (failure) {
+          const message = this.describe(failure);
+          if ((failure as { status?: number }).status === 409 && message === 'Este vídeo ya está en la carpeta de destino.') {
+            skipped++;
+          } else {
+            failures.push(id + ' · ' + message);
+          }
+        }
+      }
+      this.status = 'Lista procesada. Importadas: ' + imported + ' · Ya guardadas: ' + skipped + ' · Fallidas: ' + failures.length;
+      this.error = failures.join(' / ');
+      if (!failures.length) this.youtubeLink = '';
+      if (savedFolder !== undefined) {
+        this.destination = savedFolder;
+        this.newFolder = '';
+        await this.loadFolders();
+        this.imported.emit();
+      }
+    } catch (failure) {
+      this.status = '';
+      this.error = this.describe(failure);
+    } finally {
+      this.busy = false;
+    }
   }
 
   private describe(error: unknown): string {
