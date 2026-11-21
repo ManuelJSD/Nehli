@@ -1,4 +1,5 @@
 import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
+import { shiftWebVtt } from 'src/app/interfaces/subtitle-timing';
 import { LoginService } from 'src/app/services/login.service';
 import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
@@ -120,6 +121,35 @@ export class VideoComponent implements OnInit, OnDestroy {
   private diagnosticStarted = 0;
   private diagnosticRequest?: Subscription;
   private loadedSubtitleIndex?: number;
+  private originalSubtitle?: string;
+  subtitleOffset = 0;
+
+  get chapters() { return this.metadata?.chapters || []; }
+  get canAdjustSubtitle(): boolean {
+    const track = this.selectedSubtitle();
+    return !!track && !track.image;
+  }
+
+  seekChapter(value: string): void {
+    const chapter = value ? this.chapters[Number(value)] : undefined;
+    if (chapter && !this.loadingVideo && !this.pendingPlayback) this.player?.currentTime(chapter.start);
+  }
+
+  private subtitleTimingKey(index: number): string {
+    return 'nehli:subtitle-offset:' + this.videoRelPath + ':' + index;
+  }
+
+  adjustSubtitle(offset: number): void {
+    const track = this.selectedSubtitle();
+    if (!track || track.image || this.loadedSubtitleIndex !== track.index) return;
+    this.subtitleOffset = Math.max(-30000, Math.min(30000, offset));
+    try {
+      const key = this.subtitleTimingKey(track.index);
+      if (this.subtitleOffset) localStorage.setItem(key, String(this.subtitleOffset));
+      else localStorage.removeItem(key);
+    } catch {}
+    if (this.originalSubtitle) this.setSubtitleText(this.originalSubtitle);
+  }
   private subtitleRequest?: AbortController;
   private subtitleUrl?: string;
   private pendingPlayback?: { time: number; paused: boolean };
@@ -513,6 +543,8 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (this.subtitleUrl) URL.revokeObjectURL(this.subtitleUrl);
     this.subtitleUrl = undefined;
     this.loadedSubtitleIndex = undefined;
+    this.originalSubtitle = undefined;
+    this.subtitleOffset = 0;
     this.subtitleStatus = '';
   }
 
@@ -523,6 +555,10 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (!subtitle || subtitle.image) return;
 
     this.loadedSubtitleIndex = subtitle.index;
+    try {
+      const stored = Number(localStorage.getItem(this.subtitleTimingKey(subtitle.index)));
+      if (Number.isInteger(stored) && Math.abs(stored) <= 30000) this.subtitleOffset = stored;
+    } catch {}
     this.subtitleStatus = 'Cargando subtítulos…';
     const request = new AbortController();
     this.subtitleRequest = request;
@@ -559,9 +595,10 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   private setSubtitleText(text: string): void {
+    this.originalSubtitle = text;
     this.detachSubtitle();
     if (this.subtitleUrl) URL.revokeObjectURL(this.subtitleUrl);
-    this.subtitleUrl = URL.createObjectURL(new Blob([text], { type: 'text/vtt' }));
+    this.subtitleUrl = URL.createObjectURL(new Blob([shiftWebVtt(text, this.subtitleOffset)], { type: 'text/vtt' }));
     this.attachSubtitle();
   }
 
