@@ -24,6 +24,7 @@ router.get('/musica', session, requireMusic, async (req, res, next) => {
 });
 router.get('/artwork/:id', session.mediaSession, requireMusic, controller.sendArtwork);
 router.get('/track/:id', session.mediaSession, requireMusic, notePlayback, controller.playTrack);
+router.get('/download/:id', session.mediaSession, requireMusic, controller.downloadTrack);
 
 const Collections = require('../models/musicCollection');
 const { randomUUID } = require('node:crypto');

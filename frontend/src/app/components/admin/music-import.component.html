@@ -17,11 +17,16 @@
     <button type="submit" [disabled]="busy || !link.trim()">Importar enlace</button>
   </form>
   <form (ngSubmit)="importYouTube()">
-    <label>Enlace a un vídeo de YouTube
-      <input name="youtubeLink" type="url" placeholder="https://www.youtube.com/watch?v=…" maxlength="2048"
+    <label>Enlace de YouTube
+      <input name="youtubeLink" type="url" placeholder="https://www.youtube.com/…" maxlength="2048"
              [(ngModel)]="youtubeLink" [disabled]="busy" aria-describedby="youtube-import-help">
     </label>
     <p id="youtube-import-help">Importa el audio como MP3. Usa vídeos que tengas autorización para descargar.</p>
+    <label class="playlist-option">
+      <input name="importPlaylist" type="checkbox" [(ngModel)]="importPlaylist" [disabled]="busy">
+      Importar la lista de reproducción completa
+    </label>
+    <p *ngIf="importPlaylist">Mantén abierta esta página mientras se importan las pistas.</p>
     <label>Guardar en
       <select name="destination" [(ngModel)]="destination" [disabled]="busy">
         <option value="Importaciones">Importaciones</option>
@@ -35,7 +40,9 @@
     <label>Nueva carpeta dentro del destino (opcional)
       <input name="newFolder" type="text" maxlength="120" [(ngModel)]="newFolder" [disabled]="busy">
     </label>
-    <button type="submit" [disabled]="busy || !youtubeLink.trim()">Importar desde YouTube</button>
+    <button type="submit" [disabled]="busy || !youtubeLink.trim()">
+      {{ importPlaylist ? 'Importar lista de YouTube' : 'Importar desde YouTube' }}
+    </button>
   </form>
   <p *ngIf="status" role="status">{{ status }}</p>
   <p *ngIf="error" role="alert">{{ error }}</p>

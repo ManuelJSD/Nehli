@@ -38,6 +38,8 @@
       <ol class="track-list">
         <li class="collection-row" *ngFor="let id of selected.tracks; let i = index">
           <span>{{ trackLabel(id) }}</span>
+          <ng-container *ngIf="libraryTracks.get(id) as track" [ngTemplateOutlet]="downloadTrack"
+                        [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
           <button class="music-button" type="button" [disabled]="collectionBusy || i === 0" (click)="moveTrack(i, -1)" aria-label="Subir pista">↑</button>
           <button class="music-button" type="button" [disabled]="collectionBusy || i === selected.tracks.length - 1" (click)="moveTrack(i, 1)" aria-label="Bajar pista">↓</button>
           <button class="music-button" type="button" [disabled]="collectionBusy" (click)="removeTrack(i)" aria-label="Quitar pista">
@@ -51,6 +53,7 @@
     <ul class="track-list" *ngIf="favoriteTracks.length">
       <li class="collection-row" *ngFor="let track of favoriteTracks">
         <button class="track" type="button" (click)="playCollection(track.title, [track.id])">{{ track.title }}</button>
+        <ng-container [ngTemplateOutlet]="downloadTrack" [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
         <button class="queue-add" type="button" (click)="chooseList(track)" [attr.aria-label]="'Añadir a lista: ' + track.title">
           <i class="pi pi-list" aria-hidden="true"></i>
         </button>
@@ -95,6 +98,7 @@
           </button>
           <button type="button" class="queue-add" (click)="toggleFavorite(track)" [attr.aria-pressed]="favorites.has(track.id)" [attr.aria-label]="'Favorito: ' + track.title"><i class="pi" [ngClass]="favorites.has(track.id) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i></button>
           <button type="button" class="queue-add" (click)="chooseList(track)" [attr.aria-label]="'Añadir a lista: ' + track.title" title="Añadir a lista"><i class="pi pi-list" aria-hidden="true"></i></button>
+          <ng-container [ngTemplateOutlet]="downloadTrack" [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
           <button type="button" class="queue-add" (click)="addTrack(track)"
                   [attr.aria-label]="'Añadir a la cola: ' + track.title" title="Añadir a la cola">
             <i class="pi pi-plus" aria-hidden="true"></i>
@@ -133,6 +137,7 @@
           </button>
           <button type="button" class="queue-add" (click)="toggleFavorite(track)" [attr.aria-pressed]="favorites.has(track.id)" [attr.aria-label]="'Favorito: ' + track.title"><i class="pi" [ngClass]="favorites.has(track.id) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i></button>
           <button type="button" class="queue-add" (click)="chooseList(track)" [attr.aria-label]="'Añadir a lista: ' + track.title" title="Añadir a lista"><i class="pi pi-list" aria-hidden="true"></i></button>
+          <ng-container [ngTemplateOutlet]="downloadTrack" [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
           <button type="button" class="queue-add" (click)="addTrack(track)"
                   [attr.aria-label]="'Añadir a la cola: ' + track.title" title="Añadir a la cola">
             <i class="pi pi-plus" aria-hidden="true"></i>
@@ -168,6 +173,7 @@
             </button>
           <button type="button" class="queue-add" (click)="toggleFavorite(result.track)" [attr.aria-pressed]="favorites.has(result.track.id)" [attr.aria-label]="'Favorito: ' + result.track.title"><i class="pi" [ngClass]="favorites.has(result.track.id) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i></button>
           <button type="button" class="queue-add" (click)="chooseList(result.track)" [attr.aria-label]="'Añadir a lista: ' + result.track.title" title="Añadir a lista"><i class="pi pi-list" aria-hidden="true"></i></button>
+          <ng-container [ngTemplateOutlet]="downloadTrack" [ngTemplateOutletContext]="{ $implicit: result.track }"></ng-container>
           <button type="button" class="queue-add" (click)="addTrack(result.track)"
                   [attr.aria-label]="'Añadir a la cola: ' + result.track.title" title="Añadir a la cola">
             <i class="pi pi-plus" aria-hidden="true"></i>
@@ -211,3 +217,10 @@
   <button class="music-button" type="button" (click)="choosePlaylist.close()">Cerrar</button>
   <button class="music-button primary" type="button" (click)="addToList()" [disabled]="!targetList || collectionBusy">Añadir</button>
 </dialog>
+
+<ng-template #downloadTrack let-track>
+  <a class="queue-add track-download" [href]="music.download(track.id)" download
+     [attr.aria-label]="'Descargar: ' + track.title" title="Descargar pista">
+    <i class="pi pi-download" aria-hidden="true"></i>
+  </a>
+</ng-template>

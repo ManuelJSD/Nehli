@@ -48,6 +48,7 @@ export class MusicService {
   }
 
   artwork(id: string) { return this.url + '/artwork/' + encodeURIComponent(id); }
+  download(id: string) { return this.url + '/download/' + encodeURIComponent(id); }
 
   stream(id: string, convert: boolean) {
     return this.url + '/track/' + encodeURIComponent(id) + (convert ? '?convert=1' : '');
