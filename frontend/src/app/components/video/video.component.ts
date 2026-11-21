@@ -10,6 +10,7 @@ import { findPreferredTrack, trackPreference, TrackPreferences } from 'src/app/i
 import { TrackPreferencesService } from 'src/app/services/track-preferences.service';
 import { PlaybackDiagnostic, VideoService } from 'src/app/services/video.service';
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
+import { ViewingService } from 'src/app/services/viewing.service';
 import { environments } from 'src/environments/environments';
 
 type SubtitleStyle = {
@@ -82,6 +83,12 @@ export class VideoComponent implements OnInit, OnDestroy {
   filesTree: TreeNode[] = [];
   episodeCount = 0;
   nextEpisode?: TreeNode;
+  autoplay = false;
+  autoplayReady = false;
+  autoplayError = '';
+  countdown = 0;
+  private countdownTimer?: ReturnType<typeof setInterval>;
+  private viewingRequest?: Subscription;
   loadingVideo = true;
   selectedNode: TreeNode | null = null;
   audios: VideoTrack[] = [];
@@ -118,13 +125,17 @@ export class VideoComponent implements OnInit, OnDestroy {
   private pendingPlayback?: { time: number; paused: boolean };
   private onSourceReady?: () => void;
 
-  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService) {
+  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService) {
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
     this.video = this.route.snapshot.params['video'];
   }
 
   ngOnInit(): void {
+    this.viewingRequest = this.viewing.get().subscribe({
+      next: result => { this.autoplay = result.autoplay; this.autoplayReady = true; },
+      error: () => { this.autoplayError = 'No se pudo cargar la reproducción automática.'; }
+    });
     this.catalogRequest = this.videoService.getVideosAndThumbnails(this.category, this.subcategory).subscribe({
       next: data => {
         this.filesTree = this.buildTreeNodes(data);
@@ -149,6 +160,8 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.cancelCountdown();
+    this.viewingRequest?.unsubscribe();
     this.diagnosticRequest?.unsubscribe();
     this.saveProgress();
     this.catalogRequest?.unsubscribe();
@@ -204,7 +217,41 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   playNextEpisode(): void {
+    this.cancelCountdown();
     if (this.nextEpisode) this.seleccionarCapitulo({ node: this.nextEpisode });
+  }
+
+  setAutoplay(enabled: boolean): void {
+    if (!this.autoplayReady) return;
+    this.autoplayReady = false;
+    this.autoplayError = '';
+    this.viewingRequest = this.viewing.autoplay(enabled).subscribe({
+      next: () => {
+        this.autoplay = enabled;
+        this.autoplayReady = true;
+        if (!enabled) this.cancelCountdown();
+      },
+      error: () => {
+        this.autoplayReady = true;
+        this.autoplayError = 'No se pudo guardar la preferencia.';
+      }
+    });
+  }
+
+  cancelCountdown(): void {
+    clearInterval(this.countdownTimer);
+    this.countdownTimer = undefined;
+    this.countdown = 0;
+  }
+
+  private episodeEnded(): void {
+    this.saveProgress();
+    if (!this.autoplay || !this.nextEpisode || this.countdownTimer) return;
+    this.countdown = 8;
+    this.countdownTimer = setInterval(() => {
+      if (!this.player?.ended()) return this.cancelCountdown();
+      if (--this.countdown === 0) this.playNextEpisode();
+    }, 1000);
   }
 
   @HostListener('window:pagehide')
@@ -236,6 +283,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   seleccionarCapitulo({ node }: { node: TreeNode }): void {
     if (!node.data || node.data.relPath === this.videoRelPath) return;
+    this.cancelCountdown();
     this.saveProgress();
     this.lastProgress = undefined;
     this.lastProgressAt = Date.now();
@@ -402,7 +450,8 @@ export class VideoComponent implements OnInit, OnDestroy {
         }
       });
       this.player.on('pause', () => this.saveProgress());
-      this.player.on('ended', () => this.saveProgress());
+      this.player.on('ended', () => this.episodeEnded());
+      this.player.on('play', () => this.cancelCountdown());
       this.player.on('seeked', () => this.saveProgress());
       this.player.on('timeupdate', () => {
         if (!this.player?.paused() && Date.now() - this.lastProgressAt >= 10000) this.saveProgress();

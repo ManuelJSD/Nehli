@@ -153,6 +153,9 @@
   cursor: pointer;
 }
 
+.library-status-filter { display: flex; align-items: center; gap: .6rem; margin-bottom: .8rem; }
+.library-status-filter select { min-width: 0; padding: .45rem; color: inherit; background: #172337; border: 1px solid #405270; border-radius: .45rem; }
+
 .play-link,
 .category-filters button[aria-pressed="true"] {
   background: #c1daff;

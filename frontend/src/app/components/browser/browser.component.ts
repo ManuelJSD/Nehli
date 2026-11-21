@@ -7,6 +7,7 @@ import { AnimeMatch, Video, WatchProgress } from 'src/app/interfaces/video.inter
 import { LoginService } from 'src/app/services/login.service';
 import { VideoService } from 'src/app/services/video.service';
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
+import { ViewingService } from 'src/app/services/viewing.service';
 import { environments } from 'src/environments/environments';
 
 interface CatalogTitle {
@@ -56,6 +57,12 @@ export class BrowserComponent implements OnInit, OnDestroy {
   recentTitles: { title: CatalogTitle; link: ReturnType<typeof videoLink>; name: string; date: number }[] = [];
   categories: string[] = [];
   visibleTitles: CatalogTitle[] = [];
+  libraryFilter = 'all';
+  watchlist = new Set<string>();
+  watchlistBusy = true;
+  watchlistError = '';
+  private episodeProgress = new Map<string, Pick<WatchProgress, 'completed' | 'position'>>();
+  private viewingRequests = new Subscription();
   featured?: CatalogTitle;
   featuredInfo?: TitleInfo;
   featuredPaused = false;
@@ -107,15 +114,24 @@ export class BrowserComponent implements OnInit, OnDestroy {
   private featuredQueue: CatalogTitle[] = [];
   private detailRequest?: Subscription;
 
-  constructor(private videoService: VideoService, private changeDetector: ChangeDetectorRef, private progress: WatchProgressService, private login: LoginService, private route: ActivatedRoute, private router: Router) {}
+  constructor(private videoService: VideoService, private changeDetector: ChangeDetectorRef, private progress: WatchProgressService, private login: LoginService, private route: ActivatedRoute, private router: Router, private viewing: ViewingService) {}
 
   ngOnInit(): void {
     this.canEdit = this.login.isAdmin();
+    this.viewingRequests.add(this.viewing.get().subscribe({
+      next: result => {
+        this.watchlist = new Set(result.watchlist.map(entry => this.titleKey(entry)));
+        this.watchlistBusy = false;
+        this.filterTitles();
+      },
+      error: () => { this.watchlistError = 'No se pudo cargar Ver más tarde.'; }
+    }));
     this.categoryRequest = this.route.queryParamMap.subscribe(params => this.applyCategory(params.get('category')));
     this.loadCatalog();
   }
 
   ngOnDestroy(): void {
+    this.viewingRequests.unsubscribe();
     this.trackingRequest?.unsubscribe();
     this.categoryRequest?.unsubscribe();
     this.cancelEdit();
@@ -146,8 +162,12 @@ export class BrowserComponent implements OnInit, OnDestroy {
             name: files.length > 1 ? displayName(latest.name) : '', date: latest.addedAt
           }] : [];
         }).sort((a, b) => b.date - a.date).slice(0, 12);
-        this.progressRequest = this.progress.list().subscribe({
-          next: progress => { this.continueWatching = this.buildContinueWatching(videos, progress); },
+        this.progressRequest = this.progress.list(true).subscribe({
+          next: progress => {
+            this.episodeProgress = new Map(progress.map(item => [item.path, item]));
+            this.continueWatching = this.buildContinueWatching(videos, progress.filter(item => !item.completed));
+            this.filterTitles();
+          },
           error: () => {}
         });
         this.categories = Array.from(new Set(this.titles.map(entry => entry.category)));
@@ -235,7 +255,48 @@ export class BrowserComponent implements OnInit, OnDestroy {
 
   private applyCategory(category: string | null): void {
     this.selectedCategory = category && this.categories.includes(category) ? category : '';
-    this.visibleTitles = this.titles.filter(entry => !this.selectedCategory || entry.category === this.selectedCategory);
+    this.filterTitles();
+  }
+
+  setLibraryFilter(value: string): void {
+    this.libraryFilter = value;
+    this.filterTitles();
+  }
+
+  private titleKey(entry: Pick<CatalogTitle, 'category' | 'title'>): string {
+    return JSON.stringify([entry.category, entry.title]);
+  }
+
+  isSaved(entry: CatalogTitle): boolean { return this.watchlist.has(this.titleKey(entry)); }
+
+  toggleSaved(entry: CatalogTitle): void {
+    if (this.watchlistBusy) return;
+    const saved = !this.isSaved(entry);
+    this.watchlistBusy = true;
+    this.watchlistError = '';
+    this.viewingRequests.add(this.viewing.save(entry, saved).subscribe({
+      next: () => {
+        if (saved) this.watchlist.add(this.titleKey(entry));
+        else this.watchlist.delete(this.titleKey(entry));
+        this.watchlistBusy = false;
+        this.filterTitles();
+      },
+      error: () => { this.watchlistBusy = false; this.watchlistError = 'No se pudo guardar el cambio.'; }
+    }));
+  }
+
+  private filterTitles(): void {
+    this.visibleTitles = this.titles.filter(entry => {
+      if (this.selectedCategory && entry.category !== this.selectedCategory) return false;
+      if (this.libraryFilter === 'all') return true;
+      if (this.libraryFilter === 'saved') return this.isSaved(entry);
+      const source = this.catalog?.[entry.category]?.[entry.title];
+      const episodes = source ? videoFiles(source) : [];
+      const progress = episodes.map(episode => this.episodeProgress.get(episode.relPath));
+      const watched = !!progress.length && progress.every(item => item?.completed);
+      const started = progress.some(item => item?.completed || (item?.position ?? 0) > 0);
+      return this.libraryFilter === (watched ? 'watched' : started ? 'started' : 'pending');
+    });
   }
 
   openTitle(entry: CatalogTitle): void {
@@ -289,6 +350,8 @@ export class BrowserComponent implements OnInit, OnDestroy {
       next: () => {
         if (completed) this.watched.add(path);
         else this.watched.delete(path);
+        this.episodeProgress.set(path, { completed, position: 0 });
+        this.filterTitles();
         this.trackingBusy = false;
       },
       error: () => { this.trackingBusy = false; this.trackingError = 'No se pudo actualizar el episodio.'; }

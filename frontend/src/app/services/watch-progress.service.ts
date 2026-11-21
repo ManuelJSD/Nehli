@@ -13,8 +13,9 @@ export class WatchProgressService {
 
   constructor(private http: HttpClient, private login: LoginService) {}
 
-  list() {
-    return defer(() => Promise.all(this.pending)).pipe(switchMap(() => this.http.get<WatchProgress[]>(this.url)));
+  list(library = false) {
+    return defer(() => Promise.all(this.pending)).pipe(switchMap(() => this.http.get<WatchProgress[]>(this.url,
+      library ? { params: { library: '1' } } : {})));
   }
 
   watched(category: string, title: string) {

@@ -21,6 +21,7 @@ Ejecuta `npm ci` desde `backend/` y copia [`.env.example`](.env.example) a `.env
 | `CATALOG_INDEX_FOLDER` | Índices persistentes de vídeo y música. Por defecto, `~/.cache/nehli-index`. |
 | `METADATA_CACHE_FOLDER`, `SEGMENT_CACHE_FOLDER` | Cachés de fichas, imágenes y segmentos HLS. Por defecto, `~/.cache/nehli-metadata` y `~/.cache/nehli-segments`. |
 | `METADATA_OVERRIDE_FOLDER` | Fichas y portadas editadas desde Administración. Por defecto, `~/.local/share/nehli/metadata`. Conserva este directorio entre versiones. |
+| `YOUTUBE_QUEUE_FILE` | Estado e historial de la cola de YouTube. Por defecto, `~/.local/share/nehli/youtube-jobs.json`. El usuario de PM2 necesita escribir en su directorio. |
 
 El usuario del servicio necesita permiso para leer los medios y escribir en las cachés y en el directorio de ediciones. Dale escritura en Música si va a importar o gestionar archivos.
 
@@ -86,12 +87,14 @@ Los campos son opcionales. Guarda la imagen junto al JSON. También se detectan 
 - El permiso de Música se aplica al catálogo, las carátulas, la reproducción y la descarga. La descarga entrega el archivo original.
 - **Importar música** admite subida de archivos y enlaces directos HTTPS que el navegador puede leer. El límite de importación es de 100 MiB por archivo. El destino predeterminado es `Importaciones`.
 - Para YouTube, instala [yt-dlp](https://github.com/yt-dlp/yt-dlp) y configura los [requisitos de extracción de YouTube](https://github.com/yt-dlp/yt-dlp/wiki/EJS) que apliquen a esa instalación. FFmpeg debe incluir un codificador MP3. Cada vídeo admite hasta una hora y 15 minutos de procesamiento. Solo importa contenido para el que tengas autorización.
-- Una lista de YouTube se procesa pista por pista mientras la página de administración sigue abierta. Las pistas omitidas y los fallos aparecen en el resumen. Puedes reintentar en la misma carpeta sin volver a guardar los vídeos que ya estén allí.
+- La cola de YouTube procesa las listas pista por pista en el servidor. Conserva el avance al cerrar la página o reiniciar el backend. Puedes cancelar un trabajo y reintentar las pistas fallidas desde Administración.
+- Si activas **Crear también en Mis listas**, la lista queda en tu cuenta, con el orden de YouTube. Nehli reutiliza pistas que reconoce por su identificador de YouTube en cualquier carpeta de Música.
+- **Estado del servidor** muestra a los administradores el espacio libre, el tamaño de las cachés, las conversiones en curso y los fallos recientes de importación.
 - **Archivos de Música** permite mover y renombrar pistas y carpetas. Las referencias en favoritos y listas se actualizan al moverlas o renombrarlas. Los elementos eliminados van a `.nehli-trash` dentro de la biblioteca. Para recuperarlos desde el sistema de archivos, consulta `.original.json` en el directorio correspondiente y devuelve el elemento a su ruta original.
 
 ## Copias y restauración
 
-El panel exporta cuentas, permisos, progreso, preferencias, colecciones musicales y fichas editadas. La vista previa de restauración comprueba el archivo y detecta conflictos. Para exportar o ejecutar una restauración se pide la contraseña del administrador.
+El panel exporta cuentas, permisos, progreso, preferencias, títulos guardados para más tarde, colecciones musicales y fichas editadas. La vista previa de restauración comprueba el archivo y detecta conflictos. Para exportar o ejecutar una restauración se pide la contraseña del administrador.
 
 Guarda el JSON en un lugar privado porque contiene datos de cuentas y hashes de contraseñas. Conserva por separado los medios, el archivo `.env` y una copia de MySQL según tu instalación.
 

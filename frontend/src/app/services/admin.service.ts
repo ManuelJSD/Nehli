@@ -24,6 +24,15 @@ export interface CatalogReview {
   entries: ReviewEntry[];
 }
 
+export interface ServerHealth {
+  disks: Record<'video' | 'music', { total: number; free: number } | null>;
+  caches: Record<'segments' | 'metadata' | 'index', number | null>;
+  videoConversions: number;
+  musicConversions: number;
+  youtubeConversions: number;
+  recent: { job: string; url: string; failures: number; message: string }[];
+}
+
 export interface ScanStatus {
   lastScan: number | null;
   files: number;
@@ -40,6 +49,7 @@ export class AdminService {
   constructor(private http: HttpClient) {}
 
   scanStatus() { return this.http.get<Record<'video' | 'music', ScanStatus>>(environments.baseURL + '/api/access/scans'); }
+  serverHealth() { return this.http.get<ServerHealth>(environments.baseURL + '/api/music-import/health'); }
   startScan(kind: 'video' | 'music') { return this.http.post(environments.baseURL + '/api/access/scans/' + kind, {}); }
 
   listAccounts() {

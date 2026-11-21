@@ -12,7 +12,8 @@ const tables = {
     musicAccess: require('../models/musicAccess'),
     progress: require('../models/watchProgress'),
     preferences: require('../models/trackPreferences'),
-    music: require('../models/musicCollection')
+    music: require('../models/musicCollection'),
+    viewing: require('../models/viewingPreference')
 };
 
 const router = express.Router();
@@ -54,7 +55,7 @@ function inspect(backup) {
     if (backup?.format !== 'nehli-backup' || backup.version !== 1 || !object(backup.data) || !object(backup.overrides)) return;
     const counts = {};
     for (const [key, model] of Object.entries(tables)) {
-        const rows = backup.data[key];
+        const rows = key === 'viewing' ? backup.data[key] ?? [] : backup.data[key];
         if (!Array.isArray(rows) || rows.length > 100000 ||
             rows.some(row => !object(row) || !model.primaryKeyAttributes.every(field => Object.hasOwn(row, field)) ||
                 Object.keys(row).some(field => !Object.hasOwn(model.rawAttributes, field)))) return;
@@ -101,7 +102,7 @@ router.post('/preview', async (req, res, next) => {
             const existing = await model.findAll({ attributes: fields, raw: true });
             const identity = row => JSON.stringify(fields.map(field => String(row[field])));
             const keys = new Set(existing.map(identity));
-            return [key, req.body.backup.data[key].filter(row => keys.has(identity(row))).length];
+            return [key, (req.body.backup.data[key] ?? []).filter(row => keys.has(identity(row))).length];
         })));
         const currentOverrides = await overrides.exportOverrides();
         replacements.overrides = Object.keys(req.body.backup.overrides).filter(name => Object.hasOwn(currentOverrides, name)).length;
@@ -126,7 +127,7 @@ router.post('/restore', passwordLimiter, async (req, res, next) => {
                     throw Object.assign(new Error('Hay cuentas que entran en conflicto con la copia.'), { status: 409 });
                 }
                 for (const [key, model] of Object.entries(tables)) {
-                    for (const row of backup.data[key]) await model.upsert(row, { transaction });
+                    for (const row of backup.data[key] ?? []) await model.upsert(row, { transaction });
                 }
                 undo = await overrides.restoreOverrides(backup.overrides);
             });

@@ -26,7 +26,15 @@
       <input name="importPlaylist" type="checkbox" [(ngModel)]="importPlaylist" [disabled]="busy">
       Importar la lista de reproducción completa
     </label>
-    <p *ngIf="importPlaylist">Mantén abierta esta página mientras se importan las pistas.</p>
+    <ng-container *ngIf="importPlaylist">
+      <label class="playlist-option">
+        <input name="createPlaylist" type="checkbox" [(ngModel)]="createPlaylist" [disabled]="busy">
+        Crear también en Mis listas
+      </label>
+      <label *ngIf="createPlaylist">Nombre de la lista
+        <input name="playlistName" type="text" maxlength="100" [(ngModel)]="playlistName" [disabled]="busy">
+      </label>
+    </ng-container>
     <label>Guardar en
       <select name="destination" [(ngModel)]="destination" [disabled]="busy">
         <option value="Importaciones">Importaciones</option>
@@ -40,10 +48,39 @@
     <label>Nueva carpeta dentro del destino (opcional)
       <input name="newFolder" type="text" maxlength="120" [(ngModel)]="newFolder" [disabled]="busy">
     </label>
-    <button type="submit" [disabled]="busy || !youtubeLink.trim()">
+    <button type="submit" [disabled]="busy || !youtubeLink.trim() || (importPlaylist && createPlaylist && !playlistName.trim())">
       {{ importPlaylist ? 'Importar lista de YouTube' : 'Importar desde YouTube' }}
     </button>
   </form>
+  <section *ngIf="jobs.length" aria-labelledby="youtube-queue-heading">
+    <h3 id="youtube-queue-heading">Cola de YouTube</h3>
+    <article class="youtube-job" *ngFor="let job of jobs; trackBy: trackJob">
+      <strong>{{ job.state === 'queued' ? 'En espera' : job.state === 'running' ? 'En curso' : job.state === 'cancelled' ? 'Cancelada' : 'Finalizada' }}</strong>
+      <p><a [href]="job.url" target="_blank" rel="noopener noreferrer">{{ job.url }}</a> → {{ job.destination || 'Música' }}</p>
+      <div class="import-progress" *ngIf="job.total as total">
+        <span>{{ job.imported + job.skipped + job.failures.length }} de {{ total }} pistas procesadas</span>
+        <progress aria-label="Pistas procesadas" [max]="total" [value]="job.imported + job.skipped + job.failures.length"></progress>
+      </div>
+      <div class="import-progress" *ngIf="job.progress as track">
+        <span>{{ phaseLabel(track) }}<ng-container *ngIf="track.percent !== undefined"> · {{ track.percent | number:'1.0-0' }} %</ng-container></span>
+        <progress [attr.aria-label]="phaseLabel(track)" max="100" [attr.value]="track.percent ?? null"></progress>
+      </div>
+      <p *ngIf="job.state === 'finished' || job.state === 'cancelled'">
+        {{ job.imported }} importadas · {{ job.skipped }} ya guardadas · {{ job.failures.length }} fallidas
+      </p>
+      <p *ngIf="job.message">{{ job.message }}</p>
+      <p *ngIf="job.playlistName">Guardada en Mis listas · {{ job.playlistName }}</p>
+      <p *ngIf="job.playlistMessage">{{ job.playlistMessage }}</p>
+      <details *ngIf="job.failures.length">
+        <summary>Ver pistas fallidas</summary>
+        <ul><li *ngFor="let failure of job.failures">{{ failure.id }} · {{ failure.message }}</li></ul>
+      </details>
+      <button *ngIf="job.state === 'queued' || job.state === 'running'" type="button" (click)="changeJob(job, 'cancel')">Cancelar</button>
+      <button *ngIf="(job.state === 'finished' || job.state === 'cancelled') && (job.failures.length || job.message)"
+              type="button" (click)="changeJob(job, 'retry')">{{ job.message ? 'Reintentar lista' : 'Reintentar pistas fallidas' }}</button>
+    </article>
+  </section>
+  <p *ngIf="jobsError" role="alert">{{ jobsError }}</p>
   <p *ngIf="status" role="status">{{ status }}</p>
   <p *ngIf="error" role="alert">{{ error }}</p>
 </section>

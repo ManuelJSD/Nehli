@@ -90,6 +90,16 @@
           <button type="button" *ngFor="let category of categories"
                   [attr.aria-pressed]="category === selectedCategory" (click)="setCategory(category)">{{ category }}</button>
         </nav>
+        <label class="library-status-filter">Estado
+          <select #libraryState [value]="libraryFilter" (change)="setLibraryFilter(libraryState.value)">
+            <option value="all">Todos los estados</option>
+            <option value="saved">Ver más tarde</option>
+            <option value="pending">Pendientes</option>
+            <option value="started">En curso</option>
+            <option value="watched">Vistos</option>
+          </select>
+        </label>
+        <p *ngIf="watchlistError && !selectedTitle" role="alert">{{ watchlistError }}</p>
         <div *ngIf="visibleTitles.length; else noResults" class="title-grid">
           <button *ngFor="let entry of visibleTitles; trackBy: trackByTitle"
                   class="title-card" type="button" (click)="openTitle(entry)" [attr.title]="entry.title">
@@ -128,10 +138,16 @@
           <a class="play-link" [routerLink]="entry.playUrl" (click)="closeTitle()">
             <i class="pi pi-play" aria-hidden="true"></i> Reproducir
           </a>
+          <button class="quiet-button" type="button" [disabled]="watchlistBusy"
+                  [attr.aria-pressed]="isSaved(entry)" (click)="toggleSaved(entry)">
+            <i class="pi" [ngClass]="isSaved(entry) ? 'pi-bookmark-fill' : 'pi-bookmark'" aria-hidden="true"></i>
+            {{ isSaved(entry) ? 'Guardado para más tarde' : 'Ver más tarde' }}
+          </button>
           <button *ngIf="canEdit" class="quiet-button" type="button" (click)="startEdit()">
             <i class="pi pi-pencil" aria-hidden="true"></i> Editar ficha
           </button>
         </div>
+        <p *ngIf="watchlistError" role="alert">{{ watchlistError }}</p>
         <section class="series-progress" *ngIf="seriesGroups.length">
           <a *ngIf="!trackingBusy && !trackingError && nextUnwatched as next" class="quiet-button"
              [routerLink]="next.url" [queryParams]="next.params" (click)="closeTitle()">Ver el siguiente pendiente</a>

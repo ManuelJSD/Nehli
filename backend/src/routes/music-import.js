@@ -7,6 +7,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
+const os = require('node:os');
 const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const music = require('../controllers/musica');
@@ -20,6 +21,7 @@ const demuxers = { mp3: 'mp3', flac: 'flac', wav: 'wav', m4a: 'mov', ogg: 'ogg',
     aac: 'aac', aiff: 'aiff', aif: 'aiff', wma: 'asf' };
 let active = 0;
 let editing = false;
+const youtubeProgress = new Map();
 const error = (status, message) => Object.assign(new Error(message), { status });
 const tooLarge = () => error(413, 'Cada archivo admite hasta 100 MiB.');
 
@@ -240,53 +242,158 @@ function youtubeFilename(stdout, id) {
     return prefix.trim() ? prefix.trim() + ' [' + id + '].mp3' : 'YouTube-' + id + '.mp3';
 }
 
-async function checkYouTubeDuplicate(directory, id) {
-    const files = await fs.readdir(directory);
-    if (files.some(file => file === 'YouTube-' + id + '.mp3' || file.endsWith(' [' + id + '].mp3'))) {
-        throw error(409, 'Este vídeo ya está en la carpeta de destino.');
-    }
+async function checkYouTubeDuplicate(directory, id, reuse = false) {
+    const entries = await fs.readdir(directory, { withFileTypes: true });
+    const existing = entries.find(entry => entry.isFile() &&
+        (entry.name === 'YouTube-' + id + '.mp3' || entry.name.endsWith(' [' + id + '].mp3')));
+    if (!existing) return;
+    if (reuse) return existing.name;
+    throw error(409, 'Este vídeo ya está en la carpeta de destino.');
 }
 
-router.post('/youtube/playlist', session, admin, async (req, res, next) => {
-    let list;
+function youtubePlaylistId(value) {
+    if (typeof value !== 'string' || value.length > 2048) return;
     try {
-        const value = req.body?.url;
-        if (typeof value !== 'string' || value.length > 2048) throw new Error();
         const url = new URL(value);
         if (url.protocol !== 'https:' || url.port || url.username || url.password ||
-            !['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'].includes(url.hostname)) {
-            throw new Error();
-        }
-        list = url.searchParams.get('list');
-        if (!/^[A-Za-z0-9_-]{2,100}$/.test(list || '')) throw new Error();
-    } catch {
-        return res.status(400).json({ error: 'Introduce un enlace HTTPS a una lista de reproducción de YouTube.' });
-    }
-    if (editing || active >= 2) return res.status(503).json({ error: 'Hay otras operaciones de música en curso.' });
-    active++;
-    const controller = new AbortController();
-    const cancel = () => controller.abort();
-    res.once('close', cancel);
+            !['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be'].includes(url.hostname)) return;
+        const list = url.searchParams.get('list');
+        if (/^[A-Za-z0-9_-]{2,100}$/.test(list || '')) return list;
+    } catch {}
+}
+
+async function listYouTubeVideos(list, controller, preserveRepeats = false) {
     try {
         const { stdout } = await probe(process.env.YT_DLP_PATH || 'yt-dlp', [
             '--ignore-config', '--yes-playlist', '--flat-playlist', '--skip-download',
             '--socket-timeout', '20', '--retries', '3', '--print', '%(id)s',
             '--', 'https://www.youtube.com/playlist?list=' + list
         ], { windowsHide: true, timeout: 120_000, maxBuffer: 2 * 1024 * 1024, signal: controller.signal });
-        const ids = [...new Set(stdout.split(/\r?\n/).filter(id => /^[A-Za-z0-9_-]{11}$/.test(id)))];
-        if (!ids.length) return res.status(422).json({ error: 'La lista no contiene vídeos disponibles.' });
+        const ids = stdout.split(/\r?\n/).filter(id => /^[A-Za-z0-9_-]{11}$/.test(id));
+        if (!ids.length) throw error(422, 'La lista no contiene vídeos disponibles.');
+        return preserveRepeats ? ids : [...new Set(ids)];
+    } catch (err) {
+        if (err.code === 'ENOENT') throw error(503, 'yt-dlp no está instalado en el servidor.');
+        if (err.killed) throw error(504, 'YouTube tardó demasiado en devolver la lista.');
+        if (typeof err.code === 'number') throw error(422, 'No se pudo leer la lista de YouTube.');
+        throw err;
+    }
+}
+
+router.post('/youtube/playlist', session, admin, async (req, res, next) => {
+    const list = youtubePlaylistId(req.body?.url);
+    if (!list) return res.status(400).json({ error: 'Introduce un enlace HTTPS a una lista de reproducción de YouTube.' });
+    if (editing || active >= 2) return res.status(503).json({ error: 'Hay otras operaciones de música en curso.' });
+    active++;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once('close', cancel);
+    try {
+        const ids = await listYouTubeVideos(list, controller);
         res.set('Cache-Control', 'private, no-store').json({ ids });
     } catch (err) {
         if (res.destroyed) return;
-        if (err.code === 'ENOENT') return res.status(503).json({ error: 'yt-dlp no está instalado en el servidor.' });
-        if (err.killed) return res.status(504).json({ error: 'YouTube tardó demasiado en devolver la lista.' });
-        if (typeof err.code === 'number') return res.status(422).json({ error: 'No se pudo leer la lista de YouTube. Comprueba que el enlace sea accesible.' });
+        if (err.status) return res.status(err.status).json({ error: err.message });
         next(err);
     } finally {
         res.off('close', cancel);
         active--;
     }
 });
+
+router.get('/youtube/progress/:id', session, admin, (req, res) => {
+    const progress = youtubeProgress.get(req.user.id + ':' + req.params.id);
+    res.set('Cache-Control', 'private, no-store').json(progress || { phase: 'preparing' });
+});
+
+function watchYouTubeProgress(stream, progress) {
+    if (!stream) return;
+    let pending = '';
+    stream.setEncoding('utf8');
+    stream.on('data', chunk => {
+        const lines = (pending + chunk).split(/\r?\n/);
+        pending = lines.pop();
+        for (const line of lines) {
+            if (line.startsWith('NEHLI_CONVERT:')) {
+                progress.phase = 'converting';
+                delete progress.percent;
+            } else if (line.startsWith('NEHLI_DOWNLOAD:') && progress.phase !== 'converting') {
+                progress.phase = 'downloading';
+                const match = line.match(/^NEHLI_DOWNLOAD:\s*(\d+(?:\.\d+)?)%\s*$/);
+                if (match) progress.percent = Math.min(100, Number(match[1]));
+            }
+        }
+    });
+}
+
+async function importYouTubeTrack(id, folder, newFolder, progress, controller, report = true, reuse = false) {
+    const destination = [folder, newFolder].filter(Boolean).join('/');
+    let staging;
+    try {
+        const root = await musicRoot();
+        const defaultFolder = folder === 'Importaciones';
+        const parent = await folderInside(root, folder, defaultFolder);
+        const newEntry = newFolder && await fs.lstat(path.join(parent, newFolder)).catch(err => {
+            if (err.code !== 'ENOENT') throw err;
+        });
+        if (!newFolder || newEntry) {
+            const directory = await folderInside(root, destination);
+            const existing = await checkYouTubeDuplicate(directory, id, reuse);
+            if (existing) return { name: existing, folder: destination, existing: true };
+        }
+        staging = await fs.mkdtemp(path.join(root, '.youtube-'));
+        const args = [
+            '--ignore-config', '--no-playlist', '--socket-timeout', '20', '--retries', '3',
+            '--max-filesize', String(maxBytes),
+            '--match-filter', '!is_live & duration <= 3600', '-f', 'bestaudio[protocol=https]',
+            '--extract-audio', '--audio-format', 'mp3', '--embed-thumbnail',
+            '--embed-metadata', '--no-embed-chapters', '--no-embed-info-json',
+            '--print', 'after_move:%(title)j',
+            '--output', path.join(staging, 'track.%(ext)s')
+        ];
+        if (report) args.push(
+            '--progress', '--newline', '--progress-delta', '1', '--color', 'never',
+            '--progress-template', 'download:NEHLI_DOWNLOAD:%(progress._percent_str)s',
+            '--progress-template', 'postprocess:NEHLI_CONVERT:%(progress.status)s'
+        );
+        if (process.env.FFMPEG_PATH) args.push('--ffmpeg-location', process.env.FFMPEG_PATH);
+        args.push('--', 'https://www.youtube.com/watch?v=' + id);
+        let stdout;
+        try {
+            const processResult = probe(process.env.YT_DLP_PATH || 'yt-dlp', args, {
+                windowsHide: true, timeout: youtubeTimeout, maxBuffer: 256 * 1024, signal: controller.signal
+            });
+            if (report) {
+                watchYouTubeProgress(processResult.child?.stdout, progress);
+                watchYouTubeProgress(processResult.child?.stderr, progress);
+            }
+            ({ stdout } = await processResult);
+        } catch (err) {
+            if (err.code === 'ENOENT') throw error(503, 'yt-dlp no está instalado en el servidor.');
+            if (err.killed) throw error(504, 'La descarga y conversión superaron el límite de 15 minutos.');
+            throw error(422, 'No se pudo descargar el audio de YouTube. Comprueba el enlace y la configuración de yt-dlp y FFmpeg.');
+        }
+        controller.signal.throwIfAborted();
+        progress.phase = 'saving';
+        delete progress.percent;
+        const temporary = path.join(staging, 'track.mp3');
+        const output = await fs.lstat(temporary).catch(err => {
+            if (err.code === 'ENOENT') throw error(422, 'La descarga no produjo audio. Se admiten vídeos de hasta una hora y archivos de hasta 100 MiB.');
+            throw err;
+        });
+        if (!output.isFile() || !output.size) throw error(422, 'La descarga no produjo un archivo de audio.');
+        if (output.size > maxBytes) throw tooLarge();
+        const directory = await folderInside(root, destination, !!newFolder || defaultFolder);
+        const duplicate = await checkYouTubeDuplicate(directory, id, reuse);
+        if (duplicate) return { name: duplicate, folder: destination, existing: true };
+        const title = stdout.split(/\r?\n/).reverse().find(line => line.trim().startsWith('"')) || '';
+        const name = youtubeFilename(title, id);
+        await publishAudio(temporary, directory, name);
+        return { name, folder: destination };
+    } finally {
+        if (staging) await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
+    }
+}
 
 router.post('/youtube', session, admin, async (req, res, next) => {
     const id = youtubeVideoId(req.body?.url);
@@ -296,53 +403,22 @@ router.post('/youtube', session, admin, async (req, res, next) => {
     if (!validRelative(folder) || (newFolder !== '' && !validFolderName(newFolder))) {
         return res.status(400).json({ error: 'El nombre de la carpeta de destino no es válido.' });
     }
-    const destination = [folder, newFolder].filter(Boolean).join('/');
+    const progressId = req.body.progressId;
+    if (progressId !== undefined && (typeof progressId !== 'string' || !/^[a-f0-9]{32}$/.test(progressId))) {
+        return res.status(400).json({ error: 'Identificador de progreso no válido.' });
+    }
+    const progressKey = progressId && req.user.id + ':' + progressId;
+    if (progressKey && youtubeProgress.has(progressKey)) return res.sendStatus(409);
     if (editing || active >= 2) return res.status(503).json({ error: 'Hay otras operaciones de música en curso.' });
     active++;
-    let staging;
+    const progress = { phase: 'preparing' };
+    if (progressKey) youtubeProgress.set(progressKey, progress);
     const controller = new AbortController();
     const cancel = () => controller.abort();
     res.once('close', cancel);
     try {
-        const root = await musicRoot();
-        const defaultFolder = folder === 'Importaciones';
-        const parent = await folderInside(root, folder, defaultFolder);
-        if (!newFolder) await checkYouTubeDuplicate(parent, id);
-        staging = await fs.mkdtemp(path.join(root, '.youtube-'));
-        const args = [
-            '--ignore-config', '--no-playlist', '--no-progress', '--socket-timeout', '20', '--retries', '3',
-            '--max-filesize', String(maxBytes),
-            '--match-filter', '!is_live & duration <= 3600', '-f', 'bestaudio[protocol=https]',
-            '--extract-audio', '--audio-format', 'mp3', '--embed-thumbnail',
-            '--embed-metadata', '--no-embed-chapters', '--no-embed-info-json',
-            '--print', 'after_move:%(title)j',
-            '--output', path.join(staging, 'track.%(ext)s')
-        ];
-        if (process.env.FFMPEG_PATH) args.push('--ffmpeg-location', process.env.FFMPEG_PATH);
-        args.push('--', 'https://www.youtube.com/watch?v=' + id);
-        let stdout;
-        try {
-            ({ stdout } = await probe(process.env.YT_DLP_PATH || 'yt-dlp', args, {
-                windowsHide: true, timeout: youtubeTimeout, maxBuffer: 64 * 1024, signal: controller.signal
-            }));
-        } catch (err) {
-            if (err.code === 'ENOENT') throw error(503, 'yt-dlp no está instalado en el servidor.');
-            if (err.killed) throw error(504, 'La descarga y conversión superaron el límite de 15 minutos.');
-            throw error(422, 'No se pudo descargar el audio de YouTube. Comprueba el enlace y la configuración de yt-dlp y FFmpeg.');
-        }
-        if (controller.signal.aborted) return;
-        const temporary = path.join(staging, 'track.mp3');
-        const output = await fs.lstat(temporary).catch(err => {
-            if (err.code === 'ENOENT') throw error(422, 'La descarga no produjo audio. Se admiten vídeos de hasta una hora y archivos de hasta 100 MiB.');
-            throw err;
-        });
-        if (!output.isFile() || !output.size) throw error(422, 'La descarga no produjo un archivo de audio.');
-        if (output.size > maxBytes) throw tooLarge();
-        const directory = await folderInside(root, destination, !!newFolder || defaultFolder);
-        await checkYouTubeDuplicate(directory, id);
-        const name = youtubeFilename(stdout, id);
-        await publishAudio(temporary, directory, name);
-        res.status(201).json({ name, folder: destination });
+        const result = await importYouTubeTrack(id, folder, newFolder, progress, controller, !!progressKey);
+        res.status(201).json(result);
     } catch (err) {
         if (res.destroyed) return;
         if (err.code === 'EEXIST') return res.status(409).json({ error: 'Este vídeo ya está en la carpeta de destino.' });
@@ -350,9 +426,233 @@ router.post('/youtube', session, admin, async (req, res, next) => {
         next(err);
     } finally {
         res.off('close', cancel);
+        if (progressKey) youtubeProgress.delete(progressKey);
         active--;
-        if (staging) await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
     }
+});
+
+const youtubeJobs = new Map();
+const jobsFile = path.resolve(process.env.YOUTUBE_QUEUE_FILE || path.join(os.homedir(), '.local', 'share', 'nehli', 'youtube-jobs.json'));
+let jobsWrite = Promise.resolve();
+let queueRunning = false;
+
+const jobsReady = fs.readFile(jobsFile, 'utf8').then(contents => {
+    for (const job of JSON.parse(contents)) {
+        if (job.cancelRequested) job.state = 'cancelled';
+        else if (job.state === 'running') job.state = 'queued';
+        youtubeJobs.set(job.id, job);
+    }
+}, err => { if (err.code !== 'ENOENT') throw err; });
+
+function persistYouTubeJobs() {
+    const snapshot = JSON.stringify([...youtubeJobs.values()].map(({ controller, progress, ...job }) => job));
+    const write = jobsWrite.catch(() => {}).then(async () => {
+        const temporary = jobsFile + '.tmp';
+        await fs.mkdir(path.dirname(jobsFile), { recursive: true, mode: 0o700 });
+        await fs.writeFile(temporary, snapshot, { mode: 0o600 });
+        await fs.rename(temporary, jobsFile);
+    });
+    jobsWrite = write;
+    return write;
+}
+
+async function saveImportedPlaylist(job) {
+    if (!job.playlistName) return;
+    const tracks = job.order.flatMap(id => job.entries[id] ? [job.entries[id]] : []);
+    if (!tracks.length) return;
+    if (tracks.length > 1000) {
+        job.playlistMessage = 'La lista supera las 1000 pistas que admite Mis listas.';
+        return;
+    }
+    const where = { accountId: job.owner, id: job.playlistId || job.id, kind: 'playlist' };
+    await Collections.sequelize.transaction(async transaction => {
+        const existing = await Collections.findOne({ where, transaction, lock: transaction.LOCK.UPDATE });
+        if (!existing) {
+            if (job.playlistTracks) {
+                job.playlistMessage = 'La lista se eliminó desde Mis listas.';
+                return;
+            }
+            await Collections.create({ ...where, name: job.playlistName, tracks }, { transaction });
+        } else {
+            const current = typeof existing.tracks === 'string' ? JSON.parse(existing.tracks) : existing.tracks;
+            if (JSON.stringify(current) !== JSON.stringify(tracks)) {
+                if (JSON.stringify(current) !== JSON.stringify(job.playlistTracks)) {
+                    job.playlistMessage = 'La lista se editó desde Mis listas y se conservaron sus cambios.';
+                    return;
+                }
+                await existing.update({ tracks }, { transaction });
+            }
+        }
+        job.playlistTracks = tracks;
+    });
+}
+
+async function drainYouTubeQueue() {
+    if (queueRunning) return;
+    queueRunning = true;
+    try {
+        for (;;) {
+            const job = [...youtubeJobs.values()].find(item => item.state === 'queued');
+            if (!job) break;
+            if (editing || active) {
+                await new Promise(resolve => setTimeout(resolve, 500));
+                continue;
+            }
+            active++;
+            job.state = 'running';
+            const controller = new AbortController();
+            job.controller = controller;
+            try {
+                if (!job.ids) {
+                    const order = job.list ? await listYouTubeVideos(job.list, controller, !!job.playlistName) : [job.video];
+                    job.order = order;
+                    job.ids = [...new Set(order)];
+                }
+                job.order ??= job.ids;
+                await persistYouTubeJobs();
+                if (job.playlistName) await music.refresh();
+                while (job.cursor < job.ids.length) {
+                    if (controller.signal.aborted) break;
+                    const id = job.ids[job.cursor];
+                    job.progress = { phase: 'preparing' };
+                    try {
+                        const existingId = job.playlistName && await music.findYouTubeTrack(id);
+                        if (existingId) {
+                            job.entries[id] = existingId;
+                            job.skipped++;
+                        } else {
+                            const result = await importYouTubeTrack(id, job.folder, job.newFolder, job.progress, controller, true, true);
+                            if (job.playlistName) job.entries[id] = music.trackIdFor(result.folder, result.name);
+                            if (result.existing) job.skipped++;
+                            else job.imported++;
+                        }
+                    } catch (err) {
+                        if (controller.signal.aborted) break;
+                        if ((err.status === 409 && err.message === 'Este vídeo ya está en la carpeta de destino.') || err.code === 'EEXIST') job.skipped++;
+                        else job.failures.push({ id, message: err.status ? err.message : 'No se pudo guardar la pista.' });
+                    }
+                    job.cursor++;
+                    await persistYouTubeJobs();
+                }
+                if (!controller.signal.aborted) {
+                    try { await saveImportedPlaylist(job); }
+                    catch { job.playlistMessage = 'No se pudo guardar la lista en Mis listas.'; }
+                }
+                job.state = controller.signal.aborted ? 'cancelled' : 'finished';
+            } catch (err) {
+                job.state = controller.signal.aborted ? 'cancelled' : 'finished';
+                if (!controller.signal.aborted) job.message = err.status ? err.message : 'No se pudo leer la lista.';
+            } finally {
+                job.controller = undefined;
+                job.progress = undefined;
+                active--;
+                await persistYouTubeJobs();
+            }
+        }
+    } finally { queueRunning = false; }
+}
+
+function startYouTubeQueue() {
+    void drainYouTubeQueue().catch(err => console.error('No se pudo persistir la cola de YouTube:', err.code || err.name));
+}
+
+void jobsReady.then(startYouTubeQueue).catch(err => console.error('No se pudo cargar la cola de YouTube:', err.code || err.name));
+
+async function enqueueYouTubeJob(owner, fields) {
+    let oldest;
+    if (youtubeJobs.size >= 40) {
+        oldest = [...youtubeJobs.values()].find(job => ['finished', 'cancelled'].includes(job.state));
+        if (!oldest) return;
+        youtubeJobs.delete(oldest.id);
+    }
+    const job = { id: randomUUID(), owner, entries: {}, ...fields, state: 'queued', imported: 0, skipped: 0, failures: [], cursor: 0 };
+    youtubeJobs.set(job.id, job);
+    try { await persistYouTubeJobs(); }
+    catch (err) {
+        youtubeJobs.delete(job.id);
+        if (oldest) youtubeJobs.set(oldest.id, oldest);
+        throw err;
+    }
+    startYouTubeQueue();
+    return job;
+}
+
+router.use('/youtube/jobs', session, admin, async (req, res, next) => {
+    try { await jobsReady; next(); }
+    catch { res.status(503).json({ error: 'No se pudo leer la cola guardada.' }); }
+});
+
+router.get('/youtube/jobs', (req, res) => {
+    const jobs = [...youtubeJobs.values()].filter(job => job.owner === req.user.id).reverse().map(job => ({
+        id: job.id, url: job.url, destination: [job.folder, job.newFolder].filter(Boolean).join('/'),
+        state: job.state, total: job.ids?.length, imported: job.imported, skipped: job.skipped,
+        failures: job.failures, progress: job.progress, message: job.message,
+        playlistName: job.playlistTracks ? job.playlistName : undefined, playlistMessage: job.playlistMessage
+    }));
+    res.set('Cache-Control', 'private, no-store').json(jobs);
+});
+
+router.post('/youtube/jobs', async (req, res, next) => {
+    const { url, playlist, folder = 'Importaciones', newFolder = '', playlistName } = req.body || {};
+    const list = playlist === true ? youtubePlaylistId(url) : undefined;
+    const video = playlist === true ? undefined : youtubeVideoId(url);
+    if ((!list && !video) || !validRelative(folder) || (newFolder && !validFolderName(newFolder)) || typeof newFolder !== 'string') {
+        return res.status(400).json({ error: 'Comprueba el enlace de YouTube y la carpeta de destino.' });
+    }
+    if (playlistName !== undefined && (!list || typeof playlistName !== 'string' || !playlistName.trim() || playlistName.trim().length > 100)) {
+        return res.status(400).json({ error: 'El nombre de la lista debe tener entre 1 y 100 caracteres.' });
+    }
+    try {
+        const job = await enqueueYouTubeJob(req.user.id, { url, list, video, folder, newFolder, playlistName: playlistName?.trim() });
+        if (!job) return res.status(503).json({ error: 'La cola de importación está llena.' });
+        res.status(202).json({ id: job.id });
+    } catch (err) { next(err); }
+});
+
+router.post('/youtube/jobs/:id/:action', async (req, res, next) => {
+    const job = youtubeJobs.get(req.params.id);
+    if (!job || job.owner !== req.user.id) return res.sendStatus(404);
+    try {
+        if (req.params.action === 'cancel') {
+            if (!['queued', 'running'].includes(job.state)) return res.sendStatus(409);
+            job.cancelRequested = true;
+            if (job.state === 'queued') job.state = 'cancelled';
+            else job.controller.abort();
+            await persistYouTubeJobs();
+            return res.sendStatus(204);
+        }
+        if (req.params.action !== 'retry' || !['finished', 'cancelled'].includes(job.state) || (!job.failures.length && !job.message)) {
+            return res.sendStatus(409);
+        }
+        const existing = [...youtubeJobs.values()].find(item => item.retryOf === job.id && ['queued', 'running'].includes(item.state));
+        if (existing) return res.status(202).json({ id: existing.id });
+        const ids = job.failures.length ? job.failures.map(item => item.id) : undefined;
+        const retry = await enqueueYouTubeJob(job.owner, {
+            url: job.url, list: job.list, video: job.video, folder: job.folder, newFolder: job.newFolder, ids, retryOf: job.id,
+            playlistName: job.playlistName, playlistId: job.playlistId || job.id, playlistTracks: job.playlistTracks,
+            order: job.order, entries: { ...job.entries }
+        });
+        if (!retry) return res.status(503).json({ error: 'La cola de importación está llena.' });
+        res.status(202).json({ id: retry.id });
+    } catch (err) { next(err); }
+});
+
+const serverHealth = require('../utils/serverHealth');
+router.get('/health', session, admin, async (req, res, next) => {
+    try {
+        const storage = await serverHealth.storage();
+        const recent = [...youtubeJobs.values()].reverse().filter(job => job.message || job.failures.length || job.playlistMessage)
+            .slice(0, 8).map(job => ({
+                job: job.id, url: job.url, failures: job.failures.length,
+                message: job.message || job.playlistMessage || job.failures.at(-1)?.message
+            }));
+        res.set('Cache-Control', 'private, no-store').json({
+            ...storage, videoConversions: serverHealth.videoConversions(), musicConversions: music.conversionCount(),
+            youtubeConversions: [...youtubeJobs.values()].filter(job => job.progress?.phase === 'converting').length +
+                [...youtubeProgress.values()].filter(progress => progress.phase === 'converting').length,
+            recent
+        });
+    } catch (err) { next(err); }
 });
 
 router.post('/', session, admin, async (req, res, next) => {

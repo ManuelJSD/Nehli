@@ -30,6 +30,9 @@ router.get('/', async (req, res, next) => {
             const progress = await WatchProgress.findOne({ where: { ...where, episode_key: key }, attributes });
             return res.json(progress);
         }
+        if (req.query.library === '1') {
+            return res.json(await WatchProgress.findAll({ where, attributes, order: [['observed_at', 'DESC']] }));
+        }
         const progress = await WatchProgress.findAll({
             where: { ...where, completed: false }, attributes,
             order: [['observed_at', 'DESC']], limit: 50
