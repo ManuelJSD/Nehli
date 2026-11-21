@@ -1,67 +1,55 @@
-# 🎬 Nehli - Frontend
+# Frontend de Nehli
 
-Este directorio contiene la aplicación cliente de **Nehli**, desarrollada en **Angular 15**. Se encarga de proveer una interfaz de usuario moderna, oscura y cinematográfica adaptada al estilo de plataformas de streaming premium.
+Interfaz Angular 15 con PrimeNG, PrimeIcons, Video.js y RxJS. Consume la API del backend para el catálogo, la sesión, los reproductores y la administración.
 
----
+[Volver al inicio](../README.md) · [Guía del backend](../backend/README.md)
 
-## 🚀 Características del Cliente
+## Desarrollo
 
-- Reproductor de video integrado y personalizado mediante [Video.js](https://videojs.com/).
-- Componentes modulares y visualmente atractivos gracias al uso e integración de [PrimeNG](https://primeng.org/) y PrimeIcons.
-- Consumo e intercepción fluida de la API REST para el backend de Nehli.
-- Sistema de enrutamiento y guardias de navegación entre catálogo, previsualización, login y registro.
-- Interfaz y disposición del diseño completamente responsiva para cualquier tamaño de pantalla.
-- Implementación de animaciones premium y optimización del CSS global para mantener coherencia en el diseño.
-
----
-
-## 📦 Stack Tecnológico
-
-- **Framework:** Angular 15
-- **Estilos:** CSS3 / Variables de Diseño Globales / Interacciones UI Premium
-- **Toolkit de Interfaz:** PrimeNG + PrimeIcons
-- **Reproductor Multimedia:** Video.js
-- **Reactividad:** RxJS, Zone.js
-
----
-
-## 🔧 Requisitos Previos
-
-- Node.js >= 16
-- Angular CLI >= 15
-
----
-
-## ▶️ Ejecución en Local
-
-Sigue estos pasos para levantar el entorno de desarrollo del frontend en tu máquina local:
+Ejecuta estos comandos desde `frontend/`.
 
 ```bash
-# 1. Asegúrate de estar en el directorio del frontend
-cd frontend
-
-# 2. Instalar todas las dependencias requeridas
-npm install
-
-# 3. Levantar el servidor de desarrollo en vivo de Angular
+npm ci
 npm start
 ```
 
-Una vez que compile y arranque, la aplicación abrirá su servidor y estará disponible habitualmente en `http://localhost:4200/`. La pantalla de desarrollo recargará automáticamente el navegador si realizas cambios y guardas en el código fuente.
+Abre [http://localhost:4200](http://localhost:4200). `src/environments/environments.ts` define la API de desarrollo. Si cambias el puerto de la interfaz o la abres con otro host, añade ese origen a `CORS_ORIGIN` en el backend.
 
----
+| Comando | Uso |
+| --- | --- |
+| `npm start` | Desarrollo con recarga al guardar. |
+| `npm run build` | Compilación en `dist/nehli/`. |
+| `npm run watch` | Recompilación en modo desarrollo. |
+| `npm test` | Ejecución de Karma y Jasmine. Requiere Chrome o Chromium disponible para el lanzador. |
 
-## 🛠️ Scripts de Ayuda Disponibles
+## Compilación y publicación
 
-Dentro del directorio del frontend, están habilitados los siguientes comandos en el archivo package.json:
+1. Ajusta `src/environments/environments.prod.ts`. `baseURL` debe ser la URL base de la API accesible **desde el navegador**, sin `/api` y sin barra final. Si la interfaz y la API están en el mismo origen, usa `baseURL: window.location.origin`.
+2. Configura `CORS_ORIGIN` y `PUBLIC_APP_URL` en el backend si corresponde. Para una interfaz en `https://nehli.example.net/nehli/`, el origen es `https://nehli.example.net` y la URL pública incluye `/nehli/`.
+3. Compila con el prefijo de publicación correcto.
 
-- `npm start` → Inicia el servidor de desarrollo local con Angular CLI.
-- `npm run build` → Compila toda la aplicación y genera los estáticos de producción (en una carpeta `dist/`).
-- `npm test` → Ejecuta la suite de pruebas y tests unitarios configurados (Karma/Jasmine).
+```bash
+npm run build -- --base-href /nehli/
+```
 
----
+Usa `--base-href /` si publicas en la raíz del dominio. Copia el contenido de `dist/nehli/` al directorio web. Configura el servidor para devolver `index.html` al abrir directamente rutas de Angular, como `/nehli/musica`. Si el proxy comparte el origen, dirige `/api/` al backend y deja `/nehli/` para Angular.
 
-## 🔗 Redirecciones Rápidas
+Si publicas la interfaz por HTTPS, configura también el acceso a la API por HTTPS para evitar bloqueos del navegador. Mantén el prefijo `/api` al pasar las peticiones al backend, incluida la reproducción y la descarga por cookie de sesión.
 
-- [🏠 Volver al README Principal](../README.md)
-- [⚙️ Ir al README del Backend](../backend/README.md)
+## Estructura
+
+| Directorio | Contenido |
+| --- | --- |
+| `src/app/components/` | Biblioteca, reproductores, música, autenticación, navegación y administración. |
+| `src/app/services/` | Acceso a la API, sesión, catálogo y control de reproducción. |
+| `src/app/interceptors/` | Autenticación y gestión de peticiones HTTP. |
+| `src/environments/` | Configuración de la URL de la API. |
+| `src/assets/` | Recursos visuales y estáticos. |
+
+## Comprobación después de publicar
+
+- Abre la portada y recarga una ruta interna directamente.
+- En una ficha de serie, despliega una temporada, marca un episodio y comprueba que el estado se conserva al reabrirla.
+- Reproduce un vídeo con varias pistas y cambia audio y subtítulos. Prueba reanudarlo.
+- En Música, abre una carpeta, comprueba las miniaturas y descarga una pista. En Administración puedes probar una pequeña importación en una carpeta de destino.
+- Si solo falla la reproducción o descarga, comprueba que el catálogo y las rutas multimedia se solicitan desde el mismo host de API y que la cookie de sesión se envía.

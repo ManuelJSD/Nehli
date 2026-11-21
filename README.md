@@ -1,92 +1,107 @@
-# 🎬 Nehli - Plataforma de Streaming VOD
+<p align="center">
+  <img src="frontend/src/assets/images/logo.webp" alt="Nehli" width="180">
+</p>
 
-[![Estado del Proyecto](https://img.shields.io/badge/Estado-En%20Desarrollo-orange.svg)]()
-[![Licencia](https://img.shields.io/badge/Licencia-MIT-blue.svg)]()
+# Nehli
 
-**Nehli** es una plataforma web de streaming de video bajo demanda inspirada en Netflix. Este repositorio contiene el proyecto completo, dividido en dos partes principales: el frontend (interfaz de usuario) y el backend (API REST y lógica de negocio).
+**Tu biblioteca de cine, series, anime y música, desde tu propio servidor.**
 
----
+Nehli organiza archivos multimedia locales y los reproduce desde el navegador. Puedes alojarlo en una Raspberry Pi o en otro equipo de tu red, con cuentas y permisos independientes para cada persona.
 
-## 🏗️ Arquitectura del Proyecto
+[Instalación](#instalación-rápida) · [Bibliotecas](#organiza-tus-bibliotecas) · [Publicación](#publicar-en-tu-red) · [Backend](backend/README.md) · [Frontend](frontend/README.md)
 
-El proyecto está estructurado en un entorno de trabajo que incluye:
+## Qué puedes hacer
 
-- **[Frontend](./frontend)**: Aplicación web cliente desarrollada en **Angular 15** con **PrimeNG**, un diseño premium/oscuro, y **Video.js** para la reproducción multimedia.
-- **[Backend](./backend)**: API RESTful robusta desarrollada en **Node.js** con **Express** y **MySQL** para la gestión de datos.
+| Sección | Funciones |
+| --- | --- |
+| **Biblioteca** | Buscar películas, series, episodios y música. Explorar categorías, títulos recientes y contenido en curso. Consultar fichas con portadas y sinopsis. |
+| **Vídeo** | Continuar donde lo dejaste, abrir temporadas, marcar episodios vistos y saltar al siguiente pendiente. Elegir audio y subtítulos y personalizar su apariencia. |
+| **Música** | Explorar por álbumes o por las carpetas originales, escuchar con cola de reproducción, guardar favoritos, crear listas y descargar pistas en su formato original. |
+| **Administración** | Invitar y aprobar cuentas, gestionar roles y permisos por categoría y para Música, corregir fichas, revisar escaneos y exportar o restaurar copias. |
+| **Importación musical** | Subir archivos, importar enlaces directos o descargar vídeos y listas de YouTube como MP3 con título y portada. Elegir carpeta y mover, renombrar o enviar archivos a la papelera. |
 
----
+## Cómo funciona
 
-## 🚀 Características Generales
+El **frontend Angular** muestra el catálogo y los reproductores. El **backend Express** lee los discos multimedia, controla los permisos y sirve los archivos. **MySQL** guarda cuentas, preferencias, progreso y colecciones. **FFmpeg y FFprobe** inspeccionan y convierten los medios cuando hace falta.
 
-- 🎥 Reproducción de video bajo demanda con interfaz de "Video.js" personalizada.
-- 🎨 Diseño oscuro, moderno y premium, con animaciones y microinteracciones detalladas.
-- 🔐 Sistema de autenticación seguro y gestión de usuarios mediante JWT.
-- 🎬 Catálogo de contenido organizado por categorías, tendencias y temporadas.
-- 📱 Ecosistema completamente responsivo (dispositivos móviles, tablets y escritorio).
+Los MP4 compatibles se sirven directamente. Para otros vídeos o combinaciones de pistas, Nehli puede generar HLS. La reproducción depende de los códecs disponibles en FFmpeg y de los recursos del servidor.
 
----
+## Instalación rápida
 
-## 🛠️ Tecnologías Principales
+### 1. Prepara el equipo
 
-### Frontend
-- **Angular 15**
-- **PrimeNG** + PrimeIcons
-- **Video.js**
-- **RXJS**
+- Node.js y npm para ejecutar el backend y compilar el frontend con la CLI incluida en el repositorio.
+- Un servidor MySQL y una base de datos vacía para Nehli.
+- FFmpeg y FFprobe accesibles desde la cuenta que ejecutará el backend.
+- Un directorio de vídeo y otro de música. El backend necesita permiso de escritura en Música para importar y gestionar archivos.
+- Opcionalmente, `yt-dlp` con soporte de YouTube y el entorno JavaScript que requiera su versión. Solo se usa para importar vídeos o listas de YouTube.
 
-### Backend
-- **Node.js** + **Express**
-- **MySQL**
-- **JWT** (JSON Web Tokens)
-- **Helmet / Express-Rate-Limit** (Seguridad)
+### 2. Arranca la API
 
----
-
-## ⚙️ Requisitos Previos
-
-Para ejecutar todo el proyecto en tu entorno local, necesitarás tener instalado:
-
-- [Node.js](https://nodejs.org/) (v16 o superior recomendado)
-- [Angular CLI](https://cli.angular.io/) (v15 o superior)
-- Base de datos MySQL local o remota en funcionamiento.
-
----
-
-## ▶️ Instalación y Ejecución
-
-Al ser un proyecto Full-Stack, necesitas configurar y levantar ambas partes por separado.
-
-### 1. Configuración del Backend (API)
-Navega a la base de la carpeta backend, configura las credenciales de la base de datos e instala los paquetes necesarios:
+Desde la raíz del repositorio, en Bash.
 
 ```bash
 cd backend
-npm install
-# Crea el archivo .env basándote en un .env.example o instrucciones del backend
+npm ci
+cp .env.example .env
+node -e "console.log(require('node:crypto').randomBytes(48).toString('hex'))"
+```
+
+En `backend/.env`, pon el valor generado en `JWT_SECRET` y configura MySQL, `VIDEO_FOLDER` y `MUSIC_FOLDER`. En PowerShell puedes copiar la plantilla con `Copy-Item .env.example .env`. El archivo `.env` es local a cada instalación.
+
+```bash
 npm start
 ```
-*Para configuración detallada sobre las variables de entorno, revisa el [README del Backend](./backend/README.md).*
 
-### 2. Configuración del Frontend (Cliente)
-En una nueva instancia de tu terminal, ve al directorio de frontend y compila el entorno de desarrollo:
+La API local escucha por defecto en `http://localhost:3000`. Consulta cómo crear la primera cuenta y configurar el correo en la [guía del backend](backend/README.md).
+
+### 3. Arranca la interfaz
+
+Abre otra terminal desde la raíz del repositorio.
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm start
 ```
-*Puedes ver más scripts y comandos útiles en el [README del Frontend](./frontend/README.md).*
 
----
+Abre [http://localhost:4200](http://localhost:4200). El entorno de desarrollo apunta por defecto a la API local.
 
-## 🔗 Estructura de Navegación Rápida
+## Organiza tus bibliotecas
 
-- 📁 `frontend/` - Código fuente de la interfaz web en Angular.
-- 📁 `backend/` - Node.js Express server y conexión a base de datos.
-- 📄 `README.md` - Documentación general del proyecto (este archivo).
+```text
+videos/
+├── Peliculas/
+│   └── Una película (2024).mkv
+└── Series/
+    └── Mi serie/
+        ├── Mi serie S01E01.mkv
+        └── Mi serie S01E02.mkv
 
----
+musica/
+├── Artista/
+│   └── Álbum/
+│       ├── cover.webp
+│       └── 01 Canción.flac
+└── Importaciones/
+```
 
-## 📄 Licencia
+El primer nivel de Vídeo define las categorías. En series, los patrones como `S01E02` o `1x02` ayudan a agrupar episodios. Música recorre subcarpetas y usa las etiquetas del archivo para mostrar álbum, artista y pista. La vista **Carpetas** conserva la organización del disco.
 
-Este proyecto está bajo la Licencia MIT.
+Puedes corregir fichas en **Administración** o con archivos [de metadatos locales](backend/README.md#fichas-y-portadas). Las nuevas importaciones de YouTube guardan el título y la miniatura en el MP3 cuando están disponibles.
+
+## Publicar en tu red
+
+El backend puede mantenerse activo con PM2. El frontend se compila y se sirve como archivos estáticos, por ejemplo, bajo `/nehli/`. Configura la URL de la API que verán los navegadores, el origen permitido y la URL pública usada en los correos antes de compilar. Una configuración con proxy inverso permite servir la interfaz y `/api` desde el mismo origen.
+
+- [Backend en Raspberry Pi con PM2](backend/README.md#despliegue-con-pm2)
+- [Compilación y publicación del frontend](frontend/README.md#compilación-y-publicación)
+
+## Documentación
+
+| Guía | Contenido |
+| --- | --- |
+| [Backend](backend/README.md) | Variables, primer administrador, FFmpeg, importación musical, cachés, API y copias. |
+| [Frontend](frontend/README.md) | Desarrollo, configuración de la API, publicación y comprobaciones desde el navegador. |
+
+La [licencia MIT incluida en el backend](backend/LICENSE) contiene los términos de licencia del código.
