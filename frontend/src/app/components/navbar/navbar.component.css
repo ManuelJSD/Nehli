@@ -163,3 +163,12 @@
 :host ::ng-deep .p-menubar-end { display: flex; align-items: center; gap: .5rem; }
 .global-search { display: grid; place-items: center; width: 2.35rem; height: 2.35rem; color: #c1daff; border-radius: .55rem; text-decoration: none; }
 .global-search:hover { background: #243652; }
+
+@media (max-width: 480px) {
+  :host ::ng-deep .p-menubar { padding-inline: .65rem !important; }
+  :host ::ng-deep .p-menubar-end { gap: .2rem; }
+  .navbar-logo { width: 4.6rem; }
+  .account-menu summary { min-height: 2.75rem; gap: .4rem; padding-inline: .55rem; }
+  .account-menu summary span { max-width: 23vw; }
+  .account-dialog input { width: 100%; min-width: 0; }
+}

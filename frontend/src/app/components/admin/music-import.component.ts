@@ -10,12 +10,13 @@ const maxBytes = 100 * 1024 * 1024;
   templateUrl: './music-import.component.html',
   styles: [`
     :host { display: block; margin: 1rem 0; padding: 1rem; border: 1px solid #405474; border-radius: .65rem; background: #172337; }
-    h2 { margin-top: 0; } label { display: grid; gap: .3rem; margin: .55rem 0; }
-    input, select { max-width: min(100%, 35rem); padding: .45rem; color: inherit; background: #111a2a; border: 1px solid #405474; border-radius: .35rem; }
+    h2 { margin-top: 0; } label { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; margin: .55rem 0; }
+    input, select { box-sizing: border-box; min-width: 0; width: min(100%, 35rem); padding: .45rem; color: inherit; background: #111a2a; border: 1px solid #405474; border-radius: .35rem; }
     button { padding: .55rem .75rem; color: inherit; background: #2b4163; border: 1px solid #405474; border-radius: .45rem; cursor: pointer; }
     button:disabled { opacity: .5; cursor: default; }
     form + form { padding-top: 1rem; margin-top: 1rem; border-top: 1px solid #405474; }
     .playlist-option { display: flex; align-items: center; gap: .5rem; }
+    .playlist-option input { width: auto; }
   `]
 })
 export class MusicImportComponent implements OnInit {

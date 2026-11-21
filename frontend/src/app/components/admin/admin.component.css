@@ -117,3 +117,25 @@ tbody td:last-child, time { white-space: nowrap; }
 .category-options { display: grid; gap: .65rem; margin: 1rem 0; border: 1px solid #405474; border-radius: .55rem; }
 .category-options label { display: flex; align-items: center; gap: .55rem; }
 tbody td:last-child button { margin: .15rem .3rem .15rem 0; }
+
+@media (max-width: 650px) {
+  .table-shell thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table-shell tbody, .table-shell table { display: block; }
+  .table-shell tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .45rem .75rem;
+    border-top: 1px solid #283951;
+    padding: .8rem;
+  }
+  .table-shell tbody th, .table-shell tbody td { padding: 0; border: 0; }
+  .table-shell tbody th, .table-shell tbody td:last-child { grid-column: 1 / -1; }
+  .table-shell tbody td:last-child { white-space: normal; }
+  .review-pagination { flex-wrap: wrap; }
+}
