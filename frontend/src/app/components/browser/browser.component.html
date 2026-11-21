@@ -136,17 +136,26 @@
           <a *ngIf="!trackingBusy && !trackingError && nextUnwatched as next" class="quiet-button"
              [routerLink]="next.url" [queryParams]="next.params" (click)="closeTitle()">Ver el siguiente pendiente</a>
           <p *ngIf="trackingError" role="alert">{{ trackingError }}</p>
-          <details *ngFor="let group of seriesGroups">
-            <summary>{{ group.name }} · {{ watchedCount(group.episodes) }}/{{ group.episodes.length }} vistos</summary>
-            <ul>
+          <div class="season-group" *ngFor="let group of seriesGroups; let index = index">
+            <button type="button" class="season-toggle" [attr.aria-expanded]="group.expanded"
+                    [attr.aria-controls]="'season-episodes-' + index" (click)="group.expanded = !group.expanded">
+              <strong>{{ group.name }}</strong>
+              <span>{{ watchedCount(group.episodes) }}/{{ group.episodes.length }} vistos</span>
+              <i class="pi" [ngClass]="group.expanded ? 'pi-chevron-up' : 'pi-chevron-down'" aria-hidden="true"></i>
+            </button>
+            <ul [id]="'season-episodes-' + index" [hidden]="!group.expanded">
               <li *ngFor="let episode of group.episodes">
                 <span [title]="episode.name">{{ episodeDisplay(episode.name) }}</span>
-                <button class="quiet-button" type="button" [disabled]="trackingBusy" (click)="markEpisode(episode.relPath)">
-                  {{ watched.has(episode.relPath) ? 'Marcar pendiente' : 'Marcar visto' }}
+                <button class="episode-watched" type="button" [disabled]="trackingBusy"
+                        [attr.aria-label]="'Visto: ' + episodeDisplay(episode.name)"
+                        [attr.aria-pressed]="watched.has(episode.relPath)"
+                        [title]="watched.has(episode.relPath) ? 'Marcar pendiente' : 'Marcar visto'"
+                        (click)="markEpisode(episode.relPath)">
+                  <i class="pi pi-check" aria-hidden="true"></i>
                 </button>
               </li>
             </ul>
-          </details>
+          </div>
         </section>
       </ng-container>
       <ng-template #editor>
