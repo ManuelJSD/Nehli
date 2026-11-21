@@ -1,109 +1,76 @@
-# ⚙️ Nehli - Backend
+# Backend de Nehli
 
-Este directorio encapsula la API REST de **Nehli**, diseñada dinámicamente usando **Node.js** con el popular framework web **Express**. Se encarga de administrar toda la lógica principal, gestionar el control de los usuarios de la base de datos y proveer todos los servicios de streaming y autenticación al cliente.
+La API de Express conecta el catálogo local, la reproducción y la administración con MySQL. Las rutas públicas de la aplicación se montan bajo `/api`.
 
----
+[Volver al inicio](../README.md) · [Guía del frontend](../frontend/README.md)
 
-## 🚀 Características de la API
+## Configuración
 
-- API RESTful completa con distintos endpoints agrupados por controladores y rutas (usuarios, videos, musica, etc).
-- Arquitectura robusta basada en la interacción con la base de datos **MySQL**.
-- Sistema de inicio de sesión, autorización y control seguro de identidades mediante el uso de **JSON Web Tokens (JWT)**.
-- Validadores para proteger la integridad de los datos ingresados.
-- Medidas activas de mitigación contra vulnerabilidades (cors, helmet, express-rate-limit).
-- Separación de credenciales a través de un archivo de entorno protegido (`.env`).
+Ejecuta `npm ci` desde `backend/` y copia [`.env.example`](.env.example) a `.env`. El proceso carga ese archivo desde su directorio de trabajo. Arranca con `npm start`, o con `npm run dev` para usar Nodemon.
 
----
+| Variable | Función |
+| --- | --- |
+| `HOST`, `PORT`, `NODE_ENV` | Dirección y puerto de escucha y entorno. Los valores de desarrollo son `localhost`, `3000` y `development`. Si los clientes acceden al puerto directamente por LAN, escucha en la interfaz de red correspondiente. |
+| `MYSQL_HOST`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | Conexión MySQL. Crea la base antes de arrancar. Sequelize crea las tablas que faltan y usa `alter: false` al sincronizar. |
+| `JWT_SECRET` | Secreto aleatorio para firmar sesiones. Cambiarlo invalida las sesiones existentes. |
+| `CORS_ORIGIN` | Orígenes exactos permitidos, separados por comas. Son esquema, host y puerto, sin el prefijo `/nehli/`. |
+| `PUBLIC_APP_URL` | URL completa de la interfaz para los enlaces de invitación y recuperación. Incluye `/nehli/` si corresponde. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Servidor y credenciales de correo. Para recuperación de contraseña, configura SMTP y comprueba que se entreguen los mensajes. |
+| `VIDEO_FOLDER`, `MUSIC_FOLDER` | Rutas de las bibliotecas. Las relativas se resuelven desde el directorio de trabajo del backend. |
+| `FFMPEG_PATH`, `FFPROBE_PATH`, `YT_DLP_PATH` | Rutas opcionales a ejecutables disponibles en el servidor. Por defecto se buscan `ffmpeg`, `ffprobe` y `yt-dlp` en el `PATH`. |
+| `CATALOG_INDEX_FOLDER` | Índices persistentes de vídeo y música. Por defecto, `~/.cache/nehli-index`. |
+| `METADATA_CACHE_FOLDER`, `SEGMENT_CACHE_FOLDER` | Cachés de fichas, imágenes y segmentos HLS. Por defecto, `~/.cache/nehli-metadata` y `~/.cache/nehli-segments`. |
+| `METADATA_OVERRIDE_FOLDER` | Fichas y portadas editadas desde Administración. Por defecto, `~/.local/share/nehli/metadata`. Conserva este directorio entre versiones. |
 
-## 📦 Stack Tecnológico
+El usuario del servicio necesita permiso para leer los medios y escribir en las cachés y en el directorio de ediciones. Dale escritura en Música si va a importar o gestionar archivos.
 
-- **Entorno de Ejecución:** Node.js
-- **Manejo del HTTP / Servidor:** Express.js
-- **Persistencia Base de Datos:** MySQL
-- **Autenticación (Auth):** JWT (jsonwebtoken), bcryptjs
-- **Seguridad y Optimizaciones:** Helmet, express-rate-limit, cors
+## Primer administrador
 
----
-
-## 🔧 Requisitos Previos
-
-- Node.js >= 16
-- Servidor MySQL ejecutándose correctamente de manera local (XAMPP, Docker) o servidor remoto.
-- FFmpeg y FFprobe en el servidor. FFmpeg debe incluir los codificadores `libx264` y `aac` y los demultiplexores y decodificadores de los vídeos de tu biblioteca.
-
-Comprueba que el backend puede ejecutar `ffmpeg -version` y `ffprobe -version` desde la misma cuenta con la que arrancas Node.js. Si los binarios están fuera del `PATH`, indica sus rutas en `.env`.
-
----
-
-## ⚙️ Variables de Entorno
-
-La API requiere de ciertas variables de entorno para funcionar de manera correcta, como por ejemplo la conexión a la base de datos y la llave maestra (firma) del registro JWT. 
-
-**Debes crear en la raíz de esta carpeta `backend/` un archivo llamado `.env`** e importar ahí tus credenciales. Un ejemplo básico del contenido requerido es:
-
-```ini
-PORT=3000
-HOST=localhost
-CORS_ORIGIN=http://localhost:4200
-
-# Clave Secreta para la generación y firma de los tokens
-JWT_SECRET=TU_SUPER_SECRETO_AQUI
-
-# Credenciales de conexión a MySQL
-MYSQL_DATABASE=nehli_database
-MYSQL_USER=nombre_user_bd
-MYSQL_PASSWORD=contraseña_bd
-MYSQL_HOST=localhost
-CORS_ORIGIN=http://localhost:4200
-
-# Biblioteca multimedia
-VIDEO_FOLDER=./videos
-
-# Opcional si los binarios están fuera del PATH
-# FFMPEG_PATH=/ruta/a/ffmpeg
-# FFPROBE_PATH=/ruta/a/ffprobe
-```
-
-`VIDEO_FOLDER` apunta a la biblioteca organizada en directorios de categorías. El catálogo reconoce las extensiones de vídeo habituales, incluidas MP4, MKV, AVI, MOV, WebM, FLV, MPEG y TS. Para archivos sin extensión o con una extensión poco habitual, FFprobe comprueba si contienen una pista de vídeo. Los archivos de acompañamiento habituales se dejan fuera del catálogo.
-
-Nehli sirve directamente los MP4 compatibles y usa FFmpeg para generar HLS con H.264 hasta 1080p y AAC estéreo cuando necesita convertir el vídeo o seleccionar otra pista de audio. El reproductor permite elegir las pistas de audio y subtítulos incluidas en el archivo. Los subtítulos de texto se muestran mediante WebVTT. Los subtítulos de imagen se integran en el vídeo al seleccionarlos. La compatibilidad con archivos de origen depende de los formatos que pueda leer la instalación de FFmpeg del servidor.
-
----
-
-## ▶️ Instalación y Ejecución
-
-Guía para levantar las rutas del backend en tu máquina:
+El registro web utiliza invitaciones. Tras iniciar la API por primera vez y comprobar que se crearon las tablas, puedes crear el primer administrador desde la consola del servidor. Ejecuta este bloque en **Bash**, desde `backend/`, con la misma configuración que usa la API. Sustituye el usuario y el correo por los tuyos.
 
 ```bash
-# 1. Asegúrate de encontrarte situado en este directorio (backend)
-cd backend
-
-# 2. Descarga e instala los módulos y dependencias de NPM
-npm install
-
-# 3. Arranca el entorno de la API (Ejecución común o con Nodemon si está disponible)
-npm start
+read -rsp 'Contraseña del administrador: ' NEHLI_ADMIN_PASSWORD
+printf '\n'
+printf '%s' "$NEHLI_ADMIN_PASSWORD" | node -r dotenv/config -e '
+  const fs = require("node:fs");
+  const bcrypt = require("bcryptjs");
+  const { cuentasModel } = require("./src/models");
+  const { sequelize } = require("./src/config/mysql");
+  const [username, email] = process.argv.slice(1);
+  const password = fs.readFileSync(0, "utf8");
+  async function create() {
+    if (username.length < 4 || username.length > 24 || password.length < 4 || password.length > 24) {
+      throw new Error("Usuario y contraseña deben tener entre 4 y 24 caracteres.");
+    }
+    const hash = await bcrypt.hash(password, 10);
+    await cuentasModel.create({ username, email, password: hash, role: "admin" });
+  }
+  create().catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  }).finally(() => sequelize.close());
+' primer-admin admin@example.net
+unset NEHLI_ADMIN_PASSWORD
 ```
 
-Por defecto, los servicios de la aplicación serán desplegados y escucharán a través del puerto configurado, el cual suele ser `http://localhost:3000/`.
+A partir de ahí, usa **Administración** para generar invitaciones, aprobar usuarios si está activada esa opción y asignar roles y permisos.
 
----
+## Vídeo y subtítulos
 
-## 🔗 Redirecciones Rápidas
+- Instala FFmpeg y FFprobe con los demultiplexores y decodificadores que necesites, además de `libx264` y `aac`. Verifica ambos ejecutables desde la cuenta del servicio.
+- Nehli sirve MP4 compatibles directamente y puede generar HLS con vídeo H.264 hasta 1080p y audio AAC cuando es necesario. Puede copiar vídeo H.264 compatible al preparar HLS si los fotogramas clave permiten segmentarlo.
+- Las pistas de texto se sirven como WebVTT. Las pistas de imagen se integran en el vídeo cuando se seleccionan. La transcodificación consume CPU, especialmente en equipos pequeños.
+- Los índices persistentes permiten cargar el último catálogo al iniciar. **Administración** muestra el estado de los escaneos y permite volver a escanear.
 
-- [🏠 Volver al README Principal](../README.md)
-- [🧩 Ir al README del Frontend](../frontend/README.md)
+## Fichas y portadas
 
-## Portadas y fichas locales
+Las fuentes incluyen AniList para anime, TVmaze para series y otras búsquedas de fichas y sinopsis según el tipo de contenido. Si no se encuentra una portada válida, Nehli puede generar una captura. Las correcciones del administrador se conservan en el directorio de ediciones.
 
-Nehli compara el título con los resultados externos y usa el año de estreno cuando aparece entre paréntesis en el nombre. Si ninguna fuente devuelve una portada válida, se genera una captura del vídeo. Las fichas de películas también pueden mostrar un extracto de Wikipedia con enlace a la fuente. Para corregir una ficha, guarda un archivo de metadatos junto a los vídeos.
-
-- Si el título está en una carpeta, usa `VIDEO_FOLDER/Series/Mi serie/metadata.json`.
-- Si el vídeo está directamente en una categoría, usa el mismo nombre base. Junto a `Mi película (2024).mkv`, guarda `Mi película (2024).metadata.json`.
+También puedes guardar metadatos junto al medio. Usa `metadata.json` en la carpeta del título, o `Una película (2024).metadata.json` junto a `Una película (2024).mkv` si es un archivo suelto.
 
 ```json
 {
-  "title": "Mi película",
+  "title": "Una película",
   "year": 2024,
   "synopsis": "La sinopsis que quieres mostrar.",
   "genres": ["Drama"],
@@ -111,14 +78,45 @@ Nehli compara el título con los resultados externos y usa el año de estreno cu
 }
 ```
 
-Los campos son opcionales y prevalecen sobre los datos externos. Guarda la imagen junto al JSON e indica su nombre en `cover`. Para cambiar solo la portada, en una carpeta basta con una imagen llamada `poster`, `cover` o `portada`. Para un vídeo suelto, usa una imagen con el mismo nombre base que el vídeo. Se admiten JPG, PNG, WebP y GIF.
+Los campos son opcionales. Guarda la imagen junto al JSON. También se detectan imágenes JPG, PNG, WebP o GIF llamadas `poster`, `cover` o `portada` dentro de una carpeta de título, o con el mismo nombre base que un vídeo suelto.
 
-La caché de fichas, portadas y capturas se guarda en `~/.cache/nehli-metadata`. Puedes cambiar su ubicación con `METADATA_CACHE_FOLDER`. Tras escanear la biblioteca, Nehli prepara las entradas en segundo plano y deja de iniciar tareas de preparación mientras hay reproducción activa.
+## Música
 
-Los segmentos HLS se reutilizan desde "~/.cache/nehli-segments". Puedes cambiar la carpeta con "SEGMENT_CACHE_FOLDER". La limpieza periódica conserva hasta 512 segmentos recientes y 512 MiB. Si el vídeo H.264 es compatible y los fotogramas clave permiten dividirlo en segmentos independientes, Nehli copia el vídeo al contenedor HLS. Los demás formatos y los subtítulos de imagen siguen usando la conversión habitual.
+- El catálogo recorre `MUSIC_FOLDER` y admite MP3, FLAC, WAV, M4A, Ogg, Opus, AAC, AIFF y WMA. Usa etiquetas de artista, álbum y pista. Admite carátulas incrustadas y archivos `cover`, `folder`, `front` o `portada` en JPG, PNG o WebP.
+- El permiso de Música se aplica al catálogo, las carátulas, la reproducción y la descarga. La descarga entrega el archivo original.
+- **Importar música** admite subida de archivos y enlaces directos HTTPS que el navegador puede leer. El límite de importación es de 100 MiB por archivo. El destino predeterminado es `Importaciones`.
+- Para YouTube, instala [yt-dlp](https://github.com/yt-dlp/yt-dlp) y configura los [requisitos de extracción de YouTube](https://github.com/yt-dlp/yt-dlp/wiki/EJS) que apliquen a esa instalación. FFmpeg debe incluir un codificador MP3. Cada vídeo admite hasta una hora y 15 minutos de procesamiento. Solo importa contenido para el que tengas autorización.
+- Una lista de YouTube se procesa pista por pista mientras la página de administración sigue abierta. Las pistas omitidas y los fallos aparecen en el resumen. Puedes reintentar en la misma carpeta sin volver a guardar los vídeos que ya estén allí.
+- **Archivos de Música** permite mover y renombrar pistas y carpetas. Las referencias en favoritos y listas se actualizan al moverlas o renombrarlas. Los elementos eliminados van a `.nehli-trash` dentro de la biblioteca. Para recuperarlos desde el sistema de archivos, consulta `.original.json` en el directorio correspondiente y devuelve el elemento a su ruta original.
 
-## Biblioteca de música
+## Copias y restauración
 
-Configura `MUSIC_FOLDER` con la carpeta de audio. Nehli busca pistas de forma recursiva y admite una organización como `Artista/Álbum/CD 1/Pista.flac`. Usa las etiquetas para mostrar el artista, el álbum, el disco y el número de pista. Puedes colocar una imagen llamada `cover`, `folder`, `front` o `portada` en JPG, PNG o WebP junto al álbum. Si falta esa imagen, Nehli intenta extraer la carátula incrustada.
+El panel exporta cuentas, permisos, progreso, preferencias, colecciones musicales y fichas editadas. La vista previa de restauración comprueba el archivo y detecta conflictos. Para exportar o ejecutar una restauración se pide la contraseña del administrador.
 
-Los usuarios activos tienen acceso a Música por defecto. En **Administración → Cuentas → Permisos** se puede cambiar ese acceso por usuario. El catálogo, las carátulas y la reproducción comprueban el permiso en el servidor.
+Guarda el JSON en un lugar privado porque contiene datos de cuentas y hashes de contraseñas. Conserva por separado los medios, el archivo `.env` y una copia de MySQL según tu instalación.
+
+## API
+
+Swagger UI está disponible en `/documentation`. Este mapa resume las rutas por función. Los endpoints autenticados utilizan `Authorization: Bearer <token>`, y las rutas multimedia compatibles admiten también la cookie de sesión que establece el catálogo.
+
+| Rutas bajo `/api` | Uso |
+| --- | --- |
+| `/auth`, `/account-access` | Inicio de sesión, registro con invitación y reto visual, perfil, invitaciones y recuperación. |
+| `/access` | Permisos, aprobación de cuentas, configuración y escaneos. |
+| `/video`, `/stream` | Fichas, portadas, editor y reproducción directa o HLS, pistas y diagnósticos. |
+| `/progress`, `/preferences` | Progreso, episodios vistos y selección de pistas. |
+| `/musica` | Catálogo, carátulas, audio, descarga, favoritos y listas. |
+| `/music-import` | Carga de audio, destinos, gestión de archivos e importación de vídeos y listas de YouTube. |
+| `/backups` | Exportación, vista previa y restauración de copias. |
+
+## Despliegue con PM2
+
+Desde el directorio de backend en el servidor, instala las dependencias con `npm ci`, configura `.env` con `NODE_ENV=production` y comprueba que el usuario del servicio puede ejecutar FFmpeg, FFprobe y, si corresponde, `yt-dlp`.
+
+```bash
+pm2 start src/app.js --name Nehli-backend
+pm2 save
+pm2 logs Nehli-backend --lines 30
+```
+
+En actualizaciones, ejecuta `pm2 restart Nehli-backend` desde el entorno donde está disponible PM2. Comprueba el catálogo y la reproducción con una cuenta real después de actualizar. Si usas proxy inverso para importar desde YouTube, configura su tiempo de espera para permitir una petición de hasta 15 minutos por pista.
