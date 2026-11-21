@@ -25,6 +25,7 @@ export interface VideoTrack {
 }
 
 export interface VideoMetadata {
+  chapters?: { start: number; title: string }[];
   audios: VideoTrack[];
   subtitles: VideoTrack[];
   directPlay: boolean;

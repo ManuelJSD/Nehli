@@ -630,6 +630,24 @@
   margin-block: .75rem;
 }
 
+.video-chapters, .subtitle-timing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .55rem;
+  margin-block: .65rem;
+}
+.video-chapters select, .subtitle-timing button {
+  min-width: 0;
+  max-width: 100%;
+  padding: .55rem;
+  border: 1px solid #405474;
+  border-radius: .45rem;
+  color: inherit;
+  background: #172337;
+}
+.subtitle-timing output { min-width: 4rem; text-align: center; font-variant-numeric: tabular-nums; }
+
 .episode-actions button {
   display: inline-flex;
   align-items: center;

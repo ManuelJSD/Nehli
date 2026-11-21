@@ -110,7 +110,7 @@ async function probeVideo({ filename, version }) {
     const previous = probeCache.get(filename);
     if (previous?.version === version) return previous.result;
 
-    const result = runMediaTool('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-show_format', '-show_streams', '-of', 'json', filename])
+    const result = runMediaTool('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-show_format', '-show_streams', '-show_chapters', '-of', 'json', filename])
         .then(buffer => {
             const probe = JSON.parse(buffer.toString('utf8'));
             const video = probe.streams.find(stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic);
@@ -124,6 +124,11 @@ async function probeVideo({ filename, version }) {
                 image: imageSubtitles.has(stream.codec_name)
             }));
             const duration = getDuration(video, probe.format);
+            const chapters = (probe.chapters || []).map((chapter, index) => ({
+                start: Number(chapter.start_time),
+                title: String(chapter.tags?.title || chapter.tags?.TITLE || 'Capítulo ' + (index + 1)).slice(0, 240)
+            })).filter(chapter => Number.isFinite(chapter.start) && chapter.start >= 0 &&
+                (!duration || chapter.start < duration)).sort((a, b) => a.start - b.start);
             const directPlay = ['.mp4', '.m4v'].includes(path.extname(filename).toLowerCase()) &&
                 probe.format?.format_name?.split(',').includes('mp4') &&
                 video.codec_name === 'h264' && video.pix_fmt === 'yuv420p' &&
@@ -131,7 +136,7 @@ async function probeVideo({ filename, version }) {
                 audioStreams.length <= 1 && audioStreams.every(stream => stream.codec_name === 'aac' && stream.profile === 'LC');
 
             return {
-                video, audioStreams, subtitleStreams, audios, subtitles, duration, directPlay,
+                video, audioStreams, subtitleStreams, audios, subtitles, duration, directPlay, chapters,
                 container: probe.format?.format_name,
                 startTime: Number(probe.format?.start_time) || 0,
                 bitmapTimelines: new Map()
@@ -279,8 +284,8 @@ function mediaHandler(handler) {
     };
 }
 
-const getVideoMetadata = mediaHandler((req, res, file, { audios, subtitles, directPlay, duration }) => {
-    res.json({ audios, subtitles, directPlay, duration });
+const getVideoMetadata = mediaHandler((req, res, file, { audios, subtitles, directPlay, duration, chapters }) => {
+    res.json({ audios, subtitles, directPlay, duration, chapters });
 });
 
 const getVideoDuration = mediaHandler((req, res, file, { duration }) => res.json({ duration }));
