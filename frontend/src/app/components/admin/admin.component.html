@@ -47,14 +47,14 @@
     <p class="panel-message" *ngIf="status" role="status">{{ status }}</p>
     <ng-container *ngIf="!loading && !error">
       <div class="table-shell" *ngIf="visibleAccounts.length; else empty">
-        <table aria-labelledby="accounts-heading">
-          <thead><tr><th scope="col">Usuario</th><th scope="col">Rol</th><th scope="col">Registro</th><th scope="col">Acciones</th></tr></thead>
-          <tbody>
-            <tr *ngFor="let account of visibleAccounts">
-              <th scope="row">{{ account.username }} <small *ngIf="account.id === accountId">Tu cuenta</small><small *ngIf="account.role === 'user' && accessSettings?.accounts?.[account.id]?.pending">Pendiente de aprobación</small></th>
-              <td><span class="role" [class.role-admin]="account.role === 'admin'">{{ account.role === 'admin' ? 'Administrador' : 'Usuario' }}</span></td>
-              <td><time [attr.datetime]="account.createdAt">{{ account.createdAt | date:'dd/MM/yyyy' }}</time></td>
-              <td>
+        <table role="table" aria-labelledby="accounts-heading">
+          <thead role="rowgroup"><tr role="row"><th scope="col">Usuario</th><th scope="col">Rol</th><th scope="col">Registro</th><th scope="col">Acciones</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row" *ngFor="let account of visibleAccounts">
+              <th role="rowheader" scope="row">{{ account.username }} <small *ngIf="account.id === accountId">Tu cuenta</small><small *ngIf="account.role === 'user' && accessSettings?.accounts?.[account.id]?.pending">Pendiente de aprobación</small></th>
+              <td role="cell"><span class="role" [class.role-admin]="account.role === 'admin'">{{ account.role === 'admin' ? 'Administrador' : 'Usuario' }}</span></td>
+              <td role="cell"><time [attr.datetime]="account.createdAt">{{ account.createdAt | date:'dd/MM/yyyy' }}</time></td>
+              <td role="cell">
                 <button *ngIf="account.id !== accountId" class="action secondary" type="button" (click)="requestRole(account)"
                         [attr.aria-label]="'Cambiar rol de ' + account.username">Cambiar rol</button>
                 <ng-container *ngIf="account.role === 'user' && accessSettings">

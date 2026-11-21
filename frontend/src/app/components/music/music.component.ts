@@ -44,6 +44,8 @@ export class MusicComponent implements OnInit, OnDestroy {
   collectionBusy = false;
   listName = '';
   pendingTrack?: MusicTrack;
+  actionTrack?: MusicTrack;
+  actionListIndex: number | null = null;
   targetList = '';
   @ViewChild('choosePlaylist', { static: true }) private choosePlaylist!: ElementRef<HTMLDialogElement>;
   private readonly collectionRequests = new Subscription();

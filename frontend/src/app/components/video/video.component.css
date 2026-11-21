@@ -588,6 +588,10 @@
     gap: 0.5rem;
   }
 
+  .track-controls select { min-width: 0; max-width: 100%; }
+  .diagnostic-details { overflow-wrap: anywhere; }
+  :host ::ng-deep .p-treenode-children { padding-inline-start: .55rem; }
+
   :host ::ng-deep .player-hero .video-js {
     --player-controls-height: 3.55rem;
   }

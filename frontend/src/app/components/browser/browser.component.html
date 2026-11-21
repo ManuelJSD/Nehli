@@ -22,7 +22,7 @@
           <p *ngIf="featuredInfo?.synopsis">{{ featuredInfo?.synopsis }}</p>
           <a *ngIf="featuredInfo?.sourceUrl as source"
              class="metadata-source" [href]="source" target="_blank" rel="noopener noreferrer">Wikipedia · CC BY-SA</a>
-          <div class="catalog-actions">
+          <div class="catalog-actions" [class.featured-rotation]="canRotateFeatured">
             <a class="play-link" [routerLink]="featured.playUrl"><i class="pi pi-play" aria-hidden="true"></i> Reproducir</a>
             <button class="quiet-button" type="button" (click)="openTitle(featured)">Más información</button>
             <ng-container *ngIf="canRotateFeatured">

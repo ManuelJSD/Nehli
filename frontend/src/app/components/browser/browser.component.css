@@ -320,10 +320,11 @@ button:focus-visible {
     gap: 0.7rem;
   }
 
-    .featured {
+  .featured {
     grid-template-columns: minmax(0, 1fr);
     align-items: end;
-    min-height: 15.5rem;
+    min-height: 0;
+    padding: 1rem;
   }
 
   .featured-cover {
@@ -334,9 +335,27 @@ button:focus-visible {
     background: linear-gradient(90deg, rgba(8, 14, 27, 0.94), rgba(8, 14, 27, 0.69));
   }
 
+  .featured h2 { font-size: clamp(1.45rem, 6vw, 2rem); }
+  .featured p { font-size: .88rem; line-height: 1.45; }
+  .featured .catalog-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: .3rem; margin-top: .85rem; }
+  .featured .featured-rotation { grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(2, 2.5rem); }
+  .featured .catalog-actions > :is(a, button) { min-width: 0; min-height: 2.5rem; padding-inline: .25rem; gap: .25rem; font-size: .78rem; }
+
   .title-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.7rem;
+    gap: .65rem;
+  }
+
+  .title-card { display: grid; align-content: start; min-width: 0; }
+  .title-card img { aspect-ratio: 4 / 5; object-fit: contain; }
+  .card-text { min-width: 0; padding: .55rem; }
+  .card-text strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
   }
 
   .dialog-content {
@@ -425,6 +444,18 @@ button:focus-visible {
 .continue-progress { display: flex; align-items: center; gap: .45rem; }
 .continue-copy progress { flex: 1; min-width: 0; height: .3rem; accent-color: #60a5fa; }
 
+@media (max-width: 520px) {
+  .shelf-selector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shelf-selector button { padding-inline: .4rem; }
+  .continue-list {
+    grid-auto-columns: 100%;
+    padding-inline: 0;
+    scroll-snap-type: x mandatory;
+  }
+  .continue-card { min-height: 5.2rem; min-width: 0; }
+  .continue-copy small:not(.recent-date) { overflow-wrap: anywhere; }
+}
+
 .catalog-editor fieldset {
   border: 0;
   margin: 0;
@@ -506,6 +537,7 @@ button:focus-visible {
 @media (max-width: 520px) {
   .catalog-editor-search { grid-template-columns: minmax(0, 1fr); }
   .catalog-editor-search button { justify-self: start; }
+  .dialog-copy, .catalog-editor input, .catalog-editor textarea { min-width: 0; }
 }
 .series-progress { display: grid; gap: .65rem; margin-top: 1rem; }
 .season-group { border: 1px solid #354865; border-radius: .55rem; background: #172235; }

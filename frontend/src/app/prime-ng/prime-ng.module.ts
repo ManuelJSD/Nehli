@@ -13,6 +13,7 @@ import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { ListboxModule } from 'primeng/listbox';
 import { DropdownModule } from 'primeng/dropdown';
 import { TreeModule } from 'primeng/tree';
+import { OverlayPanelModule } from 'primeng/overlaypanel';
 
 @NgModule({
   declarations: [],
@@ -28,7 +29,8 @@ import { TreeModule } from 'primeng/tree';
     ProgressSpinnerModule,
     ListboxModule,
     DropdownModule,
-    TreeModule
+    TreeModule,
+    OverlayPanelModule
   ],
   exports: [
     ButtonModule,
@@ -42,7 +44,8 @@ import { TreeModule } from 'primeng/tree';
     ProgressSpinnerModule,
     ListboxModule,
     DropdownModule,
-    TreeModule
+    TreeModule,
+    OverlayPanelModule
   ]
 })
 export class PrimeNgModule { }
