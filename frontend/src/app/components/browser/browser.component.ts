@@ -61,7 +61,7 @@ export class BrowserComponent implements OnInit, OnDestroy {
   featuredPaused = false;
   selectedTitle?: CatalogTitle;
   selectedInfo?: TitleInfo;
-  seriesGroups: { name: string; episodes: ReturnType<typeof videoFiles> }[] = [];
+  seriesGroups: { name: string; episodes: ReturnType<typeof videoFiles>; expanded: boolean }[] = [];
   watched = new Set<string>();
   trackingBusy = false;
   trackingError = '';
@@ -258,7 +258,7 @@ export class BrowserComponent implements OnInit, OnDestroy {
         groups.set(season, files);
       }
       this.seriesGroups = [...groups].sort(([a], [b]) => a - b).map(([season, files]) => ({
-        name: Number.isFinite(season) ? 'Temporada ' + season : 'Episodios', episodes: files
+        name: Number.isFinite(season) ? 'Temporada ' + season : 'Episodios', episodes: files, expanded: false
       }));
       this.trackingBusy = true;
       this.trackingRequest = this.progress.watched(entry.category, entry.title).subscribe({

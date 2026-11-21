@@ -508,7 +508,51 @@ button:focus-visible {
   .catalog-editor-search button { justify-self: start; }
 }
 .series-progress { display: grid; gap: .65rem; margin-top: 1rem; }
-.series-progress summary { cursor: pointer; padding-block: .4rem; }
-.series-progress ul { list-style: none; padding: 0; margin: 0; }
+.season-group { border: 1px solid #354865; border-radius: .55rem; background: #172235; }
+.season-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .65rem;
+  width: 100%;
+  padding: .7rem .8rem;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.season-toggle:hover, .season-toggle[aria-expanded="true"] { background: #243650; }
+.season-toggle:focus-visible { outline: 2px solid #a9cbff; outline-offset: -2px; }
+.season-toggle span, .season-toggle i { color: #bdd0eb; }
+.series-progress ul { list-style: none; padding: .3rem .75rem; margin: 0; }
 .series-progress li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-block: .3rem; }
 .series-progress li span { overflow-wrap: anywhere; }
+.episode-watched {
+  display: grid;
+  place-items: center;
+  flex: 0 0 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: .45rem;
+  color: #9bb6db;
+  background: transparent;
+  cursor: pointer;
+}
+.episode-watched .pi {
+  display: grid;
+  place-items: center;
+  width: 1.2rem;
+  height: 1.2rem;
+  border: 1px solid #7088a8;
+  border-radius: .3rem;
+  font-size: .7rem;
+}
+.episode-watched[aria-pressed="false"] .pi::before { visibility: hidden; }
+.episode-watched[aria-pressed="true"] .pi { border-color: #92bbf2; background: #92bbf2; color: #152542; }
+.episode-watched:hover:not(:disabled) { background: #243650; }
+.episode-watched:focus-visible { outline: 2px solid #a9cbff; outline-offset: -2px; }
+.episode-watched:disabled { cursor: wait; }
