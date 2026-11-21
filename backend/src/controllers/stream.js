@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const diagnostics = require('../utils/playbackDiagnostics');
 const segmentCache = require('../utils/segmentCache');
+const { duringVideoConversion } = require('../utils/serverHealth');
 const { canAccessCategory } = require('../utils/accessPolicy');
 
 const videoFolder = path.resolve(process.env.VIDEO_FOLDER || './videos');
@@ -459,7 +460,7 @@ const getSegment = mediaHandler(async (req, res, file, media) => {
         }
         const inputStart = await bitmapInputStart(file, media, tracks.subtitle, start);
         const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start, duration);
-        return runMediaTool('ffmpeg', args.concat('-f', 'mpegts', 'pipe:1'), { timeout: 90000, signal });
+        return duringVideoConversion(() => runMediaTool('ffmpeg', args.concat('-f', 'mpegts', 'pipe:1'), { timeout: 90000, signal }));
     }, result => { cache = result; });
     if (!res.destroyed) {
         diagnostics.record(req, mode || 'segment', started, cache);
@@ -486,8 +487,8 @@ const streamVideo = mediaHandler(async (req, res, file, media, next) => {
     const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start);
     diagnostics.record(req, 'transcode', started);
     res.type('video/mp4');
-    await runMediaTool('ffmpeg', args.concat('-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-        '-f', 'mp4', 'pipe:1'), { res, passthrough: true });
+    await duringVideoConversion(() => runMediaTool('ffmpeg', args.concat('-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+        '-f', 'mp4', 'pipe:1'), { res, passthrough: true }));
     if (!res.destroyed) res.end();
 });
 

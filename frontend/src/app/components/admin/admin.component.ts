@@ -1,8 +1,8 @@
 import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { AccessSettings, AccountAccessService, CategoryPolicy, Invite } from '../../services/account-access.service';
 import { ActivatedRoute } from '@angular/router';
-import { exhaustMap, Subscription, timer } from 'rxjs';
-import { AccountRole, AdminAccount, AdminService, CatalogReview, ReviewIssue, ScanStatus } from '../../services/admin.service';
+import { catchError, EMPTY, exhaustMap, Subscription, timer } from 'rxjs';
+import { AccountRole, AdminAccount, AdminService, CatalogReview, ReviewIssue, ScanStatus, ServerHealth } from '../../services/admin.service';
 import { LoginService } from '../../services/login.service';
 
 @Component({
@@ -35,6 +35,8 @@ export class AdminComponent implements OnInit, OnDestroy, AfterViewInit {
   scans?: Record<'video' | 'music', ScanStatus>;
   readonly scanKinds = ['video', 'music'] as const;
   scanError = '';
+  health?: ServerHealth;
+  healthError = '';
   private readonly scanRequests = new Subscription();
   accessError = '';
   accessAccount?: AdminAccount;
@@ -74,6 +76,9 @@ export class AdminComponent implements OnInit, OnDestroy, AfterViewInit {
       error: () => { this.scanError = 'No se pudo consultar el estado de los escaneos.'; }
     }));
     this.loadInvites();
+    this.scanRequests.add(timer(0, 10000).pipe(exhaustMap(() => this.api.serverHealth().pipe(
+      catchError(() => { this.healthError = 'No se pudo consultar el estado del servidor.'; return EMPTY; })
+    ))).subscribe(data => { this.health = data; this.healthError = ''; }));
     if (this.route.snapshot.fragment === 'review') this.loadReview();
   }
 
@@ -92,6 +97,12 @@ export class AdminComponent implements OnInit, OnDestroy, AfterViewInit {
 
   get adminCount(): number {
     return this.accounts.filter(account => account.role === 'admin').length;
+  }
+
+  formatStorage(bytes: number | null): string {
+    if (bytes === null) return 'No disponible';
+    if (bytes < 1024 ** 3) return (bytes / 1024 ** 2).toLocaleString('es', { maximumFractionDigits: 1 }) + ' MiB';
+    return (bytes / 1024 ** 3).toLocaleString('es', { maximumFractionDigits: 1 }) + ' GiB';
   }
 
   get visibleAccounts(): AdminAccount[] {

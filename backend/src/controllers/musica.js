@@ -219,6 +219,13 @@ async function getMusicas() {
     return [...(catalog?.tracks.values() || [])].map(row => row.name);
 }
 
+async function findYouTubeTrack(videoId) {
+    for (const row of catalog?.tracks.values() || []) {
+        if ((row.name === 'YouTube-' + videoId + '.mp3' || row.name.endsWith(' [' + videoId + '].mp3')) &&
+            await localFile(row.filename)) return row.track.id;
+    }
+}
+
 async function sendArtwork(req, res, next) {
     try {
         const album = catalog?.albums.get(req.params.id);
@@ -308,4 +315,4 @@ function refreshAfterImport() {
     else void refresh(true);
 }
 
-module.exports = { refreshAfterImport, movedTrackIds, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, sendArtwork, playTrack, downloadTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };
+module.exports = { refreshAfterImport, movedTrackIds, findYouTubeTrack, trackIdFor: (folder, name) => hash(path.join(folder, name)), conversionCount: () => activeConversions, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, sendArtwork, playTrack, downloadTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };

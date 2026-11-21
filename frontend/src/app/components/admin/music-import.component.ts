@@ -1,9 +1,26 @@
-import { Component, EventEmitter, OnInit, Output } from '@angular/core';
+import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { EMPTY, catchError, exhaustMap, firstValueFrom, Subscription, timer } from 'rxjs';
 import { environments } from 'src/environments/environments';
 
 const maxBytes = 100 * 1024 * 1024;
+const jobsEndpoint = environments.baseURL + '/api/music-import/youtube/jobs';
+type YouTubeProgress = { phase: 'preparing' | 'downloading' | 'converting' | 'saving'; percent?: number };
+
+interface YouTubeJob {
+  id: string;
+  url: string;
+  destination: string;
+  state: 'queued' | 'running' | 'finished' | 'cancelled';
+  total?: number;
+  imported: number;
+  skipped: number;
+  failures: { id: string; message: string }[];
+  progress?: YouTubeProgress;
+  message?: string;
+  playlistName?: string;
+  playlistMessage?: string;
+}
 
 @Component({
   selector: 'app-music-import',
@@ -17,14 +34,22 @@ const maxBytes = 100 * 1024 * 1024;
     form + form { padding-top: 1rem; margin-top: 1rem; border-top: 1px solid #405474; }
     .playlist-option { display: flex; align-items: center; gap: .5rem; }
     .playlist-option input { width: auto; }
+    .youtube-job { padding: .75rem 0; border-top: 1px solid #405474; overflow-wrap: anywhere; }
+    .import-progress { display: grid; gap: .35rem; margin-top: .8rem; overflow-wrap: anywhere; }
+    .import-progress progress { width: min(100%, 35rem); height: .65rem; accent-color: #91bdff; }
   `]
 })
-export class MusicImportComponent implements OnInit {
+export class MusicImportComponent implements OnInit, OnDestroy {
   @Output() imported = new EventEmitter<void>();
   link = '';
   linkName = '';
   youtubeLink = '';
   importPlaylist = false;
+  createPlaylist = false;
+  playlistName = '';
+  jobs: YouTubeJob[] = [];
+  jobsError = '';
+  private jobsRequest?: Subscription;
   destination = 'Importaciones';
   newFolder = '';
   folders: string[] = [];
@@ -37,7 +62,22 @@ export class MusicImportComponent implements OnInit {
 
   ngOnInit(): void {
     void this.loadFolders();
+    this.jobsRequest = timer(0, 2000).pipe(exhaustMap(() => this.http.get<YouTubeJob[]>(jobsEndpoint).pipe(
+      catchError(() => { this.jobsError = 'No se pudo consultar la cola de YouTube.'; return EMPTY; })
+    ))).subscribe(jobs => {
+      const changed = this.jobs.some(previous => jobs.some(job => job.id === previous.id &&
+        job.imported > previous.imported));
+      this.jobs = jobs;
+      this.jobsError = '';
+      if (changed) {
+        void this.loadFolders();
+        this.imported.emit();
+      }
+    });
   }
+
+  ngOnDestroy(): void { this.jobsRequest?.unsubscribe(); }
+
 
   async loadFolders(): Promise<void> {
     this.foldersError = '';
@@ -125,30 +165,35 @@ export class MusicImportComponent implements OnInit {
   async importYouTube(): Promise<void> {
     const url = this.youtubeLink.trim();
     if (this.busy || !url) return;
-    if (this.importPlaylist) {
-      await this.importYouTubePlaylist(url);
-      return;
-    }
     this.begin();
-    this.status = 'Descargando y convirtiendo el audio de YouTube…';
     try {
-      const result = await firstValueFrom(this.http.post<{ name: string; folder: string }>(
-        environments.baseURL + '/api/music-import/youtube',
-        { url, folder: this.destination, newFolder: this.newFolder.trim() }
-      ));
-      const location = ['Música', 'Carpetas', ...result.folder.split('/').filter(Boolean)].join(' → ');
-      this.status = result.name + ' guardado en ' + location + '.';
-      if (result.folder && result.folder !== 'Importaciones' && !this.folders.includes(result.folder)) {
-        this.folders = [...this.folders, result.folder].sort((a, b) => a.localeCompare(b, 'es'));
-      }
-      this.destination = result.folder;
-      this.youtubeLink = this.newFolder = '';
-      this.imported.emit();
+      await firstValueFrom(this.http.post(jobsEndpoint, {
+        url, playlist: this.importPlaylist, folder: this.destination, newFolder: this.newFolder.trim(),
+        ...(this.importPlaylist && this.createPlaylist ? { playlistName: this.playlistName.trim() } : {})
+      }));
+      this.status = 'Importación añadida a la cola.';
+      this.youtubeLink = '';
     } catch (error) {
-      this.status = '';
       this.error = this.describe(error);
     } finally {
       this.busy = false;
+    }
+  }
+
+  async changeJob(job: YouTubeJob, action: 'cancel' | 'retry'): Promise<void> {
+    try {
+      await firstValueFrom(this.http.post(jobsEndpoint + '/' + job.id + '/' + action, {}));
+    } catch (error) { this.error = this.describe(error); }
+  }
+
+  trackJob(_: number, job: YouTubeJob): string { return job.id; }
+
+  phaseLabel(progress: YouTubeProgress): string {
+    switch (progress.phase) {
+      case 'downloading': return 'Descargando audio';
+      case 'converting': return 'Convirtiendo a MP3 y preparando la portada';
+      case 'saving': return 'Guardando en la biblioteca';
+      default: return 'Preparando la descarga';
     }
   }
 
@@ -157,52 +202,6 @@ export class MusicImportComponent implements OnInit {
     return firstValueFrom(this.http.post<{ name: string }>(environments.baseURL + '/api/music-import', file, {
       params: { name }, headers: { 'Content-Type': 'application/octet-stream' }
     }));
-  }
-
-  private async importYouTubePlaylist(url: string): Promise<void> {
-    this.begin();
-    const endpoint = environments.baseURL + '/api/music-import/youtube';
-    const folder = this.destination;
-    const newFolder = this.newFolder.trim();
-    let imported = 0;
-    let skipped = 0;
-    let savedFolder: string | undefined;
-    const failures: string[] = [];
-    try {
-      this.status = 'Leyendo la lista de YouTube…';
-      const { ids } = await firstValueFrom(this.http.post<{ ids: string[] }>(endpoint + '/playlist', { url }));
-      for (const [index, id] of ids.entries()) {
-        this.status = 'Importando vídeo ' + (index + 1) + ' de ' + ids.length + '…';
-        try {
-          const result = await firstValueFrom(this.http.post<{ folder: string }>(endpoint, {
-            url: 'https://www.youtube.com/watch?v=' + id, folder, newFolder
-          }));
-          savedFolder = result.folder;
-          imported++;
-        } catch (failure) {
-          const message = this.describe(failure);
-          if ((failure as { status?: number }).status === 409 && message === 'Este vídeo ya está en la carpeta de destino.') {
-            skipped++;
-          } else {
-            failures.push(id + ' · ' + message);
-          }
-        }
-      }
-      this.status = 'Lista procesada. Importadas: ' + imported + ' · Ya guardadas: ' + skipped + ' · Fallidas: ' + failures.length;
-      this.error = failures.join(' / ');
-      if (!failures.length) this.youtubeLink = '';
-      if (savedFolder !== undefined) {
-        this.destination = savedFolder;
-        this.newFolder = '';
-        await this.loadFolders();
-        this.imported.emit();
-      }
-    } catch (failure) {
-      this.status = '';
-      this.error = this.describe(failure);
-    } finally {
-      this.busy = false;
-    }
   }
 
   private describe(error: unknown): string {

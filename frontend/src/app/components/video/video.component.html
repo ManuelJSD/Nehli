@@ -49,10 +49,20 @@
         </section>
 
         <div class="episode-actions" *ngIf="nextEpisode">
+          <label>
+            <input type="checkbox" #autoplayToggle [checked]="autoplay" [disabled]="!autoplayReady"
+                   (change)="setAutoplay(autoplayToggle.checked); autoplayToggle.checked = autoplay">
+            Reproducir siguiente automáticamente
+          </label>
+          <ng-container *ngIf="countdown">
+            <span>Siguiente en {{ countdown }} s</span>
+            <button type="button" (click)="cancelCountdown()">Cancelar</button>
+          </ng-container>
           <button type="button" (click)="playNextEpisode()" [attr.title]="nextEpisode.label">
             Siguiente episodio <i class="pi pi-step-forward" aria-hidden="true"></i>
           </button>
         </div>
+        <p *ngIf="autoplayError && nextEpisode" role="alert">{{ autoplayError }}</p>
 
         <section class="watch-options"
                  *ngIf="audios.length > 1 || subtitles.length"

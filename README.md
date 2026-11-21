@@ -15,7 +15,7 @@ Nehli organiza archivos multimedia locales y los reproduce desde el navegador. P
 | Sección | Funciones |
 | --- | --- |
 | **Biblioteca** | Buscar películas, series, episodios y música. Explorar categorías, títulos recientes y contenido en curso. Consultar fichas con portadas y sinopsis. |
-| **Vídeo** | Continuar donde lo dejaste, abrir temporadas, marcar episodios vistos y saltar al siguiente pendiente. Elegir audio y subtítulos y personalizar su apariencia. |
+| **Vídeo** | Continuar donde lo dejaste, guardar títulos para más tarde, filtrar por estado y marcar episodios vistos. Activar el siguiente episodio automático con cuenta atrás y personalizar audio y subtítulos. |
 | **Música** | Explorar por álbumes o por las carpetas originales, escuchar con cola de reproducción, guardar favoritos, crear listas y descargar pistas en su formato original. |
 | **Administración** | Invitar y aprobar cuentas, gestionar roles y permisos por categoría y para Música, corregir fichas, revisar escaneos y exportar o restaurar copias. |
 | **Importación musical** | Subir archivos, importar enlaces directos o descargar vídeos y listas de YouTube como MP3 con título y portada. Elegir carpeta y mover, renombrar o enviar archivos a la papelera. |

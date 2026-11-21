@@ -623,6 +623,9 @@
 
 .episode-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
   justify-content: flex-end;
   margin-block: .75rem;
 }
