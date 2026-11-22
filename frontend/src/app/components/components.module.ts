@@ -1,6 +1,9 @@
 import { NgModule } from '@angular/core';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@angular/aria/menu';
+import { TrackMenuPopover } from './music/track-menu-popover.directive';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 
 import { BrowserComponent } from './browser/browser.component';
 import { FooterComponent } from './footer/footer.component';
@@ -10,8 +13,6 @@ import { VideoComponent } from './video/video.component';
 import { WelcomeComponent } from './welcome/welcome.component';
 import { MyanimeModule } from './myanime/myanime.module';
 
-import { PrimeNgModule } from '../prime-ng/prime-ng.module';
-import { SharedModule } from 'primeng/api';
 import { NavbarComponent } from './navbar/navbar.component';
 import { RecoveryComponent } from './recovery/recovery.component';
 import { SearchComponent } from './search/search.component';
@@ -42,10 +43,14 @@ import { AdminComponent } from './admin/admin.component';
   ],
   imports: [
     CommonModule,
-    SharedModule,
+    Menu,
+    MenuContent,
+    MenuItem,
+    MenuTrigger,
+    TrackMenuPopover,
     FormsModule,
+    RouterModule,
     MyanimeModule,
-    PrimeNgModule,
   ],
   exports: [
     BrowserComponent,

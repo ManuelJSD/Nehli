@@ -5,9 +5,7 @@ import { PopularesComponent } from './pages/populares/populares.component';
 import { TemporadaComponent } from './pages/temporada/temporada.component';
 import { GenerosComponent } from './pages/generos/generos.component';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
-import { PrimeNgModule } from 'src/app/prime-ng/prime-ng.module';
 
-import { DropdownModule } from 'primeng/dropdown';
 import { TarjetasComponent } from './components/tarjetas/tarjetas.component';
 
 
@@ -24,8 +22,6 @@ import { TarjetasComponent } from './components/tarjetas/tarjetas.component';
     RouterModule,
     FormsModule,
     ReactiveFormsModule,
-    PrimeNgModule,
-    DropdownModule
   ],
   exports: [
     PopularesComponent,

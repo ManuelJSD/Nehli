@@ -1,10 +1,12 @@
 # Frontend de Nehli
 
-Interfaz Angular 15 con PrimeNG, PrimeIcons, Video.js y RxJS. Consume la API del backend para el catálogo, la sesión, los reproductores y la administración.
+Interfaz Angular 22 con controles nativos del navegador, PrimeIcons, Video.js y RxJS. Consume la API del backend para el catálogo, la sesión, los reproductores y la administración.
 
 [Volver al inicio](../README.md) · [Guía del backend](../backend/README.md)
 
 ## Desarrollo
+
+Usa Node.js 22.22.3 o posterior en la rama 22, Node.js 24.15.0 o posterior en la rama 24, o Node.js 26 o posterior.
 
 Ejecuta estos comandos desde `frontend/`.
 

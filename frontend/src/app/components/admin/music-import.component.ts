@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, OnDestroy, OnInit, Output } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { EMPTY, catchError, exhaustMap, firstValueFrom, Subscription, timer } from 'rxjs';
 import { environments } from 'src/environments/environments';
@@ -23,6 +23,8 @@ interface YouTubeJob {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-music-import',
   templateUrl: './music-import.component.html',
   styles: [`
@@ -135,7 +137,7 @@ export class MusicImportComponent implements OnInit, OnDestroy {
       }
       if (Number(response.headers.get('Content-Length')) > maxBytes) throw new Error('Cada archivo admite hasta 100 MiB.');
       const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
+      const chunks: Uint8Array<ArrayBuffer>[] = [];
       let bytes = 0;
       try {
         for (;;) {
@@ -143,7 +145,7 @@ export class MusicImportComponent implements OnInit, OnDestroy {
           if (part.done) break;
           bytes += part.value.byteLength;
           if (bytes > maxBytes) throw new Error('Cada archivo admite hasta 100 MiB.');
-          chunks.push(part.value);
+          chunks.push(new Uint8Array(part.value));
         }
       } finally {
         await reader.cancel().catch(() => {});

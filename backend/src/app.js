@@ -1,4 +1,5 @@
 require('dotenv').config(); // Init 
+process.env.NODE_ENV ||= 'production';
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -11,27 +12,20 @@ const app = express();
 
 // ─── Seguridad: CORS con whitelist ───────────────────────────────────────────
 const allowedOrigins = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(',').map(o => o.trim())
+  ? process.env.CORS_ORIGIN.split(',').map(o => o.trim()).filter(origin => origin && origin !== '*')
   : ['http://localhost:4200'];
 
 const corsOptions = {
-  origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
-
-    if (process.env.CORS_ORIGIN === '*') {
-      return callback(null, true); // Permite cualquier origen (reflect origin)
-    }
-
-    if (allowedOrigins.indexOf(origin) !== -1) {
-      return callback(null, true);
-    } else {
-      return callback(new Error(`CORS: Origen no permitido — ${origin}`));
-    }
-  },
+  origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)),
   credentials: true,
   optionsSuccessStatus: 200
 };
 
+app.use((req, res, next) => {
+  const origin = req.get('Origin');
+  if (origin && !allowedOrigins.includes(origin)) return res.sendStatus(403);
+  next();
+});
 app.use(cors(corsOptions));
 
 // ─── Seguridad: Headers HTTP ─────────────────────────────────────────────────
@@ -65,7 +59,7 @@ app.use('/documentation', swaggerUI.serve, swaggerUI.setup(openApiConfigration))
 const port = process.env.PORT || 3000;
 const host = process.env.HOST || 'localhost';
 
-app.listen(port, function (err) {
+app.listen(port, host, function (err) {
   if (err) return console.error(err);
   console.log(`Servidor escuchando en http://${host}:${port}`);
 });

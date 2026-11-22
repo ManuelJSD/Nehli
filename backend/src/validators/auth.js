@@ -1,4 +1,4 @@
-const { check } = require('express-validator');
+const { body, check } = require('express-validator');
 const validationResult = require('../utils/handleValidator');
 
 /**
@@ -41,6 +41,8 @@ const validatorRegister = [
  * Reglas de contraseña unificadas con el registro (min: 4, max: 24).
  */
 const validatorLogin = [
+    body('remember').optional().custom(value => typeof value === 'boolean')
+        .withMessage('La opción de mantener la sesión debe ser verdadera o falsa.'),
     check('username')
         .exists()
         .notEmpty()

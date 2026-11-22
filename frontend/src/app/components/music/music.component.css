@@ -120,8 +120,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 .queue-add:hover { background: #243857; }
 .track-options { flex: 0 0 2.75rem; align-self: center; min-height: 2.75rem; }
-::ng-deep .music-track-popover { width: min(16rem, calc(100vw - 1rem)); }
-::ng-deep .music-track-popover .p-overlaypanel-content { padding: .35rem; }
 .track-actions { max-height: min(23rem, 65dvh); overflow: auto; }
 .track-actions-list { display: grid; gap: .15rem; }
 .track-actions-list + .track-actions-list { margin-top: .35rem; padding-top: .35rem; border-top: 1px solid #405474; }
@@ -157,3 +155,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .collection-row { align-items: center; gap: .4rem; padding: .4rem; }
 .collection-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .playlist-dialog { color:#eff5ff; background:#172337; border:1px solid #405474; border-radius:.65rem; width:min(28rem, calc(100% - 2rem)); } .playlist-dialog::backdrop { background:#060b16b8; } .playlist-dialog p { margin-block:.6rem; } .playlist-dialog label { display:block; margin:.65rem 0; } .playlist-dialog select, .list-edit input { color:inherit; background:#111a2a; border:1px solid #405474; padding:.45rem; border-radius:.35rem; } .list-edit { display:flex; flex-wrap:wrap; gap:.4rem; margin-top:.6rem; }
+
+
+.music-track-popover {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(16rem, calc(100vw - 1rem));
+  padding: .35rem;
+  border: 1px solid #405474;
+  border-radius: .6rem;
+  background: #172337;
+  color: #eff5ff;
+}

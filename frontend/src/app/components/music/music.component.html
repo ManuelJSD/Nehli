@@ -38,13 +38,9 @@
       <ol class="track-list">
         <li class="collection-row" *ngFor="let id of selected.tracks; let i = index">
           <span>{{ trackLabel(id) }}</span>
-          <button #listTrigger class="queue-add track-options" type="button"
-                  [attr.aria-label]="'Acciones de ' + trackLabel(id)"
-                  [attr.aria-expanded]="trackActions.overlayVisible && trackActions.target === listTrigger"
-                  (click)="actionTrack = libraryTracks.get(id); actionListIndex = i; trackActions.toggle($event)"
-                  (keydown.escape)="trackActions.hide()">
-            <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
-          </button>
+          <ng-container *ngTemplateOutlet="trackOptions; context: {
+            $implicit: libraryTracks.get(id), label: trackLabel(id), listIndex: i
+          }"></ng-container>
         </li>
       </ol>
     </ng-container>
@@ -196,43 +192,41 @@
   <button class="music-button primary" type="button" (click)="addToList()" [disabled]="!targetList || collectionBusy">Añadir</button>
 </dialog>
 
-<ng-template #trackOptions let-track>
-  <button #trackTrigger class="queue-add track-options" type="button"
-          [attr.aria-label]="'Acciones de ' + track.title" title="Acciones de pista"
-          [attr.aria-expanded]="trackActions.overlayVisible && trackActions.target === trackTrigger"
-          (click)="actionTrack = track; actionListIndex = null; trackActions.toggle($event)"
-          (keydown.escape)="trackActions.hide()">
+<ng-template #trackOptions let-track let-label="label" let-listIndex="listIndex">
+  <button ngMenuTrigger #origin #trigger="ngMenuTrigger" [menu]="menu"
+          class="queue-add track-options" type="button"
+          [attr.aria-label]="'Acciones de ' + (label || track?.title)" title="Acciones de pista">
     <i class="pi pi-ellipsis-h" aria-hidden="true"></i>
   </button>
-</ng-template>
 
-<p-overlayPanel #trackActions styleClass="music-track-popover" [baseZIndex]="1000">
-  <div class="track-actions" role="group" aria-label="Acciones de pista"
-       (keydown.escape)="$event.stopPropagation(); trackActions.hide(); trackActions.target?.focus()">
-  <div class="track-actions-list" *ngIf="actionTrack as track">
-    <button class="music-button" type="button" autofocus
-            (click)="toggleFavorite(track); trackActions.hide(); trackActions.target?.focus()">
-      <i class="pi" [ngClass]="favorites.has(track.id) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i>
-      {{ favorites.has(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos' }}
-    </button>
-    <button class="music-button" type="button" (click)="addTrack(track); trackActions.hide(); trackActions.target?.focus()">
-      <i class="pi pi-plus" aria-hidden="true"></i> Añadir a la cola
-    </button>
-    <button class="music-button" type="button" (click)="trackActions.hide(); trackActions.target?.focus(); chooseList(track)">
-      <i class="pi pi-list" aria-hidden="true"></i> Añadir a una lista
-    </button>
-    <a class="music-button" [href]="music.download(track.id)" download (click)="trackActions.hide(); trackActions.target?.focus()">
-      <i class="pi pi-download" aria-hidden="true"></i> Descargar pista
-    </a>
+  <div ngMenu #menu="ngMenu" [trackMenuPopover]="trigger" popover="auto"
+       class="music-track-popover track-actions" aria-label="Acciones de pista">
+    <ng-template ngMenuContent>
+      <div class="track-actions-list" *ngIf="track">
+        <button ngMenuItem value="favorite" class="music-button" type="button" (click)="toggleFavorite(track)">
+          <i class="pi" [ngClass]="favorites.has(track.id) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i>
+          {{ favorites.has(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos' }}
+        </button>
+        <button ngMenuItem value="queue" class="music-button" type="button" (click)="addTrack(track)">
+          <i class="pi pi-plus" aria-hidden="true"></i> Añadir a la cola
+        </button>
+        <button ngMenuItem value="playlist" class="music-button" type="button" (click)="trigger.close(); chooseList(track)">
+          <i class="pi pi-list" aria-hidden="true"></i> Añadir a una lista
+        </button>
+        <a ngMenuItem value="download" class="music-button" [href]="music.download(track.id)" download>
+          <i class="pi pi-download" aria-hidden="true"></i> Descargar pista
+        </a>
+      </div>
+      <div class="track-actions-list" *ngIf="listIndex != null && list">
+        <button ngMenuItem value="move-up" class="music-button" type="button"
+                [disabled]="collectionBusy || listIndex === 0"
+                (click)="moveTrack(listIndex, -1)">Subir en la lista</button>
+        <button ngMenuItem value="move-down" class="music-button" type="button"
+                [disabled]="collectionBusy || listIndex === list.tracks.length - 1"
+                (click)="moveTrack(listIndex, 1)">Bajar en la lista</button>
+        <button ngMenuItem value="remove" class="music-button" type="button" [disabled]="collectionBusy"
+                (click)="removeTrack(listIndex)">Quitar de esta lista</button>
+      </div>
+    </ng-template>
   </div>
-  <div class="track-actions-list" *ngIf="actionListIndex !== null && list">
-    <button class="music-button" type="button" [disabled]="collectionBusy || actionListIndex === 0"
-            (click)="moveTrack(actionListIndex, -1); trackActions.hide(); trackActions.target?.focus()">Subir en la lista</button>
-    <button class="music-button" type="button" [disabled]="collectionBusy || actionListIndex === list.tracks.length - 1"
-            (click)="moveTrack(actionListIndex, 1); trackActions.hide(); trackActions.target?.focus()">Bajar en la lista</button>
-    <button class="music-button" type="button" [disabled]="collectionBusy"
-            [attr.autofocus]="actionTrack ? null : ''"
-            (click)="removeTrack(actionListIndex); trackActions.hide(); trackActions.target?.focus()">Quitar de esta lista</button>
-  </div>
-  </div>
-</p-overlayPanel>
+</ng-template>

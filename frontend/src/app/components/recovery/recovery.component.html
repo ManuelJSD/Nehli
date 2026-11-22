@@ -24,8 +24,7 @@
                    [(ngModel)]="confirmation" required maxlength="24">
           </div>
         </ng-container>
-        <button pButton type="submit" class="btn-submit" [disabled]="form.invalid || busy"
-                [label]="resetting ? 'Guardar contraseña' : 'Enviar enlace'"></button>
+        <button type="submit" class="btn-submit" [disabled]="form.invalid || busy">{{ resetting ? 'Guardar contraseña' : 'Enviar enlace' }}</button>
       </form>
       <div class="auth-footer"><a routerLink="/login" class="footer-link">Volver a iniciar sesión</a></div>
     </div>

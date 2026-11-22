@@ -14,8 +14,8 @@ export class LoginService {
 
   constructor(private http: HttpClient) { }
 
-  login(username: string, password: string): Observable<any> {
-    return this.http.post<any>(this.loginUrl, { username, password })
+  login(username: string, password: string, remember = false): Observable<any> {
+    return this.http.post<any>(this.loginUrl, { username, password, remember })
       .pipe(
         catchError(error => {
           // Aquí puedes manejar el error de acuerdo a tus necesidades
@@ -24,8 +24,7 @@ export class LoginService {
           return throwError(error);
         }),
         tap(response => {
-          // Almacenar el token en el localStorage del navegador
-          localStorage.setItem('token', response.data.token);
+          this.storeToken(response.data.token, remember);
         })
       );
   }
@@ -53,7 +52,10 @@ export class LoginService {
   updateProfile(profile: { username: string; email: string; currentPassword: string;
                            newPassword?: string; passwordConfirmation?: string }) {
     return this.http.put<{ username: string; email: string; token: string }>(this.apiUrl + '/api/auth/profile', profile)
-      .pipe(tap(response => localStorage.setItem('token', response.token)));
+      .pipe(tap(response => {
+        if (sessionStorage.getItem('token')) sessionStorage.setItem('token', response.token);
+        else if (localStorage.getItem('token')) localStorage.setItem('token', response.token);
+      }));
   }
 
   get username(): string {
@@ -61,14 +63,20 @@ export class LoginService {
   }
 
   getToken(): string | null {
-    return localStorage.getItem('token');
+    return sessionStorage.getItem('token') || localStorage.getItem('token');
+  }
+
+  private storeToken(token: string, remember: boolean): void {
+    sessionStorage.removeItem('token');
+    localStorage.removeItem('token');
+    (remember ? localStorage : sessionStorage).setItem('token', token);
   }
 
   get accountId(): number | undefined {
     return this.sessionPayload()?.id;
   }
 
-  private sessionPayload(): { id?: number; exp: number; username?: string; role?: string } | undefined {
+  private sessionPayload(): { id?: number; exp: number; jti?: string; username?: string; role?: string } | undefined {
     try {
       const payload = this.getToken()?.split('.')[1];
       if (!payload) return;
@@ -82,7 +90,7 @@ export class LoginService {
   isLoggedIn(): boolean {
     const payload = this.sessionPayload();
     if (!payload) return false;
-    if (Date.now() >= payload.exp * 1000) {
+    if (!payload.jti || Date.now() >= payload.exp * 1000) {
       this.logout();
       return false;
     }
@@ -94,9 +102,12 @@ export class LoginService {
   }
 
   logout(): void {
-    // Eliminar el token del localStorage
+    const token = this.getToken();
+    sessionStorage.removeItem('token');
     localStorage.removeItem('token');
-    this.http.post<void>(this.apiUrl + '/api/access/logout', {}, { withCredentials: true }).subscribe({ error: () => {} });
+    this.http.post<void>(this.apiUrl + '/api/access/logout', {}, {
+      withCredentials: true, headers: token ? { Authorization: 'Bearer ' + token } : {}
+    }).subscribe({ error: () => {} });
   }
 
 }

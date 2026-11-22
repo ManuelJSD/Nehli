@@ -1,7 +1,7 @@
 import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
 import { videoFiles, videoLink } from 'src/app/interfaces/catalog-navigation';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { interval, Subscription } from 'rxjs';
 import { AnimeMatch, Video, WatchProgress } from 'src/app/interfaces/video.interface';
 import { LoginService } from 'src/app/services/login.service';
@@ -37,6 +37,8 @@ interface TitleInfo {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-browser',
   templateUrl: './browser.component.html',
   styleUrls: ['./browser.component.css']

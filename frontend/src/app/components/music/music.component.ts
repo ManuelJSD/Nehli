@@ -1,5 +1,5 @@
 import { ActivatedRoute } from '@angular/router';
-import { Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { exhaustMap, Subscription, takeWhile, timer } from 'rxjs';
 import { MusicAlbum, MusicPlaylist, MusicService, MusicTrack } from '../../services/music.service';
 import { MusicPlayerService } from '../../services/music-player.service';
@@ -12,6 +12,8 @@ interface MusicFolder {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-music',
   templateUrl: './music.component.html',
   styleUrls: ['./music.component.css']
@@ -44,8 +46,6 @@ export class MusicComponent implements OnInit, OnDestroy {
   collectionBusy = false;
   listName = '';
   pendingTrack?: MusicTrack;
-  actionTrack?: MusicTrack;
-  actionListIndex: number | null = null;
   targetList = '';
   @ViewChild('choosePlaylist', { static: true }) private choosePlaylist!: ElementRef<HTMLDialogElement>;
   private readonly collectionRequests = new Subscription();

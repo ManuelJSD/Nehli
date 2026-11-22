@@ -130,7 +130,12 @@
   box-shadow: 0 .75rem 2rem #0008;
 }
 
-.account-menu-options button, .account-menu-options a { width: 100%; text-decoration: none; }
+.account-menu-options button, .account-menu-options a {
+  box-sizing: border-box;
+  width: 100%;
+  text-align: left;
+  text-decoration: none;
+}
 .account-menu-options .account-logout { color: #ffb5ad; }
 .account-menu summary:hover, .account-menu-options button:hover, .account-menu-options a:hover { background: #263449; }
 
@@ -172,3 +177,63 @@
   .account-menu summary span { max-width: 23vw; }
   .account-dialog input { width: 100%; min-width: 0; }
 }
+
+
+.nehli-navigation, .navigation-account, .navigation-items {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+}
+.navigation-account { margin-inline-start: auto; }
+.navigation-links { min-width: 0; }
+.navigation-links summary { cursor: pointer; list-style: none; }
+.navigation-links summary::-webkit-details-marker { display: none; }
+.navigation-items a, .navigation-items summary, .navigation-toggle {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.65rem;
+  padding: .45rem .65rem;
+  color: var(--neh-text);
+  text-decoration: none;
+  border-radius: .45rem;
+}
+.navigation-items a:hover, .navigation-items summary:hover, .navigation-toggle:hover {
+  background: #263449;
+}
+.navigation-submenu { position: relative; }
+.navigation-submenu > div {
+  position: absolute;
+  z-index: 2;
+  min-width: 10rem;
+  padding: .25rem;
+  border: 1px solid #344561;
+  border-radius: .6rem;
+  background: #172235;
+}
+@media (min-width: 901px) {
+  .navigation-toggle { display: none; }
+
+}
+@media (max-width: 900px) {
+  .navigation-items {
+    display: none;
+    position: absolute;
+    top: 100%;
+    inset-inline-start: .55rem;
+    flex-direction: column;
+    align-items: stretch;
+    width: min(16rem, calc(100vw - 1.1rem));
+    padding: .4rem;
+    border: 1px solid #344561;
+    border-radius: .6rem;
+    background: #172235;
+    max-height: 75dvh;
+    overflow: auto;
+  }
+  .navigation-items.is-open { display: flex; }
+  .navigation-submenu > div { position: static; border: 0; padding-inline-start: .65rem; }
+}
+
+
+.navigation-toggle { border: 0; background: transparent; font: inherit; cursor: pointer; }

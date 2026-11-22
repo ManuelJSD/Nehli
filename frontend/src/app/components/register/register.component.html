@@ -88,13 +88,9 @@
         </div>
 
         <button
-          pButton
           type="submit"
-          [label]="isLoading ? 'Creando cuenta...' : 'Crear cuenta'"
-          [icon]="isLoading ? 'pi pi-spin pi-spinner' : 'pi pi-user-plus'"
           [disabled]="isLoading || !username || !password || !passwordConfirmation || !email || !challenge || !challengeAnswer"
-          class="btn-submit">
-        </button>
+          class="btn-submit"><i [ngClass]="isLoading ? 'pi pi-spin pi-spinner' : 'pi pi-user-plus'" aria-hidden="true"></i> {{ isLoading ? 'Creando cuenta...' : 'Crear cuenta' }}</button>
       </form>
 
       <div class="auth-footer">

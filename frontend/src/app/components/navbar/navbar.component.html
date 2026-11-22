@@ -1,8 +1,27 @@
-<p-menubar [model]="items">
-  <ng-template pTemplate="start">
-    <a routerLink="/browser" aria-label="Nehli · Biblioteca"><img src="assets/images/logo.webp" alt="Nehli" class="navbar-logo"></a>
-  </ng-template>
-  <ng-template pTemplate="end">
+<nav class="p-menubar nehli-navigation" aria-label="Navegación principal">
+  <a routerLink="/browser" aria-label="Nehli · Biblioteca"><img src="assets/images/logo.webp" alt="Nehli" class="navbar-logo"></a>
+  <div class="navigation-links" (keydown.escape)="navigationOpen = false">
+    <button type="button" class="navigation-toggle" aria-controls="navigation-items" [attr.aria-expanded]="navigationOpen" (click)="navigationOpen = !navigationOpen"><i class="pi pi-bars" aria-hidden="true"></i> Menú</button>
+    <div class="navigation-items" id="navigation-items" [class.is-open]="navigationOpen">
+      <ng-container *ngFor="let item of items">
+        <ng-container *ngIf="item.visible !== false">
+          <a *ngIf="item.routerLink" [routerLink]="item.routerLink" routerLinkActive="p-menuitem-link-active" (click)="navigationOpen = false">
+            <i [ngClass]="item.icon" aria-hidden="true"></i> {{ item.label }}
+          </a>
+          <details #submenu *ngIf="item.items" class="navigation-submenu">
+            <summary><i [ngClass]="item.icon" aria-hidden="true"></i> {{ item.label }}</summary>
+            <div>
+              <ng-container *ngFor="let child of item.items">
+                <a *ngIf="child.routerLink" [routerLink]="child.routerLink" (click)="submenu.open = false; navigationOpen = false">{{ child.label }}</a>
+                <a *ngIf="child.url" [href]="child.url" target="_blank" rel="noopener noreferrer">{{ child.label }}</a>
+              </ng-container>
+            </div>
+          </details>
+        </ng-container>
+      </ng-container>
+    </div>
+  </div>
+  <div class="p-menubar-end navigation-account">
     <a routerLink="/buscar" [queryParams]="searchParams" class="global-search" aria-label="Buscar en Nehli" title="Buscar en Nehli">
       <i class="pi pi-search" aria-hidden="true"></i>
     </a>
@@ -20,8 +39,8 @@
         <button type="button" class="account-logout" (click)="logout()"><i class="pi pi-sign-out" aria-hidden="true"></i> Cerrar sesión</button>
       </div>
     </details>
-  </ng-template>
-</p-menubar>
+  </div>
+</nav>
 
 <dialog #accountDialog class="account-dialog" aria-labelledby="account-title" (close)="resetProfile()"
         (cancel)="savingProfile ? $event.preventDefault() : undefined">
