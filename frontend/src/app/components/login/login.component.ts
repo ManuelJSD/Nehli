@@ -1,8 +1,10 @@
-import { Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { Router } from '@angular/router';
 import { LoginService } from 'src/app/services/login.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-login',
   templateUrl: './login.component.html',
   styleUrls: ['../auth.css']
@@ -10,6 +12,7 @@ import { LoginService } from 'src/app/services/login.service';
 export class LoginComponent {
   username: string = '';
   password: string = '';
+  remember = false;
   isLoading = false;
   loginError = false;
   errorMessage = '';
@@ -25,7 +28,7 @@ export class LoginComponent {
     this.isLoading = true;
     this.loginError = false;
 
-    this.loginService.login(this.username, this.password).subscribe({
+    this.loginService.login(this.username, this.password, this.remember).subscribe({
       next: (response) => {
         if (response.data) {
           this.router.navigate(['/browser']);

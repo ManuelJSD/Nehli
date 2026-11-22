@@ -79,7 +79,8 @@ export class MyanimeService {
         tap(page => {
           this.cache.delete(key);
           this.cache.set(key, { page, saved: Date.now() });
-          if (this.cache.size > 30) this.cache.delete(this.cache.keys().next().value);
+          const oldest = this.cache.keys().next();
+          if (this.cache.size > 30 && !oldest.done) this.cache.delete(oldest.value);
         }),
         catchError(error => {
           if (error.status === 429) {

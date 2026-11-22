@@ -103,7 +103,11 @@
   font-size: 0.82rem;
 }
 
-.btn-submit.p-button {
+.btn-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  padding: .65rem 1rem;
   justify-content: center;
   min-height: 2.85rem;
   border: 1px solid #c6dcff;
@@ -113,11 +117,31 @@
   font: 600 0.95rem var(--neh-font-body);
 }
 
-:host ::ng-deep .btn-submit .p-button-label {
-  flex: 0 0 auto;
+.btn-submit:not(:disabled) {
+  cursor: pointer;
 }
 
-.btn-submit.p-button:hover:not(:disabled) {
+.btn-submit:disabled {
+  opacity: .65;
+}
+
+.remember-session {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+
+.remember-session input {
+  flex: 0 0 auto;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  margin: 0;
+  accent-color: #a9cbff;
+}
+
+.btn-submit:hover:not(:disabled) {
   background: #e0ecff;
   color: #0d1b32;
 }

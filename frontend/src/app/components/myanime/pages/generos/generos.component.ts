@@ -1,4 +1,4 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { AnimeCard, MyanimeService } from '../../../../services/myanime.service';
 
@@ -8,6 +8,8 @@ interface Genre {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-generos',
   templateUrl: './generos.component.html',
   styleUrls: ['../anime-page.css']

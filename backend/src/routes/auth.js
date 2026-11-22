@@ -55,7 +55,7 @@ router.post('/register', authLimiter, validatorRegister, verifyChallenge, regist
  *     tags:
  *       - auth
  *     summary: Inicia sesión y obtiene un token JWT
- *     description: Devuelve un token válido por 12h. Limitado a 10 intentos por IP cada 15 minutos.
+ *     description: Devuelve un token válido por 12 horas o por 30 días si remember es true. Limitado a 10 intentos por IP cada 15 minutos.
  *     requestBody:
  *       content:
  *         application/json:

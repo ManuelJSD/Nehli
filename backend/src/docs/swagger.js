@@ -38,7 +38,7 @@ module.exports = swaggerJsdoc({
                 authLogin: {
                     type: 'object',
                     required: ['username', 'password'],
-                    properties: { username: string, password: { type: 'string', format: 'password' } }
+                    properties: { username: string, password: { type: 'string', format: 'password' }, remember: { type: 'boolean', default: false } }
                 }
             }
         },

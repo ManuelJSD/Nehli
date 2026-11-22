@@ -8,7 +8,7 @@ const host = process.env.MYSQL_HOST;
 const sequelize = new Sequelize(database, username, password, {
   host,
   dialect: 'mysql',
-  logging: process.env.NODE_ENV !== 'production' ? console.log : false,
+  logging: process.env.NODE_ENV === 'development' ? console.log : false,
 });
 
 /**

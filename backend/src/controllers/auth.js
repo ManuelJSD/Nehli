@@ -1,5 +1,5 @@
 const { matchedData } = require('express-validator');
-const { tokenSign } = require('../utils/handleJwt');
+const { tokenSign, verifyToken } = require('../utils/handleJwt');
 const { handleHttpError } = require('../utils/handleError');
 const { cuentasModel } = require('../models');
 const { sequelize } = require('../config/mysql');
@@ -124,7 +124,7 @@ const loginCtrl = async (req, res) => {
         }
 
         const data = {
-            token: await tokenSign(user),
+            token: await tokenSign(user, req.remember === true ? '30d' : '12h'),
         };
 
         res.status(200).json({ data });
@@ -214,7 +214,9 @@ const updateProfileCtrl = async (req, res, next) => {
 
         const changes = { username, email };
         if (newPassword) changes.password = await bcrypt.hash(newPassword, 10);
-        const token = await tokenSign({ id, username, role });
+        const session = await verifyToken(req.sessionToken);
+        const remaining = Math.max(1, (session?.exp || 0) - Math.floor(Date.now() / 1000));
+        const token = await tokenSign({ id, username, role, password: changes.password ?? password }, remaining, session?.jti);
         if (newPassword || username !== req.user.username || email !== req.user.email) {
             const [updated] = await cuentasModel.update(changes, { where: { id, password } });
             if (!updated) return handleHttpError(res, 'La cuenta cambió. Vuelve a abrir el formulario.', 409);

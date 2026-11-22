@@ -1,18 +1,33 @@
 const express = require('express');
 const { cuentasModel } = require('../models');
 const { sequelize } = require('../config/mysql');
+const { Op } = require('sequelize');
+const { verifyToken } = require('../utils/handleJwt');
+const RevokedSession = require('../models/revokedSession');
 const MusicAccess = require('../models/musicAccess');
 const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const { getVideos } = require('../controllers/video');
-const { Policy, deniedCategories, mediaCookie, mediaCookieOptions } = require('../utils/accessPolicy');
+const { Policy, deniedCategories, cookieToken, mediaCookie, mediaCookieOptions } = require('../utils/accessPolicy');
 const router = express.Router();
 
 router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-router.post('/logout', (req, res) => {
+router.post('/logout', async (req, res, next) => {
     res.clearCookie(mediaCookie, mediaCookieOptions);
-    res.sendStatus(204);
+    try {
+        const tokens = [req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1], cookieToken(req)].filter(Boolean);
+        const sessions = await Promise.all([...new Set(tokens)].map(verifyToken));
+        for (const payload of sessions) {
+            if (payload?.jti && payload.exp) {
+                await RevokedSession.upsert({ id: payload.jti, expiresAt: new Date(payload.exp * 1000) });
+            }
+        }
+        if (sessions.some(payload => payload?.jti)) {
+            await RevokedSession.destroy({ where: { expiresAt: { [Op.lte]: new Date() } } });
+        }
+        res.sendStatus(204);
+    } catch (err) { next(err); }
 });
 
 router.get('/settings', session, admin, async (req, res, next) => {

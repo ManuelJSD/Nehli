@@ -1,5 +1,8 @@
 const jwt = require('jsonwebtoken');
+const { createHmac, randomUUID } = require('node:crypto');
 const JWT_SECRET = process.env.JWT_SECRET;
+const credentialVersion = passwordHash => createHmac('sha256', JWT_SECRET)
+    .update('nehli/session/credentials\0' + (passwordHash || '')).digest('hex');
 
 /**
  * Genera y firma un token JWT con los datos mínimos necesarios del usuario.
@@ -7,16 +10,17 @@ const JWT_SECRET = process.env.JWT_SECRET;
  * @param {object} user - Objeto usuario (instancia Sequelize)
  * @returns {Promise<string>} Token JWT firmado
  */
-const tokenSign = async (user) => {
+const tokenSign = async (user, expiresIn = '12h', sessionId = randomUUID()) => {
     const sign = jwt.sign(
         {
             id: user.id,
             username: user.username,
             role: user.role,
+            credentials: credentialVersion(user.password),
         },
         JWT_SECRET,
         {
-            expiresIn: '12h'
+            expiresIn, jwtid: sessionId, algorithm: 'HS256'
         }
     );
 
@@ -30,10 +34,10 @@ const tokenSign = async (user) => {
  */
 const verifyToken = async (tokenJwt) => {
     try {
-        return jwt.verify(tokenJwt, JWT_SECRET);
+        return jwt.verify(tokenJwt, JWT_SECRET, { algorithms: ['HS256'] });
     } catch (error) {
         return null;
     }
 };
 
-module.exports = { tokenSign, verifyToken };
+module.exports = { tokenSign, verifyToken, credentialVersion };

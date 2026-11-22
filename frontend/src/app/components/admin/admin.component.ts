@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { AccessSettings, AccountAccessService, CategoryPolicy, Invite } from '../../services/account-access.service';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, EMPTY, exhaustMap, Subscription, timer } from 'rxjs';
@@ -6,6 +6,8 @@ import { AccountRole, AdminAccount, AdminService, CatalogReview, ReviewIssue, Sc
 import { LoginService } from '../../services/login.service';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-admin',
   templateUrl: './admin.component.html',
   styleUrls: ['./admin.component.css']

@@ -1,11 +1,22 @@
-import { Component, ElementRef, HostListener, OnDestroy, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, ViewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { Router } from '@angular/router';
-import { MenuItem } from 'primeng/api/menuitem';
 import { MusicService } from 'src/app/services/music.service';
 import { LoginService } from 'src/app/services/login.service';
 
+interface MenuItem {
+  label: string;
+  icon: string;
+  routerLink?: string;
+  visible?: boolean;
+  url?: string;
+  target?: string;
+  items?: MenuItem[];
+}
+
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-navbar',
   templateUrl: './navbar.component.html',
   styleUrls: ['./navbar.component.css']
@@ -14,6 +25,7 @@ export class NavbarComponent implements OnDestroy {
   @ViewChild('accountMenu') private menu!: ElementRef<HTMLDetailsElement>;
   @ViewChild('accountDialog') private dialog!: ElementRef<HTMLDialogElement>;
   items!: MenuItem[];
+  navigationOpen = false;
   profileName = '';
   email = '';
   currentPassword = '';

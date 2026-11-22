@@ -1,9 +1,8 @@
 import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
 import { shiftWebVtt } from 'src/app/interfaces/subtitle-timing';
 import { LoginService } from 'src/app/services/login.service';
-import { Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { TreeNode } from 'primeng/api';
 import { catchError, forkJoin, of, Subscription, timeout } from 'rxjs';
 import videojs from 'video.js';
 import { VideoMetadata, VideoTrack } from 'src/app/interfaces/video.interface';
@@ -13,6 +12,13 @@ import { PlaybackDiagnostic, VideoService } from 'src/app/services/video.service
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
 import { environments } from 'src/environments/environments';
+
+interface TreeNode {
+  key: string;
+  label: string;
+  children?: TreeNode[];
+  data?: { name: string; relPath: string };
+}
 
 type SubtitleStyle = {
   size: 'small' | 'normal' | 'large';
@@ -72,6 +78,8 @@ const playerControls = {
 };
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-video',
   templateUrl: './video.component.html',
   styleUrls: ['./video.component.css']
@@ -84,6 +92,12 @@ export class VideoComponent implements OnInit, OnDestroy {
   filesTree: TreeNode[] = [];
   episodeCount = 0;
   nextEpisode?: TreeNode;
+  episodeQuery = '';
+  get matchingEpisodes(): TreeNode[] {
+    const query = this.episodeQuery.trim().toLocaleLowerCase('es');
+    return this.episodes.filter(node => (node.data?.name || node.label || '').toLocaleLowerCase('es').includes(query));
+  }
+
   autoplay = false;
   autoplayReady = false;
   autoplayError = '';
@@ -172,8 +186,8 @@ export class VideoComponent implements OnInit, OnDestroy {
         this.episodes = this.flattenEpisodes(this.filesTree);
         this.episodeCount = this.episodes.length;
         const episode = this.route.snapshot.queryParamMap.get('episode');
-        const node = this.episodes.find(item => episode && item.data.relPath === episode)
-          || this.episodes.find(item => item.data.name === this.video)
+        const node = this.episodes.find(item => episode && item.data?.relPath === episode)
+          || this.episodes.find(item => item.data?.name === this.video)
           || this.episodes[0];
         if (node) {
           this.seleccionarCapitulo({ node });
@@ -219,27 +233,23 @@ export class VideoComponent implements OnInit, OnDestroy {
       return {
         key: 'folder:' + key,
         label,
-        expanded: true,
-        icon: 'pi pi-folder',
-        children: this.buildTreeNodes(contents, key),
-        selectable: false
+        children: this.buildTreeNodes(contents, key)
       };
     });
     const videos: TreeNode[] = (data?.videos || []).map((video: { name: string; relPath: string }) => ({
       key: 'video:' + video.relPath,
       label: this.episodeName(video.name),
-      icon: 'pi pi-play',
       data: video
     }));
     const seasons = new Map<number, TreeNode>();
-    for (const item of videos.sort((a, b) => compare(a.data.name, b.data.name))) {
-      const number = seasonNumber(item.data.name);
+    for (const item of videos.sort((a, b) => compare(a.data!.name, b.data!.name))) {
+      const number = seasonNumber(item.data!.name);
       if (number === undefined) {
         folders.push(item);
         continue;
       }
       if (!seasons.has(number)) seasons.set(number, {
-        key: 'season:' + parentKey + number, label: 'Temporada ' + number, expanded: true, selectable: false, children: []
+        key: 'season:' + parentKey + number, label: 'Temporada ' + number, children: []
       });
       seasons.get(number)!.children!.push(item);
     }
@@ -317,7 +327,8 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.saveProgress();
     this.lastProgress = undefined;
     this.lastProgressAt = Date.now();
-    this.nextEpisode = this.episodes[this.episodes.findIndex(item => item.data.relPath === node.data.relPath) + 1];
+    const episodeIndex = this.episodes.findIndex(item => item.data?.relPath === node.data?.relPath);
+    this.nextEpisode = episodeIndex >= 0 ? this.episodes[episodeIndex + 1] : undefined;
     this.loadingVideo = true;
     this.video = node.data.name;
     this.videoRelPath = node.data.relPath;

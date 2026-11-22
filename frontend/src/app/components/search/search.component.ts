@@ -1,6 +1,6 @@
 import { displayName } from 'src/app/interfaces/display-name';
 import { environments } from 'src/environments/environments';
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, forkJoin, map, of, Subscription } from 'rxjs';
 import { videoFiles, videoLink } from '../../interfaces/catalog-navigation';
@@ -19,6 +19,8 @@ interface SearchResult {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-search',
   templateUrl: './search.component.html',
   styles: [`

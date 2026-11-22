@@ -667,3 +667,31 @@
 .playback-diagnostic { margin-top: .65rem; }
 .diagnostic-details { display: grid; gap: .35rem; padding: .65rem; background: #172337; color: #dce9ff; }
 .diagnostic-button { justify-self: start; color: inherit; background: #243652; border: 1px solid #405270; border-radius: .45rem; padding: .45rem .65rem; cursor: pointer; }
+
+
+.track-field select, .episode-tree input {
+  width: 100%;
+  min-width: 0;
+  padding: .55rem;
+  color: inherit;
+  background: #172337;
+  border: 1px solid #405474;
+  border-radius: .45rem;
+}
+.episode-tree-list { max-height: 60vh; overflow: auto; margin-top: .45rem; }
+.episode-tree summary { padding: .5rem; cursor: pointer; }
+.episode-tree details { padding-inline-start: .45rem; }
+.episode-tree button {
+  display: block;
+  width: 100%;
+  padding: .55rem;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: .4rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.episode-tree button:hover, .episode-tree button[aria-current="true"] { background: #243650; }
+@media (max-width: 920px) { .episode-tree-list { max-height: none; } }

@@ -10,7 +10,7 @@ Ejecuta `npm ci` desde `backend/` y copia [`.env.example`](.env.example) a `.env
 
 | Variable | Función |
 | --- | --- |
-| `HOST`, `PORT`, `NODE_ENV` | Dirección y puerto de escucha y entorno. Los valores de desarrollo son `localhost`, `3000` y `development`. Si los clientes acceden al puerto directamente por LAN, escucha en la interfaz de red correspondiente. |
+| `HOST`, `PORT`, `NODE_ENV` | El backend escucha en `localhost:3000` y usa `production` por defecto. En desarrollo puedes usar `NODE_ENV=development`. Si los clientes acceden al puerto por LAN, configura `HOST` con la IP de la interfaz de la Raspberry. |
 | `MYSQL_HOST`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | Conexión MySQL. Crea la base antes de arrancar. Sequelize crea las tablas que faltan y usa `alter: false` al sincronizar. |
 | `JWT_SECRET` | Secreto aleatorio para firmar sesiones. Cambiarlo invalida las sesiones existentes. |
 | `CORS_ORIGIN` | Orígenes exactos permitidos, separados por comas. Son esquema, host y puerto, sin el prefijo `/nehli/`. |
@@ -114,7 +114,7 @@ Swagger UI está disponible en `/documentation`. Este mapa resume las rutas por 
 
 ## Despliegue con PM2
 
-Desde el directorio de backend en el servidor, instala las dependencias con `npm ci`, configura `.env` con `NODE_ENV=production` y comprueba que el usuario del servicio puede ejecutar FFmpeg, FFprobe y, si corresponde, `yt-dlp`.
+Usa una versión LTS de Node.js a partir de la 22. Desde el directorio de backend, instala las dependencias con `npm ci --omit=dev`. Configura `NODE_ENV=production` y los orígenes exactos de `CORS_ORIGIN`. Comprueba que el usuario del servicio puede ejecutar FFmpeg, FFprobe y, si corresponde, `yt-dlp`.
 
 ```bash
 pm2 start src/app.js --name Nehli-backend

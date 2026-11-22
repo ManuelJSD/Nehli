@@ -50,14 +50,15 @@
           <span>{{ errorMessage }}</span>
         </div>
 
+        <label class="form-label remember-session">
+          <input type="checkbox" name="remember" [(ngModel)]="remember" [disabled]="isLoading">
+          Mantener la sesión activa en este dispositivo
+        </label>
+
         <button
-          pButton
           type="submit"
-          [label]="isLoading ? 'Entrando...' : 'Iniciar sesión'"
-          [icon]="isLoading ? 'pi pi-spin pi-spinner' : 'pi pi-sign-in'"
           [disabled]="isLoading || !username || !password"
-          class="btn-submit">
-        </button>
+          class="btn-submit"><i [ngClass]="isLoading ? 'pi pi-spin pi-spinner' : 'pi pi-sign-in'" aria-hidden="true"></i> {{ isLoading ? 'Entrando...' : 'Iniciar sesión' }}</button>
       </form>
 
       <div class="auth-footer">

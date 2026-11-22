@@ -1,4 +1,4 @@
-import { Component, EventEmitter, OnInit, Output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, OnInit, Output } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environments } from 'src/environments/environments';
@@ -11,6 +11,8 @@ interface MusicEntry {
 type Action = 'move' | 'rename' | 'trash';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: false,
   selector: 'app-music-files',
   templateUrl: './music-files.component.html',
   styles: [`

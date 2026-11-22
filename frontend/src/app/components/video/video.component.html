@@ -79,38 +79,18 @@
               <i class="pi pi-volume-up" aria-hidden="true"></i>
               <div class="track-field">
                 <label for="audioSelect">Audio</label>
-                <p-dropdown
-                  inputId="audioSelect"
-                  [options]="audios"
-                  [ngModel]="currentAudioIndex"
-                  optionLabel="title"
-                  optionValue="index"
-                  appendTo="body"
-                  panelStyleClass="nehli-track-menu"
-                  (onChange)="cambiarAudio($event)">
-                  <ng-template let-audio pTemplate="item">
-                    <div class="audio-item">
-                      <span>{{ audio.title }}</span>
-                      <small *ngIf="audio.language !== 'und'">{{ audio.language | uppercase }}</small>
-                    </div>
-                  </ng-template>
-                </p-dropdown>
+                <select id="audioSelect" [ngModel]="currentAudioIndex" (ngModelChange)="cambiarAudio({ value: $event })">
+                  <option *ngFor="let audio of audios" [ngValue]="audio.index">{{ audio.title }}{{ audio.language === 'und' ? '' : ' · ' + (audio.language | uppercase) }}</option>
+                </select>
               </div>
             </div>
             <div class="track-control" *ngIf="subtitles.length">
               <i class="pi pi-align-left" aria-hidden="true"></i>
               <div class="track-field">
                 <label for="subtitleSelect">Subtítulos</label>
-                <p-dropdown
-                  inputId="subtitleSelect"
-                  [options]="subtitleOptions"
-                  [ngModel]="currentSubtitleIndex"
-                  optionLabel="title"
-                  optionValue="index"
-                  appendTo="body"
-                  panelStyleClass="nehli-track-menu"
-                  (onChange)="cambiarSubtitulo($event)">
-                </p-dropdown>
+                <select id="subtitleSelect" [ngModel]="currentSubtitleIndex" (ngModelChange)="cambiarSubtitulo({ value: $event })">
+                  <option *ngFor="let subtitle of subtitleOptions" [ngValue]="subtitle.index">{{ subtitle.title }}</option>
+                </select>
               </div>
             </div>
           </div>
@@ -166,21 +146,25 @@
           <h2 id="episode-list-title">Episodios</h2>
           <span *ngIf="episodeCount" [attr.aria-label]="episodeCount + ' episodios'">{{ episodeCount }}</span>
         </header>
-        <p-tree
-          *ngIf="filesTree.length"
-          [value]="filesTree"
-          selectionMode="single"
-          [(selection)]="selectedNode"
-          (onNodeSelect)="seleccionarCapitulo($event)"
-          [filter]="episodeCount > 1"
-          filterBy="label,data.name"
-          filterPlaceholder="Buscar episodio"
-          ariaLabelledBy="episode-list-title"
-          emptyMessage="No se encontraron episodios">
-          <ng-template pTemplate="default" let-node>
-            <span class="episode-name" [attr.title]="node.data?.name || node.label">{{ node.label }}</span>
+        <div *ngIf="filesTree.length" class="episode-tree">
+          <input *ngIf="episodeCount > 1" type="search" aria-label="Buscar episodio" placeholder="Buscar episodio" [(ngModel)]="episodeQuery">
+          <div class="episode-tree-list">
+            <ng-container *ngTemplateOutlet="nodes; context: { $implicit: episodeQuery.trim() ? matchingEpisodes : filesTree }"></ng-container>
+            <p *ngIf="episodeQuery.trim() && !matchingEpisodes.length">No se encontraron episodios.</p>
+          </div>
+          <ng-template #nodes let-entries>
+            <ng-container *ngFor="let node of entries">
+              <details *ngIf="node.children; else episode" open>
+                <summary>{{ node.label }}</summary>
+                <ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }"></ng-container>
+              </details>
+              <ng-template #episode>
+                <button type="button" [attr.aria-current]="selectedNode?.key === node.key ? 'true' : null"
+                        (click)="seleccionarCapitulo({ node })">{{ node.label }}</button>
+              </ng-template>
+            </ng-container>
           </ng-template>
-        </p-tree>
+        </div>
         <p *ngIf="!filesTree.length" class="episode-empty">
           {{ loadingVideo ? 'Cargando episodios…' : 'No hay episodios disponibles.' }}
         </p>
