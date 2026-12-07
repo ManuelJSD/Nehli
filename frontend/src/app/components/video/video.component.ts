@@ -1,11 +1,12 @@
 import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
 import { shiftWebVtt } from 'src/app/interfaces/subtitle-timing';
 import { LoginService } from 'src/app/services/login.service';
-import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, finalize, forkJoin, of, Subscription, timeout } from 'rxjs';
 import videojs from 'video.js';
-import { VideoMetadata, VideoTrack } from 'src/app/interfaces/video.interface';
+import { VideoMetadata, VideoQuality, VideoTrack, WatchProgress } from 'src/app/interfaces/video.interface';
+import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
 import { findPreferredTrack, trackPreference, TrackPreferences } from 'src/app/interfaces/track-preferences';
 import { TrackPreferencesService } from 'src/app/services/track-preferences.service';
 import { PlaybackDiagnostic, VideoService } from 'src/app/services/video.service';
@@ -75,7 +76,8 @@ const playerControls = {
   skipButtons: { backward: 10, forward: 10 },
   volumePanel: { inline: false },
   remainingTimeDisplay: false,
-  subsCapsButton: false
+  subsCapsButton: false,
+  playbackRateMenuButton: false
 };
 
 @Component({
@@ -83,9 +85,11 @@ const playerControls = {
   standalone: false,
   selector: 'app-video',
   templateUrl: './video.component.html',
-  styleUrls: ['./video.component.css']
+  styleUrls: ['./video.component.css', './video-overlay.css']
 })
 export class VideoComponent implements OnInit, OnDestroy {
+  @ViewChild('playerOverlay', { static: true }) private overlay!: ElementRef<HTMLElement>;
+  @ViewChild('settingsButton') private settingsButton?: ElementRef<HTMLButtonElement>;
   category = '';
   subcategory = '';
   video = '';
@@ -94,6 +98,10 @@ export class VideoComponent implements OnInit, OnDestroy {
   episodeCount = 0;
   nextEpisode?: TreeNode;
   episodeQuery = '';
+  episodesExpanded = !window.matchMedia('(max-width: 920px)').matches;
+  openEpisodeGroups = new Set<string>();
+  seriesProgress = new Map<string, WatchProgress>();
+  private seriesRequest?: Subscription;
   get matchingEpisodes(): TreeNode[] {
     const query = this.episodeQuery.trim().toLocaleLowerCase('es');
     return this.episodes.filter(node => (node.data?.name || node.label || '').toLocaleLowerCase('es').includes(query));
@@ -103,6 +111,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   autoplayReady = false;
   autoplayError = '';
   countdown = 0;
+  showNextEpisode = false;
   malEpisode?: AnimePlaybackEpisode;
   malFeedback = '';
   malError = '';
@@ -145,8 +154,35 @@ export class VideoComponent implements OnInit, OnDestroy {
   private loadedSubtitleIndex?: number;
   private originalSubtitle?: string;
   subtitleOffset = 0;
+  settingsOpen = false;
+  readonly speeds = [0.75, 1, 1.25, 1.5, 2];
+  quality: 'automatic' | VideoQuality = 'automatic';
+  speed = 1;
+  playerTime = 0;
+  gestureFeedback = '';
+  private gestureTimer?: ReturnType<typeof setTimeout>;
+  private lastTap?: { side: number; time: number };
+  private previousSubtitle?: number;
+  readonly markerKinds = [
+    { id: 'intro', label: 'Intro' }, { id: 'credits', label: 'Créditos' }
+  ] as const;
+  markers: VideoMarkers = {};
+  markerFeedback = '';
+  private skips: ReturnType<typeof skipSegments> = {};
 
   get chapters() { return this.metadata?.chapters || []; }
+  get canUseSettings() { return Boolean(this.player); }
+  get qualities() { return this.metadata?.qualities || []; }
+  get defaultQualityLabel(): string {
+    return this.metadata?.directPlay && !this.selectedSubtitle()?.image ? 'Original' : 'Automática';
+  }
+  get currentSkip(): SkipKind | undefined {
+    if (this.loadingVideo || this.settingsOpen || this.showNextEpisode || !this.metadata) return;
+    return this.markerKinds.find(({ id }) => {
+      const segment = this.skips[id];
+      return segment && this.playerTime >= segment.start && this.playerTime < segment.end - .25;
+    })?.id;
+  }
   get canAdjustSubtitle(): boolean {
     const track = this.selectedSubtitle();
     return !!track && !track.image;
@@ -154,7 +190,141 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   seekChapter(value: string): void {
     const chapter = value ? this.chapters[Number(value)] : undefined;
-    if (chapter && !this.loadingVideo && !this.pendingPlayback) this.player?.currentTime(chapter.start);
+    if (chapter) this.seekTo(chapter.start);
+  }
+
+  setQuality(quality: 'automatic' | VideoQuality): void {
+    if (quality === this.quality || (quality !== 'automatic' && !this.qualities.includes(quality))) return;
+    this.quality = quality;
+    this.reloadSource();
+  }
+
+  setSpeed(rate: number): void {
+    if (this.speeds.includes(rate)) this.player?.playbackRate(rate);
+  }
+
+  toggleSettings(): void {
+    this.settingsOpen = !this.settingsOpen;
+  }
+
+  closeSettings(): void {
+    this.settingsOpen = false;
+    this.settingsButton?.nativeElement.focus();
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  handleShortcut(event: KeyboardEvent): void {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !this.player) return;
+    if (event.key === 'Escape' && this.settingsOpen) {
+      this.closeSettings();
+      return;
+    }
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (this.settingsOpen || target?.closest('input, select, textarea, button, a, summary, [contenteditable], [role="slider"]')) return;
+    if (target !== document.body && !this.player.el().contains(target)) return;
+    const key = event.key.toLowerCase();
+    if (['arrowleft', 'arrowright', 'j', 'l'].includes(key)) {
+      event.preventDefault();
+      this.seekBy(key === 'arrowleft' || key === 'j' ? -10 : 10);
+    } else if (key === 'c' && this.subtitles.length && !this.loadingVideo) {
+      event.preventDefault();
+      this.toggleSubtitle();
+    }
+  }
+
+  private toggleSubtitle(): void {
+    if (this.currentSubtitleIndex >= 0) {
+      this.previousSubtitle = this.currentSubtitleIndex;
+      this.cambiarSubtitulo({ value: -1 });
+    } else {
+      const track = this.subtitles.find(item => item.index === this.previousSubtitle) ??
+        this.subtitles.find(item => item.default) ?? this.subtitles[0];
+      if (track) this.cambiarSubtitulo({ value: track.index });
+    }
+  }
+
+  private seekTo(seconds: number): boolean {
+    if (!this.player || this.loadingVideo || this.pendingPlayback) return false;
+    const duration = this.player.duration();
+    if (!duration || !Number.isFinite(duration)) return false;
+    this.player.currentTime(Math.min(duration, Math.max(0, seconds)));
+    return true;
+  }
+
+  private seekBy(seconds: number): void {
+    if (!this.seekTo((this.player?.currentTime() ?? 0) + seconds)) return;
+    this.gestureFeedback = (seconds > 0 ? '+' : '−') + Math.abs(seconds) + ' s';
+    clearTimeout(this.gestureTimer);
+    this.gestureTimer = setTimeout(() => this.gestureFeedback = '', 800);
+  }
+
+  private readonly detectDoubleTap = (event: PointerEvent): void => {
+    const target = event.target as HTMLElement;
+    if (event.pointerType !== 'touch' || !event.isPrimary || this.settingsOpen || !target.classList.contains('vjs-tech')) return;
+    const rect = target.getBoundingClientRect();
+    const side = event.clientX < rect.left + rect.width / 2 ? -1 : 1;
+    const time = performance.now();
+    if (this.lastTap?.side === side && time - this.lastTap.time < 360) {
+      event.preventDefault();
+      this.lastTap = undefined;
+      this.seekBy(side * 10);
+    } else {
+      this.lastTap = { side, time };
+    }
+  };
+
+  skip(kind: SkipKind): void {
+    const segment = this.skips[kind];
+    if (segment) this.seekTo(segment.end);
+  }
+
+  private markerKey(): string {
+    return 'nehli.videoMarkers:' + this.login.accountId + ':' + this.videoRelPath;
+  }
+
+  private readMarkers(): VideoMarkers {
+    try { return JSON.parse(localStorage.getItem(this.markerKey()) || '{}') ?? {}; }
+    catch { return {}; }
+  }
+
+  setMarker(kind: SkipKind, point: 'start' | 'end', final = false): void {
+    if (this.loadingVideo || !this.metadata) return;
+    const duration = this.metadata.duration || this.player?.duration() || 0;
+    const time = final ? duration : this.player?.currentTime() ?? 0;
+    if (!Number.isFinite(time) || time < 0 || time > duration) return;
+    const segment = { ...this.markers[kind], [point]: time };
+    if (segment.start !== undefined && segment.end !== undefined && segment.end <= segment.start + .25) {
+      this.markerFeedback = 'El final debe estar después del inicio.';
+      return;
+    }
+    this.markers = { ...this.markers, [kind]: segment };
+    this.persistMarkers();
+  }
+
+  clearMarker(kind: SkipKind): void {
+    const { [kind]: removed, ...markers } = this.markers;
+    this.markers = markers;
+    this.persistMarkers();
+  }
+
+  private persistMarkers(): void {
+    this.refreshSkipSegments();
+    try {
+      localStorage.setItem(this.markerKey(), JSON.stringify(this.markers));
+      this.markerFeedback = 'Marcas guardadas en este dispositivo.';
+    } catch {
+      this.markerFeedback = 'Las marcas se aplicarán durante esta reproducción.';
+    }
+  }
+
+  private refreshSkipSegments(): void {
+    this.skips = skipSegments(this.chapters, this.markers, this.metadata?.duration || this.player?.duration() || 0);
+  }
+
+  timestamp(seconds?: number): string {
+    if (seconds === undefined) return '—';
+    const whole = Math.floor(seconds);
+    return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
   }
 
   private subtitleTimingKey(index: number): string {
@@ -184,6 +354,10 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.seriesRequest = this.progress.series(this.category, this.subcategory).subscribe({
+      next: rows => this.seriesProgress = new Map([...rows.map(row => [row.path, row] as const), ...this.seriesProgress]),
+      error: () => {}
+    });
     this.viewingRequest = this.viewing.get().subscribe({
       next: result => { this.autoplay = result.autoplay; this.autoplayReady = true; },
       error: () => { this.autoplayError = 'No se pudo cargar la reproducción automática.'; }
@@ -213,6 +387,8 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.cancelCountdown();
+    clearTimeout(this.gestureTimer);
+    this.seriesRequest?.unsubscribe();
     this.malLookup?.unsubscribe();
     this.malWrites.unsubscribe();
     this.viewingRequest?.unsubscribe();
@@ -221,6 +397,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.catalogRequest?.unsubscribe();
     this.metadataRequest?.unsubscribe();
     this.clearSubtitle();
+    this.player?.el().removeEventListener('pointerup', this.detectDoubleTap as EventListener);
     this.player?.dispose();
   }
 
@@ -234,6 +411,17 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private flattenEpisodes(nodes: TreeNode[]): TreeNode[] {
     return nodes.flatMap(node => node.children ? this.flattenEpisodes(node.children) : [node]);
+  }
+
+  private revealEpisode(nodes: TreeNode[], selected: TreeNode): boolean {
+    for (const node of nodes) {
+      if (node === selected) return true;
+      if (node.children && this.revealEpisode(node.children, selected)) {
+        this.openEpisodeGroups.add(node.key);
+        return true;
+      }
+    }
+    return false;
   }
 
   private buildTreeNodes(data: any, parentKey = ''): TreeNode[] {
@@ -294,9 +482,15 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.countdown = 0;
   }
 
+  dismissNextEpisode(): void {
+    this.showNextEpisode = false;
+    this.cancelCountdown();
+  }
+
   private episodeEnded(): void {
     this.saveProgress();
     if (this.category.normalize('NFC').toLowerCase() === 'anime') this.checkMalProgress();
+    this.showNextEpisode = Boolean(this.nextEpisode);
     if (!this.autoplay || !this.nextEpisode || this.countdownTimer) return;
     this.countdown = 8;
     this.countdownTimer = setInterval(() => {
@@ -356,8 +550,15 @@ export class VideoComponent implements OnInit, OnDestroy {
     const update = { position, completed };
     this.lastProgress = update;
     this.lastProgressAt = Date.now();
-    void this.progress.save({ path, duration, ...update }, this.lastProgressAt).then(saved => {
-      if (!saved && this.lastProgress === update) this.lastProgress = undefined;
+    const snapshot = { path, duration, ...update };
+    const previous = this.seriesProgress.get(path);
+    this.seriesProgress.set(path, snapshot);
+    void this.progress.save(snapshot, this.lastProgressAt).then(saved => {
+      if (saved) return;
+      if (this.lastProgress === update) this.lastProgress = undefined;
+      if (this.seriesProgress.get(path) !== snapshot) return;
+      if (previous) this.seriesProgress.set(path, previous);
+      else this.seriesProgress.delete(path);
     });
   }
 
@@ -368,7 +569,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   seleccionarCapitulo({ node }: { node: TreeNode }): void {
     if (!node.data || node.data.relPath === this.videoRelPath) return;
-    this.cancelCountdown();
+    this.dismissNextEpisode();
     this.saveProgress();
     this.lastProgress = undefined;
     this.lastProgressAt = Date.now();
@@ -378,6 +579,15 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.video = node.data.name;
     this.videoRelPath = node.data.relPath;
     this.selectedNode = node;
+    this.revealEpisode(this.filesTree, node);
+    this.settingsOpen = false;
+    this.playerTime = 0;
+    this.markers = this.readMarkers();
+    this.markerFeedback = '';
+    this.skips = {};
+    this.previousSubtitle = undefined;
+    this.lastTap = undefined;
+    this.gestureFeedback = '';
     this.metadataRequest?.unsubscribe();
     this.player?.pause();
     this.clearSourceListener();
@@ -400,6 +610,8 @@ export class VideoComponent implements OnInit, OnDestroy {
       next: ({ metadata, progress, preferences }) => {
         this.preferences = preferences;
         this.metadata = metadata;
+        if (this.quality !== 'automatic' && !this.qualities.includes(this.quality)) this.quality = 'automatic';
+        this.refreshSkipSegments();
         this.audios = metadata.audios;
         this.subtitles = metadata.subtitles;
         this.hasTextSubtitles = this.subtitles.some(track => !track.image);
@@ -418,6 +630,7 @@ export class VideoComponent implements OnInit, OnDestroy {
           : 'off' in subtitlePreference ? -1 : findPreferredTrack(this.subtitles, subtitlePreference)?.index ?? -1;
         const position = progress && !progress.completed && progress.position < metadata.duration
           ? progress.position : 0;
+        if (progress && !this.seriesProgress.has(progress.path)) this.seriesProgress.set(progress.path, progress);
         if (position > 0) this.lastProgress = { position, completed: false };
         this.loadSource({ time: position, paused: false });
       },
@@ -443,6 +656,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.rememberTracks('subtitle', track ? trackPreference(track) : { off: true });
     if (value === this.currentSubtitleIndex) return;
     const previous = this.selectedSubtitle();
+    if (previous && value === -1) this.previousSubtitle = previous.index;
     this.currentSubtitleIndex = value;
     if (previous?.image || this.selectedSubtitle()?.image) {
       this.reloadSource();
@@ -512,23 +726,31 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private loadSource(playback: { time: number; paused: boolean }): void {
     const subtitle = this.selectedSubtitle();
-    const useHls = this.metadata?.duration && (!this.metadata.directPlay || subtitle?.image);
+    const useHls = this.metadata?.duration && (!this.metadata.directPlay || subtitle?.image || this.quality !== 'automatic');
     const query = new URLSearchParams({ path: this.videoRelPath });
     if (this.currentAudioIndex !== undefined) query.set('audio', String(this.currentAudioIndex));
     if (subtitle?.image) query.set('subtitle', String(subtitle.index));
+    if (this.quality !== 'automatic') query.set('quality', this.quality);
 
     if (!this.player) {
       this.player = videojs('my-video', {
         controls: true,
         preload: 'auto',
+        preferFullWindow: true,
         poster: 'assets/images/logo.webp',
         aspectRatio: '16:9',
         language: 'es',
         languages: { es: playerSpanish },
-        playbackRates: [0.75, 1, 1.25, 1.5, 2],
+        playbackRates: this.speeds,
         controlBar: playerControls
       });
-      this.player.on('error', () => { this.loadingVideo = false; });
+      this.player.el().append(this.overlay.nativeElement);
+      this.player.el().addEventListener('pointerup', this.detectDoubleTap as EventListener);
+      this.player.on('error', () => {
+        this.loadingVideo = false;
+        this.playbackError = this.quality === 'automatic' ? 'No se pudo reproducir el vídeo.'
+          : 'No se pudo cargar esta calidad. Prueba la opción automática.';
+      });
       this.player.on('playing', () => {
         if (this.diagnosticId && this.startupMs === undefined) {
           this.startupMs = Math.round(performance.now() - this.diagnosticStarted);
@@ -537,13 +759,15 @@ export class VideoComponent implements OnInit, OnDestroy {
       });
       this.player.on('pause', () => this.saveProgress());
       this.player.on('ended', () => this.episodeEnded());
-      this.player.on('play', () => this.cancelCountdown());
+      this.player.on('play', () => this.dismissNextEpisode());
       this.player.on('seeked', () => this.saveProgress());
       this.player.on('timeupdate', () => {
+        this.playerTime = this.player?.currentTime() ?? 0;
         if (!this.player?.paused() && Date.now() - this.lastProgressAt >= 10000) this.saveProgress();
       });
       this.player.on('ratechange', () => {
         const rate = this.player?.playbackRate();
+        if (rate) this.speed = rate;
         if (rate && this.player?.defaultPlaybackRate() !== rate) this.player?.defaultPlaybackRate(rate);
       });
     }
@@ -558,6 +782,8 @@ export class VideoComponent implements OnInit, OnDestroy {
       this.onSourceReady = undefined;
       this.pendingPlayback = undefined;
       if (playback.time > 0) player.currentTime(playback.time);
+      this.playerTime = player.currentTime() ?? 0;
+      this.refreshSkipSegments();
       this.attachSubtitle();
       if (!playback.paused) player.play()?.catch(() => {});
     };

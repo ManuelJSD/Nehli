@@ -95,6 +95,7 @@
   background: radial-gradient(ellipse, #15233a, #080b13);
   color: var(--watch-text);
   text-align: center;
+  pointer-events: none;
 }
 
 .player-feedback .pi {
@@ -144,30 +145,6 @@
   padding-inline: 0.4rem;
   color: var(--watch-muted);
   font-size: 0.78rem;
-}
-
-.track-field p-dropdown,
-:host ::ng-deep .track-field .p-dropdown {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  background: transparent;
-  border: none;
-}
-
-:host ::ng-deep .track-field .p-dropdown .p-dropdown-label {
-  padding: 0.35rem 0.4rem;
-  color: var(--watch-text);
-  font: 500 0.88rem/1.3 var(--neh-font-body);
-}
-
-:host ::ng-deep .track-field .p-dropdown-trigger {
-  width: 1.9rem;
-  color: var(--watch-blue);
-}
-
-:host ::ng-deep .nehli-track-menu small {
-  margin-inline-start: 0.5rem;
 }
 
 .subtitle-style {
@@ -263,94 +240,27 @@
 
 .episode-panel-heading {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
+  gap: .55rem;
   padding: 1rem 1.05rem 0.8rem;
-  border-bottom: 1px solid var(--watch-border);
+  cursor: pointer;
 }
-
-.episode-panel-heading h2 {
-  margin: 0;
-  font: 600 1.12rem/1.2 var(--neh-font-display);
-}
+.episode-panel-heading::-webkit-details-marker { display: none; }
+.episode-panel-heading .pi { margin-inline-start: auto; color: var(--watch-blue); }
+.episode-panel details[open] > .episode-panel-heading .pi { transform: rotate(180deg); }
+.episode-panel details[open] > .episode-panel-heading { border-bottom: 1px solid var(--watch-border); }
 
 .episode-panel-heading span,
 .episode-empty {
   color: var(--watch-muted);
   font-size: 0.85rem;
 }
+.episode-panel-heading #episode-list-title {
+  color: var(--watch-text); font: 650 1.12rem/1.2 var(--neh-font-display);
+}
 
 .episode-empty {
   padding: 0.25rem 1.05rem;
-}
-
-:host ::ng-deep .p-tree {
-  border: 0;
-  padding: 0.65rem;
-  background: transparent;
-  color: var(--watch-text);
-  font-size: 0.9rem;
-}
-
-:host ::ng-deep .p-tree-container {
-  max-height: min(61vh, 34rem);
-  overflow: auto;
-
-}
-
-:host ::ng-deep .p-tree-filter-container {
-  margin: 0.1rem 0.15rem 0.55rem;
-}
-
-:host ::ng-deep .p-tree-filter {
-  width: 100%;
-  padding: 0.6rem 2.25rem 0.6rem 0.7rem;
-  border: 1px solid #2b3850;
-  border-radius: 8px;
-  background: #0b101a;
-  font-size: 0.86rem;
-}
-
-:host ::ng-deep .p-treenode-children {
-  padding-inline-start: 0.65rem;
-}
-
-:host ::ng-deep .p-treenode-content {
-  min-height: 2.85rem;
-  gap: 0.55rem;
-  padding: 0.45rem 0.65rem;
-  border: 1px solid transparent;
-  border-radius: 8px;
-}
-
-:host ::ng-deep .p-treenode-content:hover {
-  background: #192337;
-}
-
-:host ::ng-deep .p-treenode-content.p-highlight {
-  border-color: #3a587e;
-  background: #1b2e4b;
-  color: #f0f5ff;
-}
-
-:host ::ng-deep .p-treenode-icon,
-:host ::ng-deep .p-tree-toggler {
-  margin-inline-end: 0;
-  color: var(--watch-blue);
-  font-size: 0.82rem;
-}
-
-:host ::ng-deep .p-tree-toggler {
-  flex: 0 0 1.3rem;
-  height: 1.6rem;
-}
-
-:host ::ng-deep .p-treenode-leaf > .p-treenode-content > .p-tree-toggler {
-  display: none;
-}
-
-:host ::ng-deep .p-treenode-label {
-  min-width: 0;
 }
 
 .episode-name {
@@ -516,21 +426,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-:host ::ng-deep .vjs-playback-rate {
+:host ::ng-deep .player-hero .vjs-control-bar > .vjs-custom-control-spacer {
+  display: block;
+  flex: 1 1 0;
   order: 1;
-  width: 2.7rem;
-  height: 2.3rem;
-  margin-inline-start: auto;
 }
 
-:host ::ng-deep .vjs-playback-rate-value {
-  font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 2.3rem;
-}
-
-:host ::ng-deep .vjs-picture-in-picture-control,
-:host ::ng-deep .vjs-fullscreen-control {
+:host ::ng-deep .vjs-control-bar > :is(
+  .vjs-volume-panel, .vjs-time-control, .vjs-time-divider,
+  .vjs-picture-in-picture-control, .vjs-fullscreen-control
+) {
   order: 2;
 }
 
@@ -552,9 +457,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  :host ::ng-deep .p-tree-container {
-    max-height: none;
-  }
 }
 
 @media (max-width: 520px) {
@@ -590,7 +492,6 @@
 
   .track-controls select { min-width: 0; max-width: 100%; }
   .diagnostic-details { overflow-wrap: anywhere; }
-  :host ::ng-deep .p-treenode-children { padding-inline-start: .55rem; }
 
   :host ::ng-deep .player-hero .video-js {
     --player-controls-height: 3.55rem;
@@ -601,8 +502,7 @@
   }
 
   :host ::ng-deep .vjs-control-bar > .vjs-button,
-  :host ::ng-deep .vjs-volume-panel,
-  :host ::ng-deep .vjs-playback-rate {
+  :host ::ng-deep .vjs-volume-panel {
     width: 1.95rem;
   }
 
@@ -630,14 +530,14 @@
   margin-block: .75rem;
 }
 
-.video-chapters, .subtitle-timing {
+.subtitle-timing {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: .55rem;
   margin-block: .65rem;
 }
-.video-chapters select, .subtitle-timing button {
+.subtitle-timing button {
   min-width: 0;
   max-width: 100%;
   padding: .55rem;
@@ -682,7 +582,10 @@
 .episode-tree summary { padding: .5rem; cursor: pointer; }
 .episode-tree details { padding-inline-start: .45rem; }
 .episode-tree button {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .3rem .5rem;
   width: 100%;
   padding: .55rem;
   color: inherit;
@@ -694,4 +597,7 @@
   cursor: pointer;
 }
 .episode-tree button:hover, .episode-tree button[aria-current="true"] { background: #243650; }
+.episode-tree button[aria-current="true"] { box-shadow: inset 3px 0 var(--watch-blue); }
+.episode-watched { color: #9cddc7; font-size: .72rem; white-space: nowrap; }
+.episode-tree progress { grid-column: 1 / -1; width: 100%; height: .3rem; accent-color: var(--watch-blue); }
 @media (max-width: 920px) { .episode-tree-list { max-height: none; } }

@@ -22,6 +22,10 @@ export class WatchProgressService {
     return this.http.get<string[]>(this.url + '/series', { params: { category, title } });
   }
 
+  series(category: string, title: string) {
+    return this.http.get<WatchProgress[]>(this.url + '/series', { params: { category, title, details: '1' } });
+  }
+
   mark(category: string, title: string, path: string, completed: boolean) {
     return this.http.patch<void>(this.url + '/series', { path, completed }, { params: { category, title } });
   }

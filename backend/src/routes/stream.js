@@ -34,6 +34,13 @@ const { notePlayback } = require('../utils/metadataCache');
  *       schema:
  *         type: integer
  *         minimum: 0
+ *     StreamQuality:
+ *       in: query
+ *       name: quality
+ *       description: Perfil de transcodificación de menor bitrate. Sin parámetro se usa el perfil predeterminado.
+ *       schema:
+ *         type: string
+ *         enum: [720p, 480p]
  * paths:
  *   /stream/play:
  *     get:
@@ -43,6 +50,7 @@ const { notePlayback } = require('../utils/metadataCache');
  *         - $ref: '#/components/parameters/StreamPath'
  *         - $ref: '#/components/parameters/StreamAudio'
  *         - $ref: '#/components/parameters/StreamImageSubtitle'
+ *         - $ref: '#/components/parameters/StreamQuality'
  *         - in: query
  *           name: start
  *           description: Posición inicial en segundos.
@@ -56,12 +64,13 @@ const { notePlayback } = require('../utils/metadataCache');
  *           description: Intervalo de bytes de un MP4 compatible
  *   /stream/playlist:
  *     get:
- *       summary: Lista HLS VOD para la combinación de pistas elegida.
+ *       summary: Lista HLS VOD para la combinación de pistas y calidad elegida.
  *       tags: [Videos]
  *       parameters:
  *         - $ref: '#/components/parameters/StreamPath'
  *         - $ref: '#/components/parameters/StreamAudio'
  *         - $ref: '#/components/parameters/StreamImageSubtitle'
+ *         - $ref: '#/components/parameters/StreamQuality'
  *       responses:
  *         '200':
  *           description: Lista HLS
@@ -73,6 +82,7 @@ const { notePlayback } = require('../utils/metadataCache');
  *         - $ref: '#/components/parameters/StreamPath'
  *         - $ref: '#/components/parameters/StreamAudio'
  *         - $ref: '#/components/parameters/StreamImageSubtitle'
+ *         - $ref: '#/components/parameters/StreamQuality'
  *         - in: query
  *           name: segment
  *           required: true

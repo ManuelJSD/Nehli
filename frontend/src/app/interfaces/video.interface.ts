@@ -24,8 +24,12 @@ export interface VideoTrack {
   image?: boolean;
 }
 
+export interface VideoChapter { start: number; end?: number; title: string; }
+export type VideoQuality = '720p' | '480p';
+
 export interface VideoMetadata {
-  chapters?: { start: number; title: string }[];
+  chapters?: VideoChapter[];
+  qualities?: VideoQuality[];
   audios: VideoTrack[];
   subtitles: VideoTrack[];
   directPlay: boolean;

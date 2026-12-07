@@ -126,6 +126,7 @@ async function probeVideo({ filename, version }) {
             const duration = getDuration(video, probe.format);
             const chapters = (probe.chapters || []).map((chapter, index) => ({
                 start: Number(chapter.start_time),
+                end: Number(chapter.end_time) > Number(chapter.start_time) ? Number(chapter.end_time) : undefined,
                 title: String(chapter.tags?.title || chapter.tags?.TITLE || 'Capítulo ' + (index + 1)).slice(0, 240)
             })).filter(chapter => Number.isFinite(chapter.start) && chapter.start >= 0 &&
                 (!duration || chapter.start < duration)).sort((a, b) => a.start - b.start);
@@ -236,8 +237,20 @@ async function bitmapInputStart(file, media, subtitle, start) {
     return start;
 }
 
-function transcodeArgs(filename, video, tracks, inputStart, start, duration) {
-    const scale = "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2";
+const standardQuality = { width: 1920, height: 1080, rate: '12M', buffer: '24M', audio: '160k' };
+const reducedQualities = new Map([
+    ['720p', { width: 1280, height: 720, rate: '2500k', buffer: '5M', audio: '128k' }],
+    ['480p', { width: 854, height: 480, rate: '1300k', buffer: '2600k', audio: '96k' }]
+]);
+
+function pickQuality(value) {
+    if (value === undefined) return standardQuality;
+    if (!reducedQualities.has(value)) throw httpError(400, 'Calidad de vídeo no válida');
+    return reducedQualities.get(value);
+}
+
+function transcodeArgs(filename, video, tracks, inputStart, start, duration, quality) {
+    const scale = `scale=w='min(${quality.width},iw)':h='min(${quality.height},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2`;
     const args = [
         '-hide_banner', '-loglevel', 'error',
         ...(inputStart > 0 ? ['-ss', String(inputStart)] : []),
@@ -259,10 +272,10 @@ function transcodeArgs(filename, video, tracks, inputStart, start, duration) {
     }
 
     if (tracks.audio) {
-        args.push('-map', '0:' + tracks.audio.index, '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '160k',
+        args.push('-map', '0:' + tracks.audio.index, '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', quality.audio,
             '-af', 'aresample=async=1:first_pts=0,apad', '-shortest');
     }
-    return args.concat('-c:v', 'libx264', '-threads:v', '2', '-preset', 'ultrafast', '-crf', '22', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p');
+    return args.concat('-c:v', 'libx264', '-threads:v', '2', '-preset', 'ultrafast', '-crf', '22', '-maxrate', quality.rate, '-bufsize', quality.buffer, '-pix_fmt', 'yuv420p');
 }
 
 function mediaHandler(handler) {
@@ -284,8 +297,10 @@ function mediaHandler(handler) {
     };
 }
 
-const getVideoMetadata = mediaHandler((req, res, file, { audios, subtitles, directPlay, duration, chapters }) => {
-    res.json({ audios, subtitles, directPlay, duration, chapters });
+const getVideoMetadata = mediaHandler((req, res, file, { audios, subtitles, directPlay, duration, chapters, video }) => {
+    const qualities = [...reducedQualities].filter(([, quality]) => video.width > quality.width || video.height > quality.height)
+        .map(([name]) => name);
+    res.json({ audios, subtitles, directPlay, duration, chapters, qualities });
 });
 
 const getVideoDuration = mediaHandler((req, res, file, { duration }) => res.json({ duration }));
@@ -404,9 +419,10 @@ function remuxSegment(file, media, tracks, start, duration, signal) {
 
 const getPlaylist = mediaHandler(async (req, res, file, media) => {
     const tracks = pickTracks(media, req.query);
+    const quality = pickQuality(req.query.quality);
     if (!media.duration) throw httpError(422, 'No se pudo determinar la duración del video');
 
-    const cuts = !tracks.subtitle && await remuxPlan(file, media);
+    const cuts = quality === standardQuality && !tracks.subtitle && await remuxPlan(file, media);
     const target = cuts ? Math.ceil(cuts.reduce((max, cut) => Math.max(max, cut.duration), 0)) : segmentLength;
     const lines = [
         '#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-PLAYLIST-TYPE:VOD',
@@ -415,7 +431,7 @@ const getPlaylist = mediaHandler(async (req, res, file, media) => {
     ];
     const query = new URLSearchParams({ path: req.query.path });
     if (req.user?.role === 'admin' && /^[a-f0-9]{32}$/.test(req.query.diagnostic || '')) query.set('diagnostic', req.query.diagnostic);
-    for (const key of ['audio', 'subtitle']) {
+    for (const key of ['audio', 'subtitle', 'quality']) {
         if (req.query[key] !== undefined) query.set(key, req.query[key]);
     }
     if (cuts) query.set('remux', file.version);
@@ -434,10 +450,11 @@ const getSegment = mediaHandler(async (req, res, file, media) => {
     const segment = parseIndex(req.query.segment, 'Índice de segmento');
     if (segment === undefined) throw httpError(400, 'Falta el índice de segmento');
     const tracks = pickTracks(media, req.query);
+    const quality = pickQuality(req.query.quality);
     let cut;
     if (req.query.remux !== undefined) {
         if (req.query.remux !== file.version) throw httpError(409, 'El vídeo cambió. Vuelve a cargar la lista');
-        const cuts = !tracks.subtitle && await remuxPlan(file, media);
+        const cuts = quality === standardQuality && !tracks.subtitle && await remuxPlan(file, media);
         if (!cuts) throw httpError(409, 'Vuelve a cargar la lista de reproducción');
         cut = cuts[segment];
     } else {
@@ -447,7 +464,8 @@ const getSegment = mediaHandler(async (req, res, file, media) => {
     if (!cut) throw httpError(404, 'Segmento no encontrado');
 
     const { start, duration } = cut;
-    const key = JSON.stringify([file.filename, file.version, tracks.audio?.index, tracks.subtitle?.index, start, duration, req.query.remux !== undefined]);
+    const key = JSON.stringify([file.filename, file.version, tracks.audio?.index, tracks.subtitle?.index, start, duration,
+        req.query.remux !== undefined, ...(quality === standardQuality ? [] : [req.query.quality])]);
     const started = performance.now();
     let mode;
     let cache;
@@ -464,7 +482,7 @@ const getSegment = mediaHandler(async (req, res, file, media) => {
             }
         }
         const inputStart = await bitmapInputStart(file, media, tracks.subtitle, start);
-        const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start, duration);
+        const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start, duration, quality);
         return duringVideoConversion(() => runMediaTool('ffmpeg', args.concat('-f', 'mpegts', 'pipe:1'), { timeout: 90000, signal }));
     }, result => { cache = result; });
     if (!res.destroyed) {
@@ -480,7 +498,8 @@ const streamVideo = mediaHandler(async (req, res, file, media, next) => {
         throw httpError(400, 'Tiempo de inicio no válido');
     }
     const tracks = pickTracks(media, req.query);
-    if (media.directPlay && start === 0 && !tracks.subtitle) {
+    const quality = pickQuality(req.query.quality);
+    if (media.directPlay && start === 0 && !tracks.subtitle && quality === standardQuality) {
         diagnostics.record(req, 'direct', started);
         res.type('video/mp4').sendFile(file.filename, error => {
             if (error && !res.destroyed) next(error);
@@ -489,7 +508,7 @@ const streamVideo = mediaHandler(async (req, res, file, media, next) => {
     }
 
     const inputStart = await bitmapInputStart(file, media, tracks.subtitle, start);
-    const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start);
+    const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start, undefined, quality);
     diagnostics.record(req, 'transcode', started);
     res.type('video/mp4');
     await duringVideoConversion(() => runMediaTool('ffmpeg', args.concat('-movflags', 'frag_keyframe+empty_moov+default_base_moof',
