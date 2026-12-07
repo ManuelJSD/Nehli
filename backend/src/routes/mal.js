@@ -1,0 +1,188 @@
+const router = require('express').Router();
+const { rateLimit } = require('express-rate-limit');
+const session = require('../middleware/session');
+const admin = require('../middleware/rol')(['admin']);
+const settings = require('../utils/malSettings');
+const mal = require('../utils/mal');
+const Connection = require('../models/malConnection');
+
+router.use(session, (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store');
+    next();
+});
+
+const limit = rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    keyGenerator: req => String(req.user.id),
+    message: { message: 'Demasiadas consultas a MyAnimeList. Inténtalo en un minuto.' }
+});
+
+function providerError(res, error) {
+    if (error.status === 429) {
+        if (/^\d+$/.test(error.retryAfter)) res.set('Retry-After', error.retryAfter);
+        return res.status(429).json({ message: 'MyAnimeList ha limitado las consultas. Inténtalo más tarde.' });
+    }
+    if (error.status === 401) return res.status(409).json({ message: 'MyAnimeList rechazó la sesión. Desvincula y vuelve a vincular la cuenta.' });
+    if (error.status === 404) return res.status(404).json({ message: 'MyAnimeList no encontró ese anime.' });
+    if (error.status === 400) return res.status(422).json({ message: 'MyAnimeList rechazó los datos enviados.' });
+    return res.status(502).json({ message: 'No se pudo completar la consulta a MyAnimeList.' });
+}
+
+function offsetFrom(value) {
+    if (value === undefined) return 0;
+    if (typeof value !== 'string' || !/^\d{1,5}$/.test(value)) return null;
+    return Number(value);
+}
+
+function adminSettings() {
+    const config = settings.read();
+    return { clientConfigured: Boolean(config.id), secretConfigured: Boolean(config.secret), redirectUri: config.redirect || '' };
+}
+
+function parseSettings(body) {
+    const { clientId = '', clientSecret = '', redirectUri, removeSecret = false } = body || {};
+    const valid = value => typeof value === 'string' && value.length <= 256 && (!value.trim() || /^[-._~a-z0-9]+$/i.test(value.trim()));
+    const redirect = settings.redirectUri(redirectUri);
+    if (!valid(clientId) || !valid(clientSecret) || !redirect || typeof removeSecret !== 'boolean' ||
+        (removeSecret && clientSecret.trim())) return null;
+    const current = settings.read();
+    const id = clientId.trim() || current.id;
+    if (!id) return null;
+    const secret = removeSecret ? undefined : clientSecret.trim() || (id === current.id ? current.secret : undefined);
+    return { id, secret, redirect };
+}
+
+function settingsError(res, error) {
+    if (error.status === 401 || error.status === 403) {
+        return res.status(422).json({ message: 'MyAnimeList rechazó el Client ID.' });
+    }
+    return providerError(res, error);
+}
+
+router.get('/settings', admin, (_req, res, next) => {
+    try { res.json(adminSettings()); }
+    catch (error) { next(error); }
+});
+
+router.post('/settings/test', admin, limit, async (req, res) => {
+    try {
+        const config = parseSettings(req.body);
+        if (!config) return res.status(400).json({ message: 'Revisa el Client ID y la URL de retorno.' });
+        await mal.verifyClient(config.id);
+        res.sendStatus(204);
+    } catch (error) { settingsError(res, error); }
+});
+
+let updating = false;
+router.put('/settings', admin, limit, async (req, res) => {
+    if (updating) return res.status(409).json({ message: 'Ya se está guardando la configuración de MyAnimeList.' });
+    updating = true;
+    try {
+        const config = parseSettings(req.body);
+        if (!config) return res.status(400).json({ message: 'Revisa el Client ID y la URL de retorno.' });
+        const current = settings.read();
+        await mal.verifyClient(config.id);
+        await settings.write(config);
+        res.json({ ...adminSettings(), reconnect: Boolean(current.id && current.id !== config.id) });
+    } catch (error) { settingsError(res, error); }
+    finally { updating = false; }
+});
+
+router.get('/status', async (req, res, next) => {
+    try {
+        const config = mal.oauthConfig();
+        const username = config ? await mal.connectedUsername(config, req.user.id) : undefined;
+        res.json({ searchAvailable: Boolean(mal.clientId()), redirectUri: config?.redirect, username });
+    } catch (error) { next(error); }
+});
+
+router.post('/authorize', limit, (req, res, next) => {
+    try {
+        const config = mal.oauthConfig();
+        if (!config) return res.status(503).json({ message: 'La vinculación con MyAnimeList aún no está configurada.' });
+        res.json({ url: mal.authorize(config, req.sessionToken) });
+    } catch (error) { next(error); }
+});
+
+router.post('/connection', limit, async (req, res) => {
+    try {
+        const config = mal.oauthConfig();
+        if (!config) return res.status(503).json({ message: 'La vinculación con MyAnimeList aún no está configurada.' });
+        const { code, state } = req.body || {};
+        const verifier = typeof code === 'string' && code.length > 0 && code.length <= 2048 &&
+            typeof state === 'string' && state.length === 43 && mal.consumeAuthorization(config, req.sessionToken, state);
+        if (!verifier) return res.status(400).json({ message: 'La solicitud de vinculación no es válida o ha caducado.' });
+        const username = await mal.connect(config, req.user.id, code, verifier);
+        if (!username) return res.status(400).json({ message: 'MyAnimeList rechazó el código. Vuelve a iniciar la vinculación.' });
+        res.json({ username });
+    } catch (error) { providerError(res, error); }
+});
+
+router.delete('/connection', limit, async (req, res, next) => {
+    try {
+        await Connection.destroy({ where: { accountId: req.user.id } });
+        res.sendStatus(204);
+    } catch (error) { next(error); }
+});
+
+router.get('/discover', limit, async (req, res) => {
+    const { kind = 'popular', year, season, genre, page = '1' } = req.query;
+    if (!['popular', 'season', 'genre'].includes(kind) ||
+        (kind === 'season' && (!['winter', 'spring', 'summer', 'fall'].includes(season) ||
+            typeof year !== 'string' || !/^\d{4}$/.test(year) || +year < 1917 || +year > new Date().getFullYear() + 2)) ||
+        (kind === 'genre' && (typeof genre !== 'string' || !/^\d{1,3}$/.test(genre) || +genre < 1 ||
+            typeof page !== 'string' || !/^\d{1,2}$/.test(page) || +page < 1 || +page > 21))) {
+        return res.status(400).json({ message: 'Comprueba los filtros de anime.' });
+    }
+    try {
+        if (!mal.clientId()) return res.status(503).json({ message: 'Configura MyAnimeList en Administración para explorar anime.' });
+        res.json(await mal.discover({ kind, year: +year, season, genre: +genre, page: +page }));
+    } catch (error) { providerError(res, error); }
+});
+
+router.get('/search', limit, async (req, res) => {
+    const { q } = req.query;
+    const offset = offsetFrom(req.query.offset);
+    if (typeof q !== 'string' || q.length > 100 || q.trim().length < 2 || offset === null) return res.sendStatus(400);
+    try {
+        if (!mal.clientId()) return res.status(503).json({ message: 'La búsqueda de MyAnimeList aún no está configurada.' });
+        const config = mal.oauthConfig();
+        const token = config && await mal.accessToken(config, req.user.id);
+        try {
+            res.json(await mal.search(q.trim(), offset, token));
+        } catch (error) {
+            if (!token || error.status !== 401) throw error;
+            res.json(await mal.search(q.trim(), offset));
+        }
+    } catch (error) { providerError(res, error); }
+});
+
+async function withToken(req, res, run) {
+    try {
+        const config = mal.oauthConfig();
+        if (!config) return res.status(503).json({ message: 'La vinculación con MyAnimeList aún no está configurada.' });
+        const token = await mal.accessToken(config, req.user.id);
+        if (!token) return res.status(409).json({ message: 'Vincula tu cuenta de MyAnimeList para continuar.' });
+        res.json(await run(token));
+    } catch (error) { providerError(res, error); }
+}
+
+router.get('/list', limit, (req, res) => {
+    const { status } = req.query;
+    const offset = offsetFrom(req.query.offset);
+    if ((status !== undefined && !mal.statuses.has(status)) || offset === null) return res.sendStatus(400);
+    return withToken(req, res, token => mal.list(status, offset, token));
+});
+
+router.patch('/list/:id', limit, (req, res) => {
+    const id = Number(req.params.id);
+    const { status, score, episodes } = req.body || {};
+    if (!/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1 || !mal.statuses.has(status) ||
+        !Number.isSafeInteger(score) || score < 0 || score > 10 || !Number.isSafeInteger(episodes) || episodes < 0 || episodes > 10000) {
+        return res.status(400).json({ message: 'Comprueba el estado, los episodios vistos y la puntuación.' });
+    }
+    return withToken(req, res, token => mal.update(id, { status, score, episodes }, token));
+});
+
+module.exports = router;

@@ -1,3 +1,4 @@
+import { MalSettingsComponent } from './admin/mal-settings.component';
 import { YouTubeMusicComponent } from './music/youtube-music.component';
 import { TraktComponent } from './trakt/trakt.component';
 import { NgModule } from '@angular/core';
@@ -46,6 +47,7 @@ import { AdminComponent } from './admin/admin.component';
   imports: [
     CommonModule,
     TraktComponent,
+    MalSettingsComponent,
     YouTubeMusicComponent,
     Menu,
     MenuContent,

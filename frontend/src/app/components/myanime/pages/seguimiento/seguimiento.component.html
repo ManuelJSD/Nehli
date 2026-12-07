@@ -1,0 +1,121 @@
+<main class="tracker" aria-labelledby="tracking-title">
+  <header class="tracker-header">
+    <div>
+      <h1 id="tracking-title">Seguimiento de anime</h1>
+      <p>Tu lista, episodios y puntuaciones en MyAnimeList.</p>
+    </div>
+    <div class="account">
+      <span *ngIf="loadingStatus" role="status">Comprobando cuenta…</span>
+      <ng-container *ngIf="config as settings">
+        <ng-container *ngIf="settings.username; else linkAccount">
+          <span class="linked"><i class="pi pi-check-circle" aria-hidden="true"></i> {{ settings.username }}</span>
+          <button type="button" [disabled]="connecting || saving" (click)="disconnect()">Desvincular</button>
+        </ng-container>
+        <ng-template #linkAccount>
+          <button *ngIf="settings.redirectUri && !needsConfiguredAddress" class="primary" type="button" [disabled]="connecting" (click)="authorize()">
+            Vincular MyAnimeList
+          </button>
+          <a *ngIf="needsConfiguredAddress" [href]="settings.redirectUri">Abrir en la dirección configurada</a>
+          <span *ngIf="!settings.redirectUri">Vinculación sin configurar</span>
+        </ng-template>
+      </ng-container>
+    </div>
+  </header>
+
+  <nav class="discovery-nav" aria-label="Explorar anime">
+    <a routerLink="/populares">Populares</a>
+    <a routerLink="/temporada">Temporadas</a>
+    <a routerLink="/generos">Géneros</a>
+  </nav>
+
+  <p *ngIf="accountError" class="notice" role="alert">{{ accountError }}
+    <button *ngIf="!config && !loadingStatus" type="button" (click)="loadStatus()">Reintentar</button>
+  </p>
+  <p *ngIf="feedback" class="notice" role="status">{{ feedback }}</p>
+  <p *ngIf="config && !config.searchAvailable" class="notice">MyAnimeList aún no está configurado en este servidor.</p>
+
+  <ng-container *ngIf="config?.searchAvailable">
+    <div *ngIf="config?.username" class="views" role="group" aria-label="Vista de seguimiento">
+      <button type="button" [attr.aria-pressed]="mode === 'list'" [disabled]="saving" (click)="changeMode('list')">Mi lista</button>
+      <button type="button" [attr.aria-pressed]="mode === 'search'" [disabled]="saving" (click)="changeMode('search')">Buscar anime</button>
+    </div>
+
+    <header class="section-header">
+      <h2>{{ mode === 'list' ? 'Mi lista de anime' : 'Buscar en MyAnimeList' }}</h2>
+      <span *ngIf="items.length">{{ items.length }} {{ items.length === 1 ? 'título' : 'títulos' }}</span>
+    </header>
+
+    <div *ngIf="mode === 'list'" class="filters" role="group" aria-label="Estado de seguimiento">
+      <button type="button" [attr.aria-pressed]="!filter" [disabled]="saving" (click)="setFilter('')">Todos</button>
+      <button *ngFor="let item of statuses" type="button" [attr.aria-pressed]="filter === item.id" [disabled]="saving" (click)="setFilter(item.id)">{{ item.label }}</button>
+    </div>
+    <form *ngIf="mode === 'search'" class="search" role="search" aria-label="Buscar anime" (ngSubmit)="search()">
+      <label for="mal-search">Título</label>
+      <div>
+        <input id="mal-search" name="query" type="search" [(ngModel)]="query" maxlength="100" placeholder="Por ejemplo, Frieren">
+        <button class="primary" type="submit" [disabled]="query.trim().length < 2 || saving">Buscar</button>
+      </div>
+    </form>
+
+    <p *ngIf="loading" role="status">Cargando títulos…</p>
+    <p *ngIf="pageError" class="notice" role="alert">{{ pageError }}</p>
+    <p *ngIf="!loading && !pageError && !items.length && (mode === 'list' || searched)" class="notice">
+      {{ mode === 'list' ? 'No tienes anime en este estado.' : 'No se encontraron títulos.' }}
+    </p>
+
+    <ul class="anime-list">
+      <li *ngFor="let item of items">
+        <div class="anime-row">
+          <div class="cover">
+            <img *ngIf="item.cover; else missingCover" [src]="item.cover" alt="" loading="lazy" decoding="async">
+            <ng-template #missingCover><i class="pi pi-image" aria-hidden="true"></i></ng-template>
+          </div>
+          <div class="anime-description">
+            <h3><a [href]="'https://myanimelist.net/anime/' + item.id" target="_blank" rel="noopener noreferrer">{{ item.title }}</a></h3>
+            <p *ngIf="item.alternativeTitle && item.alternativeTitle !== item.title">{{ item.alternativeTitle }}</p>
+            <div class="facts">
+              <span *ngIf="item.year">{{ item.year }}</span>
+              <span *ngIf="item.episodes">{{ item.episodes }} episodios</span>
+              <span *ngIf="item.mean as score">MAL {{ score | number:'1.1-1' }}/10</span>
+            </div>
+          </div>
+          <div class="tracking" *ngIf="item.tracking as progress">
+            <strong>{{ statusLabel(progress.status) }}</strong>
+            <span>{{ progress.episodes }}<ng-container *ngIf="item.episodes">/{{ item.episodes }}</ng-container> vistos</span>
+            <progress *ngIf="item.episodes" [value]="progress.episodes" [max]="item.episodes" [attr.aria-label]="'Episodios vistos de ' + item.title"></progress>
+            <span *ngIf="progress.score">Tu nota: {{ progress.score }}/10</span>
+          </div>
+          <div class="row-actions" *ngIf="config?.username">
+            <button type="button" *ngIf="item.tracking && item.tracking.episodes < (item.episodes || 10000)"
+                    [disabled]="saving" [attr.aria-label]="'Sumar un episodio visto de ' + item.title" (click)="addEpisode(item)">+ Episodio</button>
+            <button type="button" [disabled]="saving" (click)="edit(item)" [attr.aria-label]="(item.tracking ? 'Editar ' : 'Añadir ') + item.title">
+              {{ item.tracking ? 'Editar' : 'Añadir a mi lista' }}
+            </button>
+          </div>
+        </div>
+
+        <form *ngIf="editing === item" class="editor" (ngSubmit)="save(item, draft)">
+          <label>Estado
+            <select name="status" [(ngModel)]="draft.status" [disabled]="saving">
+              <option *ngFor="let option of statuses" [ngValue]="option.id">{{ option.label }}</option>
+            </select>
+          </label>
+          <label>Episodios vistos
+            <input name="episodes" type="number" min="0" [max]="item.episodes || 10000" step="1" [(ngModel)]="draft.episodes" [disabled]="saving">
+          </label>
+          <label>Puntuación
+            <select name="score" [(ngModel)]="draft.score" [disabled]="saving">
+              <option *ngFor="let score of scores" [ngValue]="score">{{ score ? score + '/10' : 'Sin puntuar' }}</option>
+            </select>
+          </label>
+          <div class="row-actions">
+            <button class="primary" type="submit" [disabled]="saving">Guardar</button>
+            <button type="button" [disabled]="saving" (click)="editing = undefined">Cancelar</button>
+          </div>
+          <p *ngIf="editError" role="alert">{{ editError }}</p>
+        </form>
+      </li>
+    </ul>
+    <button *ngIf="more" type="button" [disabled]="loading || saving" (click)="loadPage(true)">Cargar más</button>
+  </ng-container>
+</main>

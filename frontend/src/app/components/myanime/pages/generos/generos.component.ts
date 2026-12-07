@@ -15,51 +15,15 @@ interface Genre {
   styleUrls: ['../anime-page.css']
 })
 export class GenerosComponent implements OnInit, OnDestroy {
-  generos: Genre[] = [
-      { name: "Acción", id: 1 },
-      { name: "Aventuras", id: 2 },
-      { name: "Carreras", id: 3 },
-      { name: "Comedia", id: 4 },
-      { name: "Demencia", id: 5 },
-      { name: "Demonios", id: 6 },
-      { name: "Misterio", id: 7 },
-      { name: "Drama", id: 8 },
-      { name: "Ecchi", id: 9 },
-      { name: "Fantasia", id: 10 },
-      { name: "Juegos", id: 11 },
-      { name: "Hentai", id: 12 },
-      { name: "Historia", id: 13 },
-      { name: "Terror", id: 14 },
-      { name: "Infantil", id: 15 },
-      { name: "Magia", id: 16 },
-      { name: "Artes Marciales", id: 17 },
-      { name: "Mechas", id: 18 },
-      { name: "Música", id: 19 },
-      { name: "Parodias", id: 20 },
-      { name: "Samurai", id: 21 },
-      { name: "Romance", id: 22 },
-      { name: "Escolares", id: 23 },
-      { name: "Ciencia Ficción", id: 24 },
-      { name: "Shoujo", id: 25 },
-      { name: "Shoujo Ai", id: 26 },
-      { name: "Shounen", id: 27 },
-      { name: "Shounen Ai", id: 28 },
-      { name: "Espacio", id: 29 },
-      { name: "Deportes", id: 30 },
-      { name: "Super Poderes", id: 31 },
-      { name: "Vampiros", id: 32 },
-      { name: "Yaoi", id: 33 },
-      { name: "Yuri", id: 34 },
-      { name: "Harem", id: 35 },
-      { name: "Recuentos de la vida", id: 36 },
-      { name: "Sobrenatural", id: 37 },
-      { name: "Militar", id: 38 },
-      { name: "Policia", id: 39 },
-      { name: "Psicológico", id: 40 },
-      { name: "Thriller", id: 41 },
-      { name: "Seinen", id: 42 },
-      { name: "Josei", id: 43 }
-    ];
+  readonly generos: Genre[] = [
+    { name: 'Acción', id: 1 }, { name: 'Aventuras', id: 2 },
+    { name: 'Comedia', id: 4 }, { name: 'Misterio', id: 7 }, { name: 'Drama', id: 8 },
+    { name: 'Fantasía', id: 10 }, { name: 'Terror', id: 14 }, { name: 'Mecha', id: 18 },
+    { name: 'Música', id: 19 }, { name: 'Romance', id: 22 }, { name: 'Escolar', id: 23 },
+    { name: 'Ciencia ficción', id: 24 }, { name: 'Deportes', id: 30 }, { name: 'Recuentos de la vida', id: 36 },
+    { name: 'Sobrenatural', id: 37 }, { name: 'Psicológico', id: 40 }, { name: 'Thriller', id: 41 },
+    { name: 'Seinen', id: 42 }, { name: 'Josei', id: 43 }
+  ];
   selectedGenero = this.generos[0];
   paginaActual = 1;
   pageCount = 1;

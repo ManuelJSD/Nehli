@@ -3,20 +3,25 @@
   min-width: 0;
 }
 
+.catalog-card {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  height: 100%;
+  border: 1px solid #29364a;
+  border-radius: .8rem;
+  background: #121b2a;
+}
 .anime-card {
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  border: 1px solid #29364a;
-  border-radius: 10px;
-  background: #121b2a;
+  border-radius: .75rem .75rem 0 0;
   color: #edf3ff;
   text-decoration: none;
 }
 
 .anime-card:hover {
-  border-color: #668dc1;
   background: #1b2b43;
 }
 
@@ -65,3 +70,20 @@
   justify-content: space-between;
   gap: 0.35rem;
 }
+
+.tracking-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-height: 2.6rem;
+  margin: 0 .45rem .45rem;
+  padding-inline: .35rem;
+  border-radius: .45rem;
+  color: #c6dcff;
+  background: #1d2e49;
+  font-size: .82rem;
+  text-decoration: none;
+}
+.tracking-link:hover { background: #2b456b; }
+.tracking-link:focus-visible { outline: 2px solid #a9cbff; outline-offset: -2px; }

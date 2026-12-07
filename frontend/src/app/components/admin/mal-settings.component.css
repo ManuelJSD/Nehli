@@ -1,0 +1,18 @@
+:host { display: block; min-width: 0; }
+.integration { margin-block: 1rem; padding: 1rem; border: 1px solid #405474; border-radius: .65rem; background: #172337; }
+header { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: start; gap: .55rem; margin-bottom: .85rem; }
+h2 { margin: 0; }
+header p { margin: .25rem 0 0; }
+header p, small { color: #b7c9e6; }
+a { color: #c6dcff; }
+form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .65rem; }
+label { display: grid; gap: .35rem; min-width: 0; }
+.redirect, .actions, .checkbox { grid-column: 1/-1; }
+input, button { min-width: 0; min-height: 2.6rem; padding: .45rem .7rem; border: 1px solid #405474; border-radius: .45rem; background: #101a2b; color: inherit; font: inherit; }
+button:not(:disabled) { cursor: pointer; }
+button:disabled { opacity: .58; }
+button.primary { background: #c6dcff; color: #101a2b; font-weight: 600; }
+:focus-visible { outline: 2px solid #9cc2ff; outline-offset: 2px; }
+.checkbox, .actions { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+.checkbox input { min-height: auto; accent-color: #9cc2ff; }
+.error { color: #ffc0c9; }

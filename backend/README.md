@@ -65,7 +65,7 @@ A partir de ahí, usa **Administración** para generar invitaciones, aprobar usu
 
 ## Fichas y portadas
 
-Las fuentes incluyen AniList para anime, TVmaze para series y otras búsquedas de fichas y sinopsis según el tipo de contenido. Si no se encuentra una portada válida, Nehli puede generar una captura. Las correcciones del administrador se conservan en el directorio de ediciones.
+Las fuentes incluyen MyAnimeList para anime, TVmaze para series y otras búsquedas de fichas y sinopsis según el tipo de contenido. Si no se encuentra una portada válida, Nehli puede generar una captura. Las correcciones del administrador se conservan en el directorio de ediciones.
 
 También puedes guardar metadatos junto al medio. Usa `metadata.json` en la carpeta del título, o `Una película (2024).metadata.json` junto a `Una película (2024).mkv` si es un archivo suelto.
 
@@ -146,3 +146,32 @@ Para vincular cuentas con un código de dispositivo:
 
 Los envíos son manuales y van de Nehli a Trakt. La actividad de Trakt no se importa
 a Nehli.
+
+### Seguimiento de anime con MyAnimeList
+
+1. Registra una aplicación en [MyAnimeList API](https://myanimelist.net/apiconfig).
+   La URL de retorno es la dirección exacta de **Anime → Seguimiento**. En una
+   instalación bajo `/nehli/`, termina en `/nehli/anime/seguimiento`.
+2. En **Administración → MyAnimeList**, introduce el Client ID, el Client Secret
+   si MAL lo proporciona y la URL registrada. Puedes comprobar el Client ID antes
+   de guardar. La configuración se aplica sin reiniciar.
+3. Entra por el origen registrado y vincula tu cuenta desde **Anime → Seguimiento**.
+   Los cambios de estado, episodios y puntuación se guardan en la lista de MAL.
+   Al alcanzar el total conocido, **+ Episodio** marca el anime como completado.
+
+Las credenciales del panel se guardan cifradas en `~/.local/share/nehli/mal/`
+(o en `MAL_SETTINGS_FOLDER`). La clave se genera en ese directorio si no se
+especifica `MAL_TOKEN_KEY`. Conserva el directorio y la clave al migrar el servidor.
+Nehli almacena en MySQL los tokens cifrados de cada usuario. Cambiar el Client ID
+requiere vincular de nuevo las cuentas. **Desvincular** elimina la conexión local.
+
+Si no se ha guardado configuración desde el panel, se pueden usar las variables
+`MAL_CLIENT_ID`, `MAL_CLIENT_SECRET`, `MAL_REDIRECT_URI` y `MAL_TOKEN_KEY` en el backend.
+En ese caso, genera una clave de 32 bytes en hexadecimal y reinicia el backend.
+
+El seguimiento de MyAnimeList es independiente del progreso de reproducción local.
+MyAnimeList es la fuente externa de Anime en Nehli, incluidas las fichas y portadas
+de Biblioteca. La sección de géneros filtra los 500 títulos más populares de
+MyAnimeList. Las correcciones locales se conservan. Las coincidencias de la fuente
+anterior se vuelven a buscar por título y año, sin reutilizar sus identificadores;
+puedes confirmar o corregir una coincidencia desde **Editar ficha**.

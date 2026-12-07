@@ -48,6 +48,11 @@ const routes: Routes = [
     component: RecoveryComponent
   },
   {
+    path: 'anime/seguimiento',
+    loadComponent: () => import('./components/myanime/pages/seguimiento/seguimiento.component').then(module => module.SeguimientoComponent),
+    canActivate: [AuthGuard]
+  },
+  {
     path: 'generos',
     component: GenerosComponent,
     canActivate: [AuthGuard]
