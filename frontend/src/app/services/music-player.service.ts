@@ -2,8 +2,22 @@ import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { MusicAlbum, MusicTrack } from './music.service';
 
+export interface YoutubeQueueTrack {
+  source: 'youtube';
+  id: string;
+  title: string;
+  artist: string;
+  duration: number | null;
+}
+
+export type MusicQueueTrack = MusicTrack | YoutubeQueueTrack;
+
+export function isYoutubeTrack(track: MusicQueueTrack | undefined): track is YoutubeQueueTrack {
+  return !!track && 'source' in track && track.source === 'youtube';
+}
+
 export interface MusicQueue {
-  tracks: MusicTrack[];
+  tracks: MusicQueueTrack[];
   index: number;
   playbackId: number;
 }
@@ -24,7 +38,22 @@ export class MusicPlayerService {
     this.start(album.tracks, index);
   }
 
-  add(track: MusicTrack): void {
+  playYoutube(track: YoutubeQueueTrack): void {
+    if (!/^[\w-]{11}$/.test(track.id)) return;
+    const queue = this.current.value;
+    if (!queue) this.start([track], 0);
+    else if (!isYoutubeTrack(queue.tracks[queue.index]) || queue.tracks[queue.index].id !== track.id || this.ended) {
+      const tracks = [...queue.tracks];
+      const index = queue.index + 1;
+      const upcoming = tracks.findIndex((item, position) => position >= index && isYoutubeTrack(item) && item.id === track.id);
+      if (upcoming !== -1) tracks.splice(upcoming, 1);
+      tracks.splice(index, 0, track);
+      this.start(tracks, index);
+    }
+  }
+
+  add(track: MusicQueueTrack): void {
+    if (isYoutubeTrack(track) && !/^[\w-]{11}$/.test(track.id)) return;
     const queue = this.current.value;
     if (!queue) {
       this.start([track], 0);
@@ -39,6 +68,29 @@ export class MusicPlayerService {
     const queue = this.current.value;
     if (!queue || index <= queue.index || !queue.tracks[index]) return;
     this.current.next({ ...queue, tracks: queue.tracks.filter((_, position) => position !== index) });
+  }
+
+  move(index: number, direction: -1 | 1): void {
+    const queue = this.current.value;
+    const destination = index + direction;
+    if (!queue || index <= queue.index || destination <= queue.index ||
+        destination >= queue.tracks.length || !queue.tracks[index]) return;
+    const tracks = [...queue.tracks];
+    [tracks[index], tracks[destination]] = [tracks[destination], tracks[index]];
+    this.current.next({ ...queue, tracks });
+  }
+
+  advanceAfterFailure(): void {
+    const queue = this.current.value;
+    if (!queue) return;
+    if (queue.tracks[queue.index + 1]) this.start(queue.tracks, queue.index + 1);
+    else this.ended = true;
+  }
+
+  dismissYoutube(): void {
+    const queue = this.current.value;
+    if (queue?.tracks[queue.index + 1]) this.start(queue.tracks, queue.index + 1);
+    else this.close();
   }
 
   skip(direction: -1 | 1): void {
@@ -71,7 +123,7 @@ export class MusicPlayerService {
     this.current.next(null);
   }
 
-  private start(tracks: MusicTrack[], index: number): void {
+  private start(tracks: MusicQueueTrack[], index: number): void {
     if (!tracks[index]) return;
     this.ended = false;
     this.current.next({ tracks, index, playbackId: ++this.playbackId });

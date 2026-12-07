@@ -1,13 +1,14 @@
 import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
 import { videoFiles, videoLink } from 'src/app/interfaces/catalog-navigation';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { interval, Subscription } from 'rxjs';
+import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren } from '@angular/core';
+import { interval, Subscription, timer } from 'rxjs';
 import { AnimeMatch, Video, WatchProgress } from 'src/app/interfaces/video.interface';
 import { LoginService } from 'src/app/services/login.service';
 import { VideoService } from 'src/app/services/video.service';
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
+import { exactTraktMatch, traktKind, traktQuery, TraktService, TraktTitle } from '../../services/trakt.service';
 import { environments } from 'src/environments/environments';
 
 interface CatalogTitle {
@@ -43,9 +44,17 @@ interface TitleInfo {
   templateUrl: './browser.component.html',
   styleUrls: ['./browser.component.css']
 })
-export class BrowserComponent implements OnInit, OnDestroy {
+export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   @ViewChild('featuredSection') private featuredSection?: ElementRef<HTMLElement>;
   @ViewChild('titleDialog', { static: true }) private titleDialog!: ElementRef<HTMLDialogElement>;
+
+  @ViewChildren('catalogCard', { read: ElementRef }) private cards!: QueryList<ElementRef<HTMLElement>>;
+  readonly traktCards = new Map<string, TraktTitle | null>();
+  private readonly cardRequests = new Subscription();
+  private readonly visibleCards = new Set<HTMLElement>();
+  private cardObserver?: IntersectionObserver;
+  private cardConnected = false;
+  private cardBusy = false;
 
   shelfChoice?: 'continue' | 'recent';
 
@@ -116,7 +125,7 @@ export class BrowserComponent implements OnInit, OnDestroy {
   private featuredQueue: CatalogTitle[] = [];
   private detailRequest?: Subscription;
 
-  constructor(private videoService: VideoService, private changeDetector: ChangeDetectorRef, private progress: WatchProgressService, private login: LoginService, private route: ActivatedRoute, private router: Router, private viewing: ViewingService) {}
+  constructor(private videoService: VideoService, private changeDetector: ChangeDetectorRef, private progress: WatchProgressService, private login: LoginService, private route: ActivatedRoute, private router: Router, private viewing: ViewingService, private trakt: TraktService) {}
 
   ngOnInit(): void {
     this.canEdit = this.login.isAdmin();
@@ -132,7 +141,65 @@ export class BrowserComponent implements OnInit, OnDestroy {
     this.loadCatalog();
   }
 
+  ngAfterViewInit(): void {
+    if (typeof IntersectionObserver === 'undefined') return;
+    this.cardRequests.add(this.trakt.status().subscribe({
+      next: status => {
+        if (!status.available || !status.connected) return;
+        this.cardConnected = true;
+        this.cardObserver = new IntersectionObserver(entries => {
+          for (const entry of entries) {
+            const card = entry.target as HTMLElement;
+            if (entry.isIntersecting) this.visibleCards.add(card);
+            else this.visibleCards.delete(card);
+          }
+          this.loadNextCard();
+        });
+        const observe = () => {
+          this.cardObserver?.disconnect();
+          this.visibleCards.clear();
+          for (const card of this.cards) this.cardObserver?.observe(card.nativeElement);
+        };
+        observe();
+        this.cardRequests.add(this.cards.changes.subscribe(observe));
+      },
+      error: () => {}
+    }));
+  }
+
+  private loadNextCard(): void {
+    if (!this.cardConnected || this.cardBusy) return;
+    for (const card of this.visibleCards) {
+      const key = card.dataset['titleKey'];
+      if (!key || this.traktCards.has(key)) continue;
+      const entry = this.visibleTitles.find(item => this.titleKey(item) === key);
+      if (!entry) continue;
+      const type = traktKind(entry.category);
+      const query = traktQuery(entry.displayTitle);
+      if (!type || !query) continue;
+      this.cardBusy = true;
+      const resume = (delay: number) => this.cardRequests.add(timer(delay).subscribe(() => {
+        this.cardBusy = false;
+        this.loadNextCard();
+      }));
+      this.cardRequests.add(this.trakt.search(type, query).subscribe({
+        next: matches => {
+          this.traktCards.set(key, exactTraktMatch(matches, entry.displayTitle) ?? null);
+          this.changeDetector.markForCheck();
+          resume(8000);
+        },
+        error: error => {
+          if (error.status === 429) resume(60_000);
+          else { this.traktCards.set(key, null); resume(8000); }
+        }
+      }));
+      return;
+    }
+  }
+
   ngOnDestroy(): void {
+    this.cardObserver?.disconnect();
+    this.cardRequests.unsubscribe();
     this.viewingRequests.unsubscribe();
     this.trackingRequest?.unsubscribe();
     this.categoryRequest?.unsubscribe();
@@ -265,7 +332,7 @@ export class BrowserComponent implements OnInit, OnDestroy {
     this.filterTitles();
   }
 
-  private titleKey(entry: Pick<CatalogTitle, 'category' | 'title'>): string {
+  titleKey(entry: Pick<CatalogTitle, 'category' | 'title'>): string {
     return JSON.stringify([entry.category, entry.title]);
   }
 

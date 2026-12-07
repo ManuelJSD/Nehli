@@ -14,6 +14,97 @@ router.get('/access', session, async (req, res, next) => {
     try { res.json({ allowed: await canAccessMusic(req.user) }); }
     catch (error) { next(error); }
 });
+
+const { execFile } = require('node:child_process');
+const probe = require('node:util').promisify(execFile);
+
+const youtubeMusicThemes = new Map([
+    ['pop', 'pop hits'],
+    ['rock', 'rock alternativo canciones'],
+    ['electronic', 'electronic dance music'],
+    ['soundtracks', 'bandas sonoras instrumentales'],
+    ['indie', 'indie rock canciones'],
+    ['latin', 'música latina canciones'],
+    ['hiphop', 'hip hop canciones'],
+    ['jazz', 'jazz standards'],
+    ['metal', 'heavy metal canciones'],
+    ['classical', 'música clásica piezas famosas'],
+    ['soul', 'soul funk rhythm and blues'],
+    ['acoustic', 'música acústica sesiones'],
+    ['reggae', 'roots reggae canciones'],
+    ['anime', 'anime openings endings']
+]);
+const youtubeMusicCache = new Map();
+const youtubeMusicPending = new Map();
+
+async function loadYouTubeMusic(query, section, limit) {
+    const url = new URL('https://music.youtube.com/search');
+    url.searchParams.set('q', query);
+    url.hash = section;
+    const { stdout } = await probe(process.env.YT_DLP_PATH || 'yt-dlp', [
+        '--ignore-config', '--flat-playlist', '--skip-download', '--playlist-end', String(limit + 8),
+        '--socket-timeout', '8', '--retries', '0', '--dump-single-json', '--', url.href
+    ], { windowsHide: true, timeout: 15_000, maxBuffer: 512 * 1024 });
+    const data = JSON.parse(stdout);
+    if (!Array.isArray(data.entries)) throw new Error('YouTube Music no devolvió una lista.');
+    const tracks = new Map();
+    for (const track of data.entries) {
+        if (typeof track?.id !== 'string' || !/^[\w-]{11}$/.test(track.id) ||
+            typeof track.title !== 'string' || !track.title.trim() || tracks.has(track.id)) continue;
+        const duration = Number.isFinite(track.duration) && track.duration > 0 ? Math.round(track.duration) : null;
+        if (section === 'videos' && (duration > 900 ||
+            /\b(full album|greatest hits|non[ -]?stop mix|continuous mix|hour mix|playlist 20\d{2})\b/i.test(track.title))) continue;
+        const artist = track.artist || track.uploader || track.channel;
+        tracks.set(track.id, {
+            id: track.id,
+            title: track.title.slice(0, 250),
+            artist: typeof artist === 'string' ? artist.slice(0, 160) : '',
+            duration
+        });
+    }
+    return [...tracks.values()].slice(0, limit);
+}
+
+router.get('/youtube-music', session, requireMusic, async (req, res) => {
+    const { theme = 'pop', q, section = 'videos' } = req.query;
+    if (q !== undefined && (typeof q !== 'string' || q.length > 100 || q.trim().length < 2)) {
+        return res.status(400).json({ error: 'Escribe entre 2 y 100 caracteres para buscar.' });
+    }
+    const query = q?.trim().replace(/\s+/g, ' ') ?? youtubeMusicThemes.get(theme);
+    if (!query || !['songs', 'videos'].includes(section)) {
+        return res.status(400).json({ error: 'Elige un género o tipo de resultado válido.' });
+    }
+    const key = JSON.stringify([section, query.toLowerCase(), q === undefined]);
+    if (!youtubeMusicPending.has(key)) {
+        const cached = youtubeMusicCache.get(key);
+        if (cached?.expires > Date.now()) {
+            return cached.tracks ? res.json(cached.tracks) : res.status(503).json({ error: 'YouTube Music no está disponible en este momento.' });
+        }
+        if (youtubeMusicPending.size >= 2) {
+            return res.status(503).json({ error: 'Hay otras búsquedas en curso. Inténtalo en unos segundos.' });
+        }
+        const remember = (tracks, ttl) => {
+            youtubeMusicCache.delete(key);
+            youtubeMusicCache.set(key, { tracks, expires: Date.now() + ttl });
+            if (youtubeMusicCache.size > 80) youtubeMusicCache.delete(youtubeMusicCache.keys().next().value);
+        };
+        const request = loadYouTubeMusic(query, section, q === undefined ? 12 : 20).then(tracks => {
+            remember(tracks, 30 * 60_000);
+            return tracks;
+        }).catch(error => {
+            remember(cached?.tracks, 30_000);
+            if (cached?.tracks) return cached.tracks;
+            throw error;
+        }).finally(() => youtubeMusicPending.delete(key));
+        youtubeMusicPending.set(key, request);
+    }
+    try {
+        res.json(await youtubeMusicPending.get(key));
+    } catch {
+        res.status(503).json({ error: 'YouTube Music no está disponible en este momento.' });
+    }
+});
+
 router.get('/catalog', session, requireMusic, (req, res) => {
     setMediaCookie(req, res);
     controller.getCatalog(req, res);

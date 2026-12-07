@@ -123,3 +123,26 @@ pm2 logs Nehli-backend --lines 30
 ```
 
 En actualizaciones, ejecuta `pm2 restart Nehli-backend` desde el entorno donde está disponible PM2. Comprueba el catálogo y la reproducción con una cuenta real después de actualizar. Si usas proxy inverso para importar desde YouTube, configura su tiempo de espera para permitir una petición de hasta 15 minutos por pista.
+
+### Trakt
+
+Configura `TRAKT_CLIENT_ID` en el entorno del backend con el Client ID de una
+[aplicación de Trakt](https://app.trakt.tv/oauth/applications). Con una sesión de Nehli,
+`GET /api/trakt/status` indica si la vinculación está habilitada y
+`GET /api/trakt/search?type=movie&query=Alien` devuelve coincidencias con ID de Trakt.
+Usa `type=show` para series. La búsqueda no requiere vincular una cuenta de Trakt.
+
+Para vincular cuentas con un código de dispositivo:
+
+1. Genera `TRAKT_TOKEN_KEY` con `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+   Guarda esta clave en el entorno privado del backend y consérvala entre reinicios.
+2. En el menú de cuenta de Nehli, abre **Trakt** y pulsa **Vincular cuenta**.
+   Abre Trakt, introduce el código y vuelve a Nehli para comprobar la vinculación.
+   Los tokens se guardan cifrados por usuario en MySQL. **Desvincular cuenta** elimina
+   los tokens locales. El flujo no necesita una URL de retorno.
+3. Abre una película o serie en Biblioteca y despliega **Trakt**. Busca y elige la
+   coincidencia antes de enviar una puntuación o marcar la película como vista.
+   Para marcar un episodio, indica su temporada y número según Trakt.
+
+Los envíos son manuales y van de Nehli a Trakt. La actividad de Trakt no se importa
+a Nehli.

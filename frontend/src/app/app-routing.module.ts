@@ -78,6 +78,11 @@ const routes: Routes = [
     canActivate: [AuthGuard]
   },
   {
+    path: 'trakt',
+    loadComponent: () => import('./components/trakt/trakt.component').then(m => m.TraktComponent),
+    canActivate: [AuthGuard]
+  },
+  {
     path: 'admin',
     component: AdminComponent,
     canActivate: [AdminGuard]

@@ -35,6 +35,7 @@
         <a *ngIf="canAdminister" routerLink="/admin" (click)="accountMenu.open = false">
           <i class="pi pi-shield" aria-hidden="true"></i> Administración
         </a>
+        <a routerLink="/trakt" (click)="accountMenu.open = false"><i class="pi pi-link" aria-hidden="true"></i> Trakt</a>
         <button type="button" (click)="openProfile()"><i class="pi pi-user-edit" aria-hidden="true"></i> Editar cuenta</button>
         <button type="button" class="account-logout" (click)="logout()"><i class="pi pi-sign-out" aria-hidden="true"></i> Cerrar sesión</button>
       </div>

@@ -102,9 +102,17 @@
         <p *ngIf="watchlistError && !selectedTitle" role="alert">{{ watchlistError }}</p>
         <div *ngIf="visibleTitles.length; else noResults" class="title-grid">
           <button *ngFor="let entry of visibleTitles; trackBy: trackByTitle"
-                  class="title-card" type="button" (click)="openTitle(entry)" [attr.title]="entry.title">
-            <img [src]="entry.imageUrl" alt="" loading="lazy" decoding="async" (error)="onThumbnailError($event)">
-            <span class="card-text"><strong>{{ entry.displayTitle }}</strong><small>{{ entry.category }}</small></span>
+                  #catalogCard class="title-card" type="button" [attr.data-title-key]="titleKey(entry)" (click)="openTitle(entry)" [attr.title]="entry.title">
+            <span class="card-cover">
+              <img [src]="entry.imageUrl" alt="" loading="lazy" decoding="async" (error)="onThumbnailError($event)">
+              <span class="card-score" *ngIf="traktCards.get(titleKey(entry))?.rating as score">
+                <i class="pi pi-star-fill" aria-hidden="true"></i> {{ score | number:'1.1-1' }} <span>Trakt</span>
+              </span>
+            </span>
+            <span class="card-text">
+              <strong>{{ entry.displayTitle }}</strong>
+              <small>{{ entry.category }}<ng-container *ngIf="traktCards.get(titleKey(entry))?.year as year"> · {{ year }}</ng-container><ng-container *ngIf="traktCards.get(titleKey(entry)) as info"><ng-container *ngIf="info.type === 'movie' && info.runtime"> · {{ info.runtime }} min</ng-container></ng-container></small>
+            </span>
           </button>
         </div>
       </section>
@@ -124,17 +132,13 @@
     <button type="button" autofocus class="dialog-close" aria-label="Cerrar ficha" (click)="closeTitle()">
       <i class="pi pi-times" aria-hidden="true"></i>
     </button>
-    <img [src]="entry.imageUrl" alt="" (error)="onThumbnailError($event)">
-    <div class="dialog-copy">
-      <span class="featured-category">{{ entry.category }}<ng-container *ngIf="selectedInfo?.year"> · {{ selectedInfo?.year }}</ng-container></span>
-      <h2 id="title-dialog-heading">{{ titleDisplay(entry, selectedInfo?.title) }}</h2>
-      <ng-container *ngIf="!editing; else editor">
-        <p *ngIf="loadingDetails" role="status">Cargando información…</p>
-        <p *ngIf="!loadingDetails">{{ selectedInfo?.synopsis || 'Sin sinopsis disponible.' }}</p>
-        <a *ngIf="selectedInfo?.sourceUrl as source"
-           class="metadata-source" [href]="source" target="_blank" rel="noopener noreferrer">Wikipedia · CC BY-SA</a>
-        <p *ngIf="selectedInfo?.genres?.length" class="genre-list">{{ selectedInfo?.genres?.join(' · ') }}</p>
-        <div class="catalog-actions">
+    <header class="dialog-hero">
+      <img class="dialog-poster" [src]="entry.imageUrl" alt="" (error)="onThumbnailError($event)">
+      <div class="dialog-heading">
+        <span class="featured-category">{{ entry.category }}<ng-container *ngIf="selectedInfo?.year"> · {{ selectedInfo?.year }}</ng-container></span>
+        <h2 id="title-dialog-heading">{{ titleDisplay(entry, selectedInfo?.title) }}</h2>
+      </div>
+      <div *ngIf="!editing" class="catalog-actions">
           <a class="play-link" [routerLink]="entry.playUrl" (click)="closeTitle()">
             <i class="pi pi-play" aria-hidden="true"></i> Reproducir
           </a>
@@ -146,8 +150,20 @@
           <button *ngIf="canEdit" class="quiet-button" type="button" (click)="startEdit()">
             <i class="pi pi-pencil" aria-hidden="true"></i> Editar ficha
           </button>
+      </div>
+    </header>
+    <div class="dialog-copy">
+      <ng-container *ngIf="!editing; else editor">
+        <div class="dialog-summary">
+        <p *ngIf="loadingDetails" role="status">Cargando información…</p>
+        <p *ngIf="!loadingDetails && selectedInfo?.synopsis">{{ selectedInfo?.synopsis }}</p>
+        <a *ngIf="selectedInfo?.sourceUrl as source"
+           class="metadata-source" [href]="source" target="_blank" rel="noopener noreferrer">Wikipedia · CC BY-SA</a>
+        <p *ngIf="selectedInfo?.genres?.length" class="genre-list">{{ selectedInfo?.genres?.join(' · ') }}</p>
         </div>
         <p *ngIf="watchlistError" role="alert">{{ watchlistError }}</p>
+        <app-trakt [settings]="false" [category]="entry.category" [title]="titleDisplay(entry, selectedInfo?.title)"
+                   [year]="selectedInfo?.year" [hasSynopsis]="!!selectedInfo?.synopsis"></app-trakt>
         <section class="series-progress" *ngIf="seriesGroups.length">
           <a *ngIf="!trackingBusy && !trackingError && nextUnwatched as next" class="quiet-button"
              [routerLink]="next.url" [queryParams]="next.params" (click)="closeTitle()">Ver el siguiente pendiente</a>

@@ -1,13 +1,32 @@
-<div class="player-spacer" [hidden]="!selected"></div>
-<div class="music-player" [hidden]="!selected" role="region" aria-label="Reproductor de música">
+<section class="video-player" [class.queue-open]="showQueue" *ngIf="youtubeTrack as current" aria-label="Reproductor flotante de YouTube">
+  <header class="player-heading">
+    <i class="pi pi-youtube" aria-hidden="true"></i>
+    <div><strong [title]="current.title">{{ current.title }}</strong><small *ngIf="current.artist">{{ current.artist }}</small></div>
+    <button class="icon-button" type="button" (click)="player.dismissYoutube()" aria-label="Cerrar vídeo"><i class="pi pi-times" aria-hidden="true"></i></button>
+  </header>
+  @if (youtubeEmbed; as embed) {
+    @for (id of [selected?.playbackId]; track id) {
+      <div>
+        <iframe #youtubeFrame [src]="embed" [title]="'YouTube · ' + current.title"
+              referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+      </div>
+    }
+  }
+  <div class="player-links">
+    <a routerLink="/musica" [queryParams]="{ youtubeQuery: youtubeVersionQuery(current), exclude: current.id }">Buscar otra versión</a>
+    <a [href]="'https://music.youtube.com/watch?v=' + current.id" target="_blank" rel="noopener noreferrer">Abrir en YouTube Music <i class="pi pi-external-link" aria-hidden="true"></i></a>
+  </div>
+</section>
+<div class="player-spacer" [class.has-video]="!!youtubeTrack" [hidden]="!selected"></div>
+<div class="music-player" [class.queue-open]="showQueue" [class.has-video]="!!youtubeTrack" [hidden]="!selected" role="region" aria-label="Reproductor de música">
   <div class="playing" *ngIf="track as current">
     <div class="player-art">
-      <i class="pi pi-volume-up" aria-hidden="true"></i>
-      <img *ngIf="current.artworkId && !artworkFailed" [src]="music.artwork(current.artworkId)" alt="" (error)="artworkFailed = true">
+      <i class="pi" [ngClass]="youtubeTrack ? 'pi-youtube' : 'pi-volume-up'" aria-hidden="true"></i>
+      <img *ngIf="localTrack?.artworkId && !artworkFailed" [src]="music.artwork(localTrack?.artworkId || '')" alt="" (error)="artworkFailed = true">
     </div>
     <div class="playing-copy">
       <strong [title]="current.title">{{ current.title }}</strong>
-      <small>{{ current.artist }}</small>
+      <small>{{ current.artist || (youtubeTrack ? 'YouTube Music' : 'Biblioteca') }}</small>
     </div>
   </div>
 
@@ -20,7 +39,7 @@
       <button type="button" class="icon-button" (click)="player.skip(-1)" [disabled]="queue.index === 0" aria-label="Pista anterior">
         <i class="pi pi-step-backward" aria-hidden="true"></i>
       </button>
-      <button type="button" class="icon-button play-toggle" (click)="togglePlayback()" [attr.aria-label]="playing ? 'Pausar' : 'Reproducir'">
+      <button type="button" class="icon-button play-toggle" [disabled]="!!youtubeTrack && !youtubeReady" (click)="togglePlayback()" [attr.aria-label]="playing ? 'Pausar' : 'Reproducir'">
         <i class="pi" [ngClass]="playing ? 'pi-pause' : 'pi-play'" aria-hidden="true"></i>
       </button>
       <button type="button" class="icon-button" (click)="player.skip(1)" [disabled]="queue.index + 1 === queue.tracks.length && player.repeat !== 'all'" aria-label="Pista siguiente">
@@ -33,7 +52,7 @@
         <i class="pi pi-refresh" aria-hidden="true"></i><small *ngIf="player.repeat === 'one'" aria-hidden="true">1</small>
       </button>
     </div>
-    <div class="timeline">
+    <div class="timeline" *ngIf="!youtubeTrack">
       <span>{{ formatTime(elapsed) }}</span>
       <input type="range" aria-label="Posición de reproducción" min="0" [max]="duration || 1" step="0.1"
              [value]="elapsed" [disabled]="!seekable" [style.--fill]="(duration ? elapsed / duration * 100 : 0) + '%'"
@@ -43,10 +62,10 @@
   </div>
 
   <div class="player-actions" *ngIf="selected">
-    <button type="button" class="icon-button mute" (click)="toggleMute()" [attr.aria-label]="muted ? 'Activar sonido' : 'Silenciar'">
+    <button type="button" class="icon-button mute" *ngIf="!youtubeTrack" (click)="toggleMute()" [attr.aria-label]="muted ? 'Activar sonido' : 'Silenciar'">
       <i class="pi" [ngClass]="muted || !volume ? 'pi-volume-off' : 'pi-volume-up'" aria-hidden="true"></i>
     </button>
-    <input class="volume" type="range" aria-label="Volumen" min="0" max="1" step="0.01" [value]="muted ? 0 : volume"
+    <input class="volume" *ngIf="!youtubeTrack" type="range" aria-label="Volumen" min="0" max="1" step="0.01" [value]="muted ? 0 : volume"
            [style.--fill]="(muted ? 0 : volume * 100) + '%'" #volumeInput (input)="changeVolume(volumeInput.value)">
     <button type="button" class="icon-button" aria-label="Cola de reproducción" aria-controls="music-queue"
             [attr.aria-expanded]="showQueue" (click)="showQueue = !showQueue">
@@ -62,14 +81,21 @@
     <p *ngIf="queue.index + 1 === queue.tracks.length">No hay pistas pendientes.</p>
     <ol *ngIf="queue.index + 1 < queue.tracks.length">
       <li *ngFor="let track of queue.tracks | slice:queue.index + 1; let offset = index">
-        <div><strong>{{ track.title }}</strong><small>{{ track.artist }}</small></div>
+        <div class="queue-track"><strong>{{ track.title }}</strong><small>{{ isFromYoutube(track) ? 'YouTube Music' : 'Biblioteca' }}<ng-container *ngIf="track.artist"> · {{ track.artist }}</ng-container></small></div>
+        <div class="queue-actions">
+          <button type="button" [disabled]="offset === 0" [attr.aria-label]="'Subir en la cola: ' + track.title"
+                  (click)="player.move(queue.index + offset + 1, -1)"><i class="pi pi-arrow-up" aria-hidden="true"></i></button>
+          <button type="button" [disabled]="queue.index + offset + 2 >= queue.tracks.length" [attr.aria-label]="'Bajar en la cola: ' + track.title"
+                  (click)="player.move(queue.index + offset + 1, 1)"><i class="pi pi-arrow-down" aria-hidden="true"></i></button>
         <button type="button" [attr.aria-label]="'Quitar de la cola: ' + track.title"
                 (click)="player.remove(queue.index + offset + 1)">
           <i class="pi pi-times" aria-hidden="true"></i>
         </button>
+        </div>
       </li>
     </ol>
-    <form class="save-queue" (ngSubmit)="saveQueue()">
+    <p *ngIf="!queueCanBeSaved">Solo las colas de pistas locales se pueden guardar como lista.</p>
+    <form *ngIf="queueCanBeSaved" class="save-queue" (ngSubmit)="saveQueue()">
       <label for="playlist-name">Guardar cola como lista</label>
       <input id="playlist-name" name="playlistName" [(ngModel)]="playlistName" maxlength="100" placeholder="Nombre de la lista">
       <button type="submit" [disabled]="savingPlaylist || !playlistName.trim()">Guardar</button>
@@ -79,6 +105,11 @@
   <audio #audio hidden preload="none" crossorigin="use-credentials"
          (play)="syncAudio()" (pause)="syncAudio()" (timeupdate)="syncAudio()"
          (loadedmetadata)="syncAudio()" (progress)="syncAudio()" (volumechange)="syncAudio()"
-         (ended)="syncAudio(); player.finish()" (error)="onMediaError()"></audio>
+         (ended)="onLocalEnded()" (error)="onMediaError()"></audio>
+  <p *ngIf="unavailableTrack as unavailable" class="player-error" role="status">
+    YouTube no pudo reproducir «{{ unavailable.title }}».
+    <a routerLink="/musica" [queryParams]="{ youtubeQuery: youtubeVersionQuery(unavailable), exclude: unavailable.id }">Buscar otra versión</a>
+    <button class="icon-button" type="button" (click)="unavailableTrack = undefined" aria-label="Cerrar aviso"><i class="pi pi-times" aria-hidden="true"></i></button>
+  </p>
   <p *ngIf="error" class="player-error" role="alert">{{ error }}</p>
 </div>

@@ -269,32 +269,6 @@
   background: rgba(5, 9, 18, 0.8);
 }
 
-.dialog-content {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
-  align-items: start;
-  gap: 1.15rem;
-  padding: 1.2rem;
-}
-
-.dialog-content img {
-  width: 100%;
-  aspect-ratio: 2 / 3;
-  object-fit: cover;
-  border-radius: 8px;
-}
-
-.dialog-copy {
-  padding-top: 0.65rem;
-  padding-right: 1.8rem;
-}
-
-.dialog-copy h2 {
-  margin-top: 0.4rem;
-  font-size: clamp(1.5rem, 3vw, 2.55rem);
-}
-
 .dialog-close {
   display: grid;
   place-items: center;
@@ -361,17 +335,6 @@ button:focus-visible {
     line-height: 1.25;
   }
 
-  .dialog-content {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dialog-content img {
-    width: 7rem;
-  }
-
-  .dialog-copy {
-    padding: 0;
-  }
 }
 
 .activity-shelf { margin-top: clamp(1.2rem, 2.4vw, 2rem); }
@@ -591,3 +554,99 @@ button:focus-visible {
 .episode-watched:hover:not(:disabled) { background: #243650; }
 .episode-watched:focus-visible { outline: 2px solid #a9cbff; outline-offset: -2px; }
 .episode-watched:disabled { cursor: wait; }
+
+/* La portada y las acciones forman la cabecera de la ficha. */
+.title-dialog {
+  width: min(58rem, calc(100% - 1.5rem));
+  max-height: 92dvh;
+  border-radius: 1.25rem;
+  background: #0f1827;
+}
+
+.dialog-content { position: relative; }
+
+.dialog-hero {
+  display: grid;
+  grid-template-columns: clamp(6rem, 19vw, 11rem) minmax(0, 1fr);
+  grid-template-areas: "poster heading" "poster actions";
+  grid-template-rows: 1fr auto;
+  align-items: end;
+  gap: .85rem clamp(1rem, 3.5vw, 2.75rem);
+  padding: clamp(1rem, 4vw, 2.5rem);
+  background: radial-gradient(ellipse at 16% 0%, #2b4669, transparent 70%), #172439;
+}
+
+.dialog-hero .dialog-poster {
+  grid-area: poster;
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  margin: 0;
+  border-radius: .75rem;
+  box-shadow: 0 .7rem 1.65rem #070e1c80;
+}
+
+.dialog-heading { grid-area: heading; min-width: 0; padding-right: 1rem; }
+.dialog-heading h2 {
+  margin: .45rem 0 .95rem;
+  font: 750 clamp(1.45rem, 4.5vw, 3.15rem)/1.06 var(--neh-font-display);
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+
+.dialog-hero .catalog-actions { grid-area: actions; margin: 0; }
+.dialog-close { z-index: 1; }
+.dialog-copy { padding: clamp(1rem, 4vw, 2.5rem); }
+.dialog-summary { max-width: 68ch; }
+.dialog-summary:empty { display: none; }
+.dialog-copy .series-progress { margin-top: 1.4rem; }
+
+.title-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: .9rem;
+  background: #101b2b;
+}
+.card-cover {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.card-score {
+  position: absolute;
+  z-index: 1;
+  right: .45rem;
+  bottom: .45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .35rem .48rem;
+  border: 1px solid #60748c;
+  border-radius: .45rem;
+  background: #0b1324f2;
+  color: #f5f7ff;
+  font-size: .72rem;
+  font-weight: 700;
+}
+.card-score i { color: #f4c774; font-size: .72rem; }
+.card-score span { color: #c6d3e6; font-weight: 500; }
+.card-text { width: 100%; flex: 1; align-content: space-between; padding: .72rem .72rem .8rem; }
+.card-text strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+@media (max-width: 600px) {
+  .dialog-hero {
+    grid-template-areas: "poster heading" "actions actions";
+    align-items: center;
+    padding-top: 2.6rem;
+  }
+  .dialog-heading { padding-right: 0; }
+  .dialog-heading h2 { margin-bottom: 0; }
+}
