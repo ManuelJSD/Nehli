@@ -1,0 +1,80 @@
+<section *ngIf="settings" class="trakt-settings" aria-labelledby="trakt-heading">
+  <a class="back-link" routerLink="/browser"><i class="pi pi-arrow-left" aria-hidden="true"></i> Biblioteca</a>
+  <header class="trakt-heading">
+    <span class="trakt-icon" aria-hidden="true"><i class="pi pi-link"></i></span>
+    <div>
+      <h1 id="trakt-heading">Vincular Trakt</h1>
+      <p>Envía tus vistos y puntuaciones desde Biblioteca.</p>
+    </div>
+  </header>
+  <p *ngIf="loading && !busy" role="status">Comprobando conexión…</p>
+  <p *ngIf="!loading && !available && !error">Trakt aún no está configurado en este servidor.</p>
+  <p *ngIf="connected" class="connection-state"><i class="pi pi-check-circle" aria-hidden="true"></i> Cuenta vinculada</p>
+  <button *ngIf="available && !connected && !device" class="primary" type="button" [disabled]="busy" (click)="authorize()">
+    {{ busy ? 'Generando código…' : 'Vincular cuenta' }}
+  </button>
+  <div *ngIf="device as activation" class="activation">
+    <div class="activation-code">
+      <span>Código de vinculación</span>
+      <strong>{{ activation.code }}</strong>
+    </div>
+    <p>Introduce este código en Trakt y vuelve a Nehli para comprobar la vinculación.</p>
+    <div class="trakt-actions">
+      <a class="primary" [href]="activation.url" target="_blank" rel="noopener noreferrer">Abrir Trakt <i class="pi pi-external-link" aria-hidden="true"></i></a>
+      <button type="button" [disabled]="busy" (click)="checkAuthorization()">{{ busy ? 'Comprobando…' : 'Comprobar vinculación' }}</button>
+    </div>
+  </div>
+  <button *ngIf="connected" type="button" [disabled]="busy" (click)="disconnect()">Desvincular cuenta</button>
+  <p *ngIf="message" role="status">{{ message }}</p>
+  <p *ngIf="error" role="alert">{{ error }}</p>
+</section>
+
+<section *ngIf="!settings && available && type" class="trakt-title" aria-label="Información de Trakt">
+  <div class="trakt-title-header">
+    <strong>Trakt</strong>
+    <button type="button" class="trakt-search-toggle" [attr.aria-expanded]="showSearch" (click)="showSearch = !showSearch">
+      {{ showSearch ? 'Ocultar búsqueda' : selected ? 'Cambiar coincidencia' : 'Buscar coincidencia' }}
+    </button>
+  </div>
+  <div *ngIf="selected as match" class="trakt-overview">
+    <strong>{{ match.title }}</strong>
+    <div class="trakt-facts">
+      <span *ngIf="match.year">{{ match.year }}</span>
+      <span *ngIf="match.rating as score"><i class="pi pi-star" aria-hidden="true"></i> {{ score | number:'1.1-1' }}/10 en Trakt</span>
+      <span *ngIf="match.runtime">{{ match.runtime }} min</span>
+    </div>
+    <p *ngIf="!hasSynopsis && match.overview">{{ match.overview }}</p>
+  </div>
+  <p *ngIf="busy && !selected && !showSearch" role="status">Buscando en Trakt…</p>
+  <p *ngIf="!busy && !selected && !showSearch && results">Elige una coincidencia para ver los datos de Trakt.</p>
+  <a *ngIf="!connected" routerLink="/trakt">Vincular cuenta de Trakt</a>
+  <div *ngIf="showSearch">
+    <form (ngSubmit)="search()">
+      <label>Buscar título en Trakt <input name="query" [(ngModel)]="query" maxlength="200"></label>
+      <button type="submit" [disabled]="busy || !query.trim()">Buscar</button>
+    </form>
+    <p *ngIf="results && !results.length">No se encontraron coincidencias.</p>
+    <ul *ngIf="results?.length" class="trakt-matches">
+      <li *ngFor="let match of results">
+        <button type="button" (click)="select(match)" [disabled]="busy" [attr.aria-pressed]="selected?.id === match.id">
+          {{ match.title }}<ng-container *ngIf="match.year"> ({{ match.year }})</ng-container>
+        </button>
+      </li>
+    </ul>
+  </div>
+  <ng-container *ngIf="connected && selected">
+      <div class="trakt-actions" *ngIf="type === 'show'">
+        <label>Temporada <input type="number" min="0" step="1" [(ngModel)]="season"></label>
+        <label>Episodio <input type="number" min="1" step="1" [(ngModel)]="episode"></label>
+      </div>
+      <button type="button" (click)="sync('history')" [disabled]="busy || (type === 'show' && (season === null || season < 0 || episode === null || episode < 1))">
+        {{ type === 'show' ? 'Marcar episodio visto en Trakt' : 'Marcar película vista en Trakt' }}
+      </button>
+      <div class="trakt-actions">
+        <label>Puntuación (1–10) <input type="number" min="1" max="10" step="1" [(ngModel)]="rating"></label>
+        <button type="button" (click)="sync('ratings')" [disabled]="busy || rating === null || rating < 1 || rating > 10">Guardar puntuación</button>
+      </div>
+  </ng-container>
+  <p *ngIf="message" role="status">{{ message }}</p>
+  <p *ngIf="error" role="alert">{{ error }}</p>
+</section>

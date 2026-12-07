@@ -1,0 +1,103 @@
+.trakt-settings {
+  width: min(100% - 2rem, 40rem);
+  margin: 2rem auto;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.trakt-title, .trakt-settings {
+  background: #172235;
+  border: 1px solid #344561;
+  border-radius: .65rem;
+}
+
+.trakt-title { margin-block: .75rem; padding: .75rem; }
+summary { cursor: pointer; font-weight: 600; }
+.trakt-title[open] summary { margin-bottom: .75rem; }
+form, .trakt-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; margin-block: .65rem; }
+label { display: grid; gap: .3rem; min-width: 0; }
+form label { flex: 1 1 12rem; }
+input, button {
+  box-sizing: border-box;
+  min-height: 2.6rem;
+  padding: .45rem .65rem;
+  border: 1px solid #405474;
+  border-radius: .5rem;
+  background: #101a2a;
+  color: inherit;
+  font: inherit;
+}
+
+input { width: 100%; }
+input[type=number] { width: 6rem; }
+button:not(:disabled) { cursor: pointer; }
+button:disabled { opacity: .55; }
+button[aria-pressed=true] { border-color: #a9cbff; background: #243857; }
+:focus-visible { outline: 2px solid #a9cbff; outline-offset: 2px; }
+a { display: inline-block; color: #a9cbff; margin: .55rem; }
+.trakt-matches { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: .4rem; }
+.trakt-matches button { text-align: left; overflow-wrap: anywhere; }
+[role=alert] { color: #ffb5ad; }
+
+.trakt-settings {
+  margin-block: clamp(1.5rem, 6vw, 4.5rem);
+  background: linear-gradient(145deg, #17263b, #111b2b 65%);
+}
+
+.trakt-settings .back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin: 0 0 1.35rem;
+  text-decoration: none;
+}
+
+.trakt-heading, .trakt-title-header, .connection-state, .trakt-facts {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+
+.trakt-heading { gap: .9rem; margin-bottom: 1.25rem; }
+.trakt-heading h1 { margin: 0; font: 700 clamp(1.6rem, 5vw, 2.2rem)/1.12 var(--neh-font-display); }
+.trakt-heading p, .activation p, .trakt-facts { color: #bacbe3; }
+.trakt-heading p { margin: .4rem 0 0; }
+.trakt-icon {
+  display: grid;
+  flex: 0 0 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: .75rem;
+  background: #263e60;
+  color: #c6dcff;
+}
+
+.activation { padding: 1rem; border: 1px solid #405474; border-radius: .65rem; background: #101a2a; }
+.activation-code { display: grid; gap: .4rem; }
+.activation-code strong {
+  color: #c6dcff;
+  font: 700 clamp(1.35rem, 6vw, 2rem)/1.2 monospace;
+  letter-spacing: .12em;
+  overflow-wrap: anywhere;
+}
+.activation .trakt-actions { margin-bottom: 0; }
+.trakt-settings .primary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .55rem;
+  min-height: 2.6rem;
+  margin: 0;
+  padding: .45rem .8rem;
+  border-radius: .5rem;
+  background: #c6dcff;
+  color: #101a2a;
+  text-decoration: none;
+  font-weight: 650;
+}
+.connection-state { color: #b7edcb; }
+.trakt-title-header { flex-wrap: wrap; justify-content: space-between; }
+.trakt-search-toggle { font-size: .875rem; }
+.trakt-overview { margin-top: .55rem; }
+.trakt-facts { flex-wrap: wrap; margin-top: .3rem; font-size: .875rem; }
+.trakt-facts .pi-star { color: #f5ce81; }
+.trakt-overview p { margin: .55rem 0 0; }

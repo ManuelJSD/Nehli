@@ -1,3 +1,5 @@
+import { YouTubeMusicComponent } from './music/youtube-music.component';
+import { TraktComponent } from './trakt/trakt.component';
 import { NgModule } from '@angular/core';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@angular/aria/menu';
 import { TrackMenuPopover } from './music/track-menu-popover.directive';
@@ -43,6 +45,8 @@ import { AdminComponent } from './admin/admin.component';
   ],
   imports: [
     CommonModule,
+    TraktComponent,
+    YouTubeMusicComponent,
     Menu,
     MenuContent,
     MenuItem,

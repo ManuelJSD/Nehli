@@ -28,8 +28,10 @@ export class MusicComponent implements OnInit, OnDestroy {
   album?: MusicAlbum;
   linkedTrack?: string;
   search = '';
+  youtubeQuery = '';
+  youtubeExclude = '';
   artist = '';
-  view: 'albums' | 'folders' | 'collection' = 'albums';
+  view: 'albums' | 'folders' | 'collection' | 'youtube' = 'albums';
   folderPath: MusicFolder[] = [];
   folderQueue?: MusicAlbum;
   private readonly folderOrder = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
@@ -53,12 +55,21 @@ export class MusicComponent implements OnInit, OnDestroy {
 
   constructor(public music: MusicService, public player: MusicPlayerService, private route: ActivatedRoute) {}
 
-  ngOnInit(): void { this.load(); this.loadCollection(); }
+  ngOnInit(): void {
+    this.load();
+    this.loadCollection();
+    this.collectionRequests.add(this.route.queryParamMap.subscribe(params => {
+      const query = (params.get('youtubeQuery') || '').trim().slice(0, 100);
+      this.youtubeQuery = query.length >= 2 ? query : '';
+      this.youtubeExclude = params.get('exclude') || '';
+      if (this.youtubeQuery) this.view = 'youtube';
+    }));
+  }
   ngOnDestroy(): void { this.request?.unsubscribe(); this.collectionRequests.unsubscribe(); }
 
-  load(): void {
+  load(quiet = false): void {
     this.request?.unsubscribe();
-    this.loading = true;
+    this.loading = !quiet;
     this.error = '';
     this.denied = false;
     this.request = timer(0, 2000).pipe(

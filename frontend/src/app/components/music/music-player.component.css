@@ -109,3 +109,43 @@ input[type="range"]:disabled { cursor: default; opacity: .65; }
 .queue-panel button:hover { background: #243857; }
 .save-queue { display:grid; gap:.35rem; margin-top:.8rem; } .save-queue input { min-width:0; padding:.4rem; color:inherit; background:#142035; border:1px solid #405474; } .save-queue button { width:auto; justify-self:start; padding-inline:.65rem; }
 .icon-button[aria-pressed="true"] { background: #304465; color: #c1daff; } .repeat-mode { position:relative; } .repeat-mode small { position:absolute; right:.12rem; bottom:.08rem; font-size:.65rem; }
+
+.music-player.queue-open { z-index: 920; }
+.player-spacer.has-video { height: min(27rem, 75dvh); }
+.queue-panel .queue-track { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.queue-panel .queue-actions { display: flex; gap: .25rem; flex: 0 0 auto; }
+.queue-actions button:disabled { opacity: .4; cursor: default; }
+.player-error a, .video-player a { color: #a9cbff; }
+.player-error .icon-button { display: inline-grid; vertical-align: middle; }
+
+.video-player {
+  --offset: calc(5.5rem + env(safe-area-inset-bottom));
+  position: fixed;
+  z-index: 910;
+  inset-inline-end: max(.85rem, env(safe-area-inset-right));
+  inset-block-end: var(--offset);
+  width: min(25rem, calc(100% - 1.7rem));
+  max-height: calc(100dvh - var(--offset) - .75rem);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: .7rem;
+  border: 1px solid #405474;
+  border-radius: .9rem;
+  background: #101a2a;
+  box-shadow: 0 .85rem 2.4rem #030711b3;
+}
+.player-heading { display: flex; align-items: center; gap: .55rem; margin-bottom: .55rem; }
+.player-heading > i { flex: 0 0 auto; color: #ff7b99; font-size: 1.2rem; }
+.player-heading > div { flex: 1; min-width: 0; }
+.player-heading strong, .player-heading small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.player-heading small { margin-top: .2rem; color: #b6c8e3; }
+.video-player iframe { display: block; width: 100%; min-height: 200px; aspect-ratio: 16 / 9; border: 0; background: #090f19; border-radius: .4rem; }
+.player-links { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; margin-top: .65rem; font-size: .83rem; }
+@media (min-width: 761px) {
+  .video-player.queue-open { inset-inline-end: 25.25rem; width: min(25rem, calc(100% - 26rem)); }
+}
+@media (max-width: 760px) {
+  .video-player { --offset: calc(8.6rem + env(safe-area-inset-bottom)); inset-inline-end: .5rem; width: min(25rem, calc(100% - 1rem)); }
+  .video-player.queue-open { inset-block: max(.75rem, env(safe-area-inset-top)) auto; max-height: 52dvh; }
+  .music-player.has-video .queue-panel { max-height: 28dvh; }
+}

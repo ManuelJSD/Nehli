@@ -1,0 +1,78 @@
+<section class="youtube-music" aria-labelledby="youtube-music-title">
+  <header class="discovery-heading">
+    <div class="discovery-title">
+      <i class="pi pi-youtube" aria-hidden="true"></i>
+      <h2 id="youtube-music-title">YouTube Music</h2>
+    </div>
+    <form class="music-search" (ngSubmit)="search()" role="search" aria-label="Buscar en YouTube Music">
+      <label class="sr-label" for="youtube-query">Canción o artista</label>
+      <i class="pi pi-search" aria-hidden="true"></i>
+      <input id="youtube-query" name="query" type="search" [(ngModel)]="query" maxlength="100" placeholder="Busca una canción o artista">
+      <button type="submit" [disabled]="query.trim().length < 2">Buscar</button>
+    </form>
+  </header>
+
+  <div class="themes" role="group" aria-label="Géneros">
+    <button *ngFor="let item of themes" type="button" [attr.aria-pressed]="!searchTerm && theme === item.id"
+            (click)="load(item.id)">{{ item.name }}</button>
+  </div>
+
+  <div class="results-heading">
+    <h3>{{ searchTerm ? 'Resultados para «' + searchTerm + '»' : 'Sugerencias' }}</h3>
+    <div *ngIf="searchTerm" class="result-mode" role="group" aria-label="Tipo de resultados">
+      <button type="button" [attr.aria-pressed]="section === 'videos'" (click)="search('videos')">Vídeos</button>
+      <button type="button" [attr.aria-pressed]="section === 'songs'" (click)="search('songs')">Canciones</button>
+    </div>
+  </div>
+
+  <p *ngIf="loading" class="notice" role="status">Buscando en YouTube Music…</p>
+  <div *ngIf="error" class="notice" role="alert">{{ error }} <button type="button" (click)="fetchTracks()">Reintentar</button></div>
+  <p *ngIf="!loading && !error && !tracks.length" class="notice">
+    {{ searchTerm ? 'No se encontraron resultados.' : 'No hay sugerencias disponibles para este género.' }}
+  </p>
+
+  <p *ngIf="queueStatus" class="track-status" role="status">{{ queueStatus }}</p>
+
+  <ul class="suggestions" *ngIf="tracks.length">
+    <li *ngFor="let track of tracks" [class.current]="nowPlaying(track)">
+      <div class="track-row">
+        <button class="track-main" type="button" [attr.aria-label]="'Reproducir ' + track.title"
+                [attr.aria-pressed]="nowPlaying(track)" (click)="play(track)">
+          <span class="cover">
+            <img [src]="'https://i.ytimg.com/vi/' + track.id + '/mqdefault.jpg'" alt="" loading="lazy" decoding="async">
+            <i class="pi pi-play" aria-hidden="true"></i>
+          </span>
+          <span class="track-name"><strong [title]="track.title">{{ track.title }}</strong><small *ngIf="track.artist">{{ track.artist }}</small></span>
+        </button>
+        <span *ngIf="track.duration as duration" class="duration">{{ formatDuration(duration) }}</span>
+        <button class="icon-button" type="button" [attr.aria-label]="'Añadir a la cola: ' + track.title" title="Añadir a la cola" (click)="addToQueue(track)">
+          <i class="pi pi-list" aria-hidden="true"></i>
+        </button>
+        <button *ngIf="canImport" class="icon-button add-track" type="button" [attr.aria-label]="'Añadir a Música: ' + track.title" title="Añadir a Música"
+                [attr.aria-expanded]="importTrack?.id === track.id" [disabled]="submitting || importing(track.id)"
+                (click)="selectImport(track)">
+          <i class="pi pi-plus" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p *ngIf="imports.get(track.id) as status" class="track-status" role="status">{{ status }}</p>
+
+      <form *ngIf="canImport && importTrack?.id === track.id" class="import-form" (ngSubmit)="enqueue(track)">
+        <label>Carpeta de destino
+          <select name="destination" [(ngModel)]="destination" [disabled]="submitting">
+            <option value="Importaciones">Importaciones</option>
+            <option *ngFor="let folder of folders" [value]="folder">{{ folder || 'Música (raíz)' }}</option>
+          </select>
+        </label>
+        <label>Nueva subcarpeta (opcional)
+          <input name="newFolder" [(ngModel)]="newFolder" maxlength="100" [disabled]="submitting">
+        </label>
+        <div class="import-actions">
+          <button type="submit" [disabled]="submitting || importing(track.id)">Añadir a Música</button>
+          <button type="button" [disabled]="submitting" (click)="importTrack = undefined">Cancelar</button>
+        </div>
+        <p *ngIf="importError" role="alert">{{ importError }}</p>
+      </form>
+    </li>
+  </ul>
+  <a *ngIf="canImport && imports.size" routerLink="/admin">Ver la cola en Administración</a>
+</section>

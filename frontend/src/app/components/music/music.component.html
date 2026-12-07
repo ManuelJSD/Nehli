@@ -12,15 +12,20 @@
     <p>{{ error }}</p>
     <button *ngIf="!denied" type="button" class="music-button" (click)="load()">Reintentar</button>
   </div>
-  <p *ngIf="!loading && !scanning && !error && !albums.length" class="music-state">La biblioteca de música está vacía.</p>
+  <p *ngIf="!loading && !scanning && !error && !albums.length && view !== 'youtube'" class="music-state">La biblioteca de música está vacía.</p>
 
-  <div class="music-views" *ngIf="!error && albums.length" role="group" aria-label="Vista de Música">
+  <div class="music-views" *ngIf="!loading && !error" role="group" aria-label="Vista de Música">
     <button class="music-button" type="button" [attr.aria-pressed]="view === 'albums'" (click)="view = 'albums'">Álbumes</button>
     <button class="music-button" type="button" [attr.aria-pressed]="view === 'folders'" (click)="view = 'folders'">Carpetas</button>
     <button class="music-button" type="button" [attr.aria-pressed]="view === 'collection'"
             (click)="view = 'collection'; loadCollection()">Mis listas</button>
+    <button class="music-button" type="button" [attr.aria-pressed]="view === 'youtube'" (click)="view = 'youtube'">
+      <i class="pi pi-youtube" aria-hidden="true"></i> YouTube Music
+    </button>
   </div>
 
+  <app-youtube-music *ngIf="view === 'youtube' && !loading && !error"
+                     [relatedQuery]="youtubeQuery" [excludeVideo]="youtubeExclude" (imported)="load(true)"></app-youtube-music>
   <p *ngIf="collectionError" role="alert">{{ collectionError }}</p>
   <section *ngIf="view === 'collection'">
     <h2>Mis listas</h2>
