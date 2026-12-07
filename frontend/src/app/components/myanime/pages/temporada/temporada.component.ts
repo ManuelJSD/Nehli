@@ -13,17 +13,21 @@ export class TemporadaComponent implements OnInit, OnDestroy {
   Temporadas: AnimeCard[] = [];
   anioSeleccionado = new Date().getFullYear();
   anios = Array.from({ length: this.anioSeleccionado - 1917 + 1 }, (_, index) => this.anioSeleccionado - index);
-  selectedSeason = 'winter';
-  seasons = [
+  readonly seasons = [
     { id: 'winter', label: 'Invierno' }, { id: 'spring', label: 'Primavera' },
     { id: 'summer', label: 'Verano' }, { id: 'fall', label: 'Otoño' }
   ];
+  selectedSeason = this.seasons[Math.floor(new Date().getMonth() / 3)].id;
   isLoading = true;
   isError = false;
   rateLimited = false;
   private request?: Subscription;
 
   constructor(private animeService: MyanimeService) {}
+
+  get seasonTitle(): string {
+    return this.seasons.find(season => season.id === this.selectedSeason)?.label + ' de ' + this.anioSeleccionado;
+  }
 
   ngOnInit(): void { this.load(); }
   ngOnDestroy(): void { this.request?.unsubscribe(); }

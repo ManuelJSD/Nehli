@@ -169,11 +169,40 @@ async function withToken(req, res, run) {
 }
 
 router.get('/list', limit, (req, res) => {
-    const { status } = req.query;
+    const { status, sort = 'list_updated_at' } = req.query;
     const offset = offsetFrom(req.query.offset);
-    if ((status !== undefined && !mal.statuses.has(status)) || offset === null) return res.sendStatus(400);
-    return withToken(req, res, token => mal.list(status, offset, token));
+    if ((status !== undefined && !mal.statuses.has(status)) || offset === null ||
+        !['list_updated_at', 'list_score', 'remaining'].includes(sort)) return res.sendStatus(400);
+    return withToken(req, res, token => mal.list(status, offset, token, sort));
 });
+
+const progressWrites = new Map();
+function writeProgress(account, anime, run) {
+    const key = account + ':' + anime;
+    const previous = progressWrites.get(key) || Promise.resolve();
+    const current = previous.catch(() => {}).then(run);
+    progressWrites.set(key, current);
+    return current.finally(() => {
+        if (progressWrites.get(key) === current) progressWrites.delete(key);
+    });
+}
+
+async function playbackProgress(req, res, save = false) {
+    const { category, title, path } = (save ? req.body : req.query) || {};
+    if ([category, title, path].some(value => typeof value !== 'string' || !value || value.length > 4096)) return res.sendStatus(400);
+    const { canAccessCategory } = require('../utils/accessPolicy');
+    const { playbackMalEpisode } = require('../controllers/thumbnail');
+    if (!canAccessCategory(req, category)) return res.sendStatus(403);
+    return withToken(req, res, async token => {
+        const episode = await playbackMalEpisode(category, title, path);
+        if (!episode) return null;
+        return save ? writeProgress(req.user.id, episode.id, () => mal.episodeProgress(episode, token, true))
+            : mal.episodeProgress(episode, token);
+    });
+}
+
+router.get('/playback', limit, (req, res) => playbackProgress(req, res));
+router.post('/playback', limit, (req, res) => playbackProgress(req, res, true));
 
 router.get('/calendar', limit, (req, res) => withToken(req, res, async token => {
     const { calendarEpisodes } = require('../controllers/thumbnail');
@@ -189,6 +218,14 @@ router.get('/suggestions', limit, (req, res) => {
     return withToken(req, res, token => mal.suggestions(offset, token));
 });
 
+router.get('/statistics', limit, (req, res) => withToken(req, res, async token => {
+    const { calendarEpisodes } = require('../controllers/thumbnail');
+    const { canAccessCategory } = require('../utils/accessPolicy');
+    const statistics = await mal.statistics(token);
+    const local = await calendarEpisodes(statistics.pending, category => canAccessCategory(req, category));
+    return { ...statistics, pending: statistics.pending.map(item => ({ ...item, localEpisode: local.get(item.id) })) };
+}));
+
 router.patch('/list/:id', limit, (req, res) => {
     const id = Number(req.params.id);
     const { status, score, episodes } = req.body || {};
@@ -196,7 +233,7 @@ router.patch('/list/:id', limit, (req, res) => {
         !Number.isSafeInteger(score) || score < 0 || score > 10 || !Number.isSafeInteger(episodes) || episodes < 0 || episodes > 10000) {
         return res.status(400).json({ message: 'Comprueba el estado, los episodios vistos y la puntuación.' });
     }
-    return withToken(req, res, token => mal.update(id, { status, score, episodes }, token));
+    return withToken(req, res, token => writeProgress(req.user.id, id, () => mal.update(id, { status, score, episodes }, token)));
 });
 
 module.exports = router;

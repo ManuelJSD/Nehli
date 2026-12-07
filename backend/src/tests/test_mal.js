@@ -94,6 +94,7 @@ test('calendar links only an unambiguous episode with a matching MAL ID in acces
         Anime: {
             'Pinned title': folder('[Group] Serie - 04v2 [1080p]'),
             'Cached title': { videos: [], folders: { 'Season 2': folder('Other Show S02E04') } },
+            'Pinned season': { videos: [], folders: { 'Season 1': folder('Show S01E04'), 'Season 2': folder('Show S02E04') } },
             'Multiple seasons': { videos: [], folders: { 'Season 1': folder('Show S01E04'), 'Season 2': folder('Show S02E02') } },
             'Duplicate files': folder('Show S01E04', 'Show 1x04'),
             'Double episode': folder('Show S01E04-E05'),
@@ -111,17 +112,82 @@ test('calendar links only an unambiguous episode with a matching MAL ID in acces
             read: async (_format, key) => JSON.parse(key)[2] === 'Cached title' ? Buffer.from('{"id":2,"provider":"mal"}') : undefined
         },
         '../utils/metadataOverrides': {
-            read: async (_category, title) => ids[title] ? { match: { id: ids[title], provider: 'mal' } } : {}
+            read: async (_category, title) => {
+                if (title === 'Pinned season') return { match: { id: 8, provider: 'mal', title: 'Season two', season: 2 } };
+                return ids[title] ? { match: { id: ids[title], provider: 'mal' } } : {};
+            }
         },
         '../utils/mal': {}
     });
-    const entries = [1, 2, 3, 4, 5, 6, 7].map(id => ({ id, episodes: 12, tracking: { episodes: 3 } }));
+    const entries = [1, 2, 3, 4, 5, 6, 7, 8].map(id => ({ id, episodes: 12, tracking: { episodes: 3 } }));
     assert.equal((await thumbnail.calendarEpisodes(entries, () => false)).size, 0);
     const links = await thumbnail.calendarEpisodes(entries, category => category === 'Anime');
     assert.equal(links.get(1).number, 4);
     assert.equal(links.get(1).name, '[Group] Serie - 04v2 [1080p].mkv');
     assert.equal(links.get(2).title, 'Cached title');
+    assert.equal(links.get(8).name, 'Show S02E04.mkv');
+    const playback = await thumbnail.playbackMalEpisode('Anime', 'Pinned season', video('Show S02E04').relPath);
+    assert.equal(playback.id, 8);
+    assert.equal(playback.number, 4);
+    assert.equal(await thumbnail.playbackMalEpisode('Anime', 'Pinned season', video('Show S01E04').relPath), undefined);
+    assert.equal(await thumbnail.playbackMalEpisode('Anime', 'Cached title', video('Other Show S02E04').relPath), undefined);
     for (const id of [3, 4, 5, 6, 7]) assert.equal(links.get(id), undefined);
+});
+
+test('playback advances only the next episode and leaves the MAL score intact', async () => {
+    let watched = 2;
+    const writes = [];
+    const mal = loadModule('../utils/mal', {
+        '../models/malConnection': {}, '../config/mysql': {}, './malSettings': {}
+    }, {
+        async fetch(url, options) {
+            assert.equal(options.headers.Authorization, 'Bearer fixture');
+            if (options.method === 'PATCH') {
+                assert.equal(url.pathname, '/v2/anime/22/my_list_status');
+                writes.push(Object.fromEntries(options.body));
+                watched = Number(options.body.get('num_watched_episodes'));
+                return Response.json({ status: options.body.get('status'), num_episodes_watched: watched, score: 9 });
+            }
+            assert.equal(url.pathname, '/v2/anime/22');
+            return Response.json({ num_episodes: 4, my_list_status: { status: 'watching', num_episodes_watched: watched, score: 9 } });
+        }
+    });
+    const episode = number => ({ id: 22, title: 'Anime', number });
+    assert.equal(await mal.episodeProgress(episode(4), 'fixture', true), null);
+    assert.equal(await mal.episodeProgress(episode(2), 'fixture', true), null);
+    assert.equal((await mal.episodeProgress(episode(3), 'fixture')).number, 3);
+    assert.equal(writes.length, 0);
+    await mal.episodeProgress(episode(3), 'fixture', true);
+    assert.equal(await mal.episodeProgress(episode(3), 'fixture', true), null);
+    await mal.episodeProgress(episode(4), 'fixture', true);
+    assert.deepEqual(writes, [
+        { status: 'watching', num_watched_episodes: '3' },
+        { status: 'completed', num_watched_episodes: '4' }
+    ]);
+});
+
+test('remaining episode sort uses all pages and places unknown totals last', async () => {
+    const calls = [];
+    const entry = (id, total, watched) => ({
+        node: { id, title: 'Anime ' + id, num_episodes: total },
+        list_status: { status: 'watching', num_episodes_watched: watched }
+    });
+    const mal = loadModule('../utils/mal', {
+        '../models/malConnection': {}, '../config/mysql': {}, './malSettings': {}
+    }, {
+        async fetch(url) {
+            calls.push(url.searchParams);
+            return url.searchParams.get('offset') === '1000'
+                ? Response.json({ data: [entry(3, 12, 11)] })
+                : Response.json({ data: [entry(1, 0, 3), entry(2, 12, 2)], paging: { next: 'more' } });
+        }
+    });
+    const page = await mal.list('watching', 0, 'fixture', 'remaining');
+    assert.deepEqual(Array.from(page.items, item => item.id), [3, 2, 1]);
+    assert.equal(page.more, false);
+    await mal.list('watching', 24, 'fixture', 'list_score');
+    assert.deepEqual(calls.map(query => query.get('offset')), ['0', '1000', '24']);
+    assert.equal(calls.at(-1).get('sort'), 'list_score');
 });
 
 test('legacy matches retain the title as a hint without reusing the old ID or cover', async () => {
@@ -168,6 +234,67 @@ test('legacy matches retain the title as a hint without reusing the old ID or co
     const editor = await route(thumbnail.getEditor);
     assert.equal(editor.match, undefined);
     assert.equal(editor.previousAnimeTitle, 'Frieren');
+});
+
+test('statistics aggregate the full MAL list without counting duplicate entries or guessing durations', async () => {
+    const calls = [];
+    const action = { id: 1, name: 'Action' };
+    const drama = { id: 2, name: 'Drama' };
+    const studio = { id: 3, name: 'Studio' };
+    const completed = {
+        node: { id: 1, title: 'Completed', start_date: '1998-01-08', mean: 7.5, num_episodes: 12, media_type: 'tv', genres: [action, action], studios: [studio], average_episode_duration: 1200 },
+        list_status: { status: 'completed', num_episodes_watched: 12, score: 9 }
+    };
+    const watching = {
+        node: { id: 2, title: 'Watching', start_date: '2024', mean: 8, num_episodes: 4, media_type: 'tv', genres: [action, drama], studios: [studio] },
+        list_status: { status: 'watching', num_episodes_watched: 3, score: 7 }
+    };
+    const planned = {
+        node: { id: 3, title: 'Planned', media_type: 'movie', genres: [drama] },
+        list_status: { status: 'plan_to_watch', num_episodes_watched: 0, score: 0 }
+    };
+    const mal = loadModule('../utils/mal', {
+        '../models/malConnection': {}, '../config/mysql': {}, './malSettings': {}
+    }, {
+        async fetch(url, options) {
+            assert.equal(url.pathname, '/v2/users/@me/animelist');
+            assert.equal(options.headers.Authorization, 'Bearer fixture');
+            const offset = url.searchParams.get('offset');
+            calls.push(offset);
+            return offset === '0' ? Response.json({ data: [completed, watching], paging: { next: 'more' } })
+                : Response.json({ data: [watching, planned] });
+        }
+    });
+    const stats = await mal.statistics('fixture');
+    assert.deepEqual(calls, ['0', '1000']);
+    assert.equal(stats.total, 3);
+    assert.equal(stats.episodes, 15);
+    assert.equal(stats.durationEpisodes, 12);
+    assert.equal(stats.seconds, 14400);
+    assert.equal(stats.rated, 2);
+    assert.equal(stats.mean, 8);
+    assert.equal(stats.byStatus.completed, 1);
+    assert.equal(stats.byStatus.plan_to_watch, 1);
+    assert.equal(stats.scores[8].titles[0].id, 1);
+    assert.equal(stats.scores[6].titles.length, 1);
+    assert.equal(stats.genres.find(group => group.name === 'Action').mean, 8);
+    assert.equal(stats.genres.find(group => group.name === 'Drama').count, 1);
+    assert.equal(stats.studios[0].rated, 2);
+    assert.equal(stats.years.find(group => group.label === 'unknown').count, 1);
+    assert.equal(stats.formats.find(group => group.label === 'tv').count, 2);
+    const tv = stats.formats.find(group => group.label === 'tv');
+    assert.equal(tv.episodes, 15);
+    assert.equal(tv.durationEpisodes, 12);
+    assert.equal(tv.seconds, 14400);
+    assert.equal(stats.formats.find(group => group.label === 'movie').seconds, 0);
+    assert.equal(stats.comparison.count, 2);
+    assert.equal(stats.comparison.meanDifference, 0.25);
+    assert.equal(stats.comparison.higher[0].difference, 1.5);
+    assert.equal(stats.comparison.lower[0].difference, -1);
+    assert.deepEqual(Array.from(stats.pending, item => item.remaining), [1, null]);
+    assert.equal(stats.pending[0].tracking.episodes, 3);
+    assert.deepEqual(Array.from(stats.decades, group => group.decade), [2020, 1990]);
+    assert.equal(stats.decades[1].genres[0].mean, 9);
 });
 
 

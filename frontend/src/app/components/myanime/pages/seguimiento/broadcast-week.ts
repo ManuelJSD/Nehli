@@ -65,3 +65,9 @@ export function broadcastMonth(entries: MalCalendarEntry[], offset: number, now 
     ...broadcastDays(entries, first, count, now)
   };
 }
+
+export function upcomingBroadcasts(entries: MalCalendarEntry[], now = new Date()) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const { days } = broadcastDays(entries, start, 2, now);
+  return days.map((day, index) => ({ ...day, label: index === 0 ? 'Hoy' : 'Mañana' }));
+}

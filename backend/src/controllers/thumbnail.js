@@ -513,10 +513,11 @@ const getEditor = titleHandler(async (res, category, title, local) => {
 });
 
 const saveEditor = titleHandler(async (res, category, title, local, req) => {
-    const { displayTitle, synopsis, animeId, image } = req.body || {};
+    const { displayTitle, synopsis, animeId, animeSeason, image } = req.body || {};
     if (typeof displayTitle !== 'string' || displayTitle.length > 240 ||
         typeof synopsis !== 'string' || synopsis.length > 8000 ||
         (animeId !== null && (normalize(category) !== 'anime' || !Number.isSafeInteger(animeId) || animeId <= 0 || animeId > 2147483647)) ||
+        (animeSeason != null && (!animeId || !Number.isInteger(animeSeason) || animeSeason < 1 || animeSeason > 99)) ||
         (image !== undefined && image !== null && !overrides.decodeImage(image))) {
         return res.status(400).json({ error: 'Los datos de la ficha no son válidos.' });
     }
@@ -530,7 +531,8 @@ const saveEditor = titleHandler(async (res, category, title, local, req) => {
         try {
             const candidate = pinned?.id === animeId ? pinned : await mal.catalogDetail(animeId);
             if (!candidate) return res.status(502).json({ error: 'No se pudo recuperar esa ficha de MyAnimeList.' });
-            match = pinned?.id === animeId ? pinned : animeCandidate(candidate);
+            match = { ...(pinned?.id === animeId ? pinned : animeCandidate(candidate)),
+                season: animeSeason === undefined && pinned?.id === animeId ? pinned.season : animeSeason ?? undefined };
         } catch (error) {
             return res.status(error.status === 429 ? 429 : 502).json({ error: 'No se pudo recuperar esa ficha de MyAnimeList.' });
         }
@@ -564,37 +566,57 @@ async function cachedReviewMatch(category, title, year) {
 async function localMalMatch(category, title) {
     const [{ fields }, edited] = await Promise.all([readLocal(category, title), overrides.read(category, title)]);
     const pinned = pinnedMatch(edited);
-    if (pinned) return pinned.id;
+    if (pinned) return pinned;
     const lookup = lookupIdentity(category, title, fields, edited);
     const primary = await cachedReviewMatch(category, lookup.title, lookup.year);
     const match = primary.match || (lookup.title !== title
         ? (await cachedReviewMatch(category, title, fields?.year)).match : null);
-    return match?.provider === 'mal' ? match.id : undefined;
+    return match?.provider === 'mal' ? match : undefined;
 }
 
-function localEpisode(entry, episode) {
+function numberedEpisodes(entry, selectedSeason) {
     const seasons = new Set();
-    const matches = [];
+    const episodes = [];
 
-    function scan(folder) {
+    function scan(folder, folderSeason) {
         for (const file of folder.videos) {
             const name = path.parse(file.name).name.replace(/\[[^\]]+\]|\{[^}]+\}|_/g, ' ');
             const numbered = /\bs(\d{1,2})[ .-]*e(\d{1,4})(?:v\d+)?(?=\b|e\d)|\b(\d{1,2})x(\d{1,4})(?:v\d+)?\b/i.exec(name);
-            if (numbered) seasons.add(Number(numbered[1] || numbered[3]));
+            const season = numbered ? Number(numbered[1] || numbered[3]) : folderSeason;
+            if (season !== undefined) seasons.add(season);
             const marker = numbered || /\be(?:p(?:isodio|isode)?)?\.?[ .-]*(\d{1,4})(?:v\d+)?(?=\b|e\d)|\s[-–]\s*(\d{1,3})(?:v\d+)?\b/i.exec(name);
             if (!marker || /^(?:[ .]*e\d|\s*[-–~&]\s*e?\d)/i.test(name.slice(marker.index + marker[0].length))) continue;
             const number = Number(numbered ? marker[2] || marker[4] : marker[1] || marker[2]);
-            if (number === episode) matches.push(file);
+            if (number > 0 && (selectedSeason === undefined || season === selectedSeason) &&
+                (!numbered || folderSeason === undefined || season === folderSeason)) episodes.push({ file, number });
         }
         for (const [name, child] of Object.entries(folder.folders)) {
             const season = /^(?:(?:temporada|season|s)[ ._-]*(\d{1,2})|(\d{1,2}))$/i.exec(name.trim());
             if (season) seasons.add(Number(season[1] || season[2]));
-            scan(child);
+            scan(child, season ? Number(season[1] || season[2]) : folderSeason);
         }
     }
 
     scan(entry);
-    return seasons.size <= 1 && matches.length === 1 ? matches[0] : undefined;
+    return selectedSeason !== undefined || seasons.size <= 1 ? episodes : [];
+}
+
+function localEpisode(entry, episode, season) {
+    const matches = numberedEpisodes(entry, season).filter(item => item.number === episode);
+    return matches.length === 1 ? matches[0].file : undefined;
+}
+
+async function playbackMalEpisode(category, title, relativePath) {
+    if (normalize(category) !== 'anime') return;
+    const catalog = await getVideos();
+    if (!Object.hasOwn(catalog, category) || !Object.hasOwn(catalog[category], title)) return;
+    const match = pinnedMatch(await overrides.read(category, title));
+    if (!match) return;
+    const episodes = numberedEpisodes(catalog[category][title], match.season);
+    const episode = episodes.find(item => item.file.relPath === relativePath);
+    if (episode && episodes.filter(item => item.number === episode.number).length === 1) {
+        return { id: match.id, number: episode.number, title: match.title };
+    }
 }
 
 async function calendarEpisodes(entries, canAccess) {
@@ -609,9 +631,10 @@ async function calendarEpisodes(entries, canAccess) {
         const folders = Object.entries(titles);
         for (let start = 0; start < folders.length; start += 12) {
             await Promise.all(folders.slice(start, start + 12).map(async ([title, entry]) => {
-                const id = await localMalMatch(category, title).catch(() => undefined);
+                const match = await localMalMatch(category, title).catch(() => undefined);
+                const id = match?.id;
                 if (!pending.has(id)) return;
-                const file = localEpisode(entry, pending.get(id));
+                const file = localEpisode(entry, pending.get(id), match?.season);
                 const link = file && { category, title, name: file.name, relPath: file.relPath, number: pending.get(id) };
                 matches.set(id, matches.has(id) ? undefined : link);
             }));
@@ -670,4 +693,4 @@ async function getReview(req, res, next) {
 }
 
 onCatalogRefresh(prewarmCatalog);
-module.exports = { getThumbnail, getInfo, getEditor, saveEditor, searchEditorAnime, getReview, calendarEpisodes };
+module.exports = { getThumbnail, getInfo, getEditor, saveEditor, searchEditorAnime, getReview, calendarEpisodes, playbackMalEpisode };

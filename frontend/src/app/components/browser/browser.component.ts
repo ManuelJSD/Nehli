@@ -535,6 +535,7 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
       displayTitle: this.editTitle,
       synopsis: this.editSynopsis,
       animeId: this.animeMatch?.id ?? null,
+      animeSeason: this.animeMatch?.season ?? null,
       image: this.editImage
     }).subscribe({
       next: () => {

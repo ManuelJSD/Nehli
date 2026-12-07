@@ -1,15 +1,24 @@
-<main class="tracker" aria-labelledby="tracking-title">
+<app-anime-section>
+<section class="tracker" aria-labelledby="tracking-title">
   <header class="tracker-header">
-    <div>
-      <h1 id="tracking-title">Seguimiento de anime</h1>
-      <p>Tu lista, episodios y puntuaciones en MyAnimeList.</p>
-    </div>
+    <h1 id="tracking-title">Seguimiento</h1>
     <div class="account">
       <span *ngIf="loadingStatus" role="status">Comprobando cuenta…</span>
       <ng-container *ngIf="config as settings">
         <ng-container *ngIf="settings.username; else linkAccount">
-          <span class="linked"><i class="pi pi-check-circle" aria-hidden="true"></i> {{ settings.username }}</span>
-          <button type="button" [disabled]="connecting || saving" (click)="disconnect()">Desvincular</button>
+          <details class="linked-account">
+            <summary>
+              <i class="pi pi-link" aria-hidden="true"></i>
+              <span>MyAnimeList <strong>{{ settings.username }}</strong></span>
+              <i class="pi pi-angle-down" aria-hidden="true"></i>
+            </summary>
+            <div class="account-options">
+              <label class="progress-option">
+                <input type="checkbox" [(ngModel)]="autoProgress"> Marcar en MyAnimeList al terminar un episodio en este dispositivo
+              </label>
+              <button type="button" [disabled]="connecting || saving" (click)="disconnect()">Desvincular cuenta</button>
+            </div>
+          </details>
         </ng-container>
         <ng-template #linkAccount>
           <button *ngIf="settings.redirectUri && !needsConfiguredAddress" class="primary" type="button" [disabled]="connecting" (click)="authorize()">
@@ -22,20 +31,14 @@
     </div>
   </header>
 
-  <nav class="discovery-nav" aria-label="Explorar anime">
-    <a routerLink="/populares">Populares</a>
-    <a routerLink="/temporada">Temporadas</a>
-    <a routerLink="/generos">Géneros</a>
-  </nav>
-
   <p *ngIf="accountError" class="notice" role="alert">{{ accountError }}
     <button *ngIf="!config && !loadingStatus" type="button" (click)="loadStatus()">Reintentar</button>
   </p>
-  <p *ngIf="feedback" class="notice" role="status">{{ feedback }}</p>
+  <p *ngIf="feedback && mode !== 'statistics'" class="notice" role="status">{{ feedback }}</p>
   <p *ngIf="config && !config.searchAvailable" class="notice">MyAnimeList aún no está configurado en este servidor.</p>
 
   <ng-container *ngIf="config?.searchAvailable">
-    <div *ngIf="config?.username" class="views" role="group" aria-label="Vista de seguimiento">
+    <div *ngIf="config?.username" class="views tracking-views" role="group" aria-label="Vista de seguimiento">
       <button *ngFor="let view of views" type="button" [attr.aria-pressed]="mode === view.id" [disabled]="saving" (click)="changeMode(view.id)">
         <i [class]="'pi pi-' + view.icon" aria-hidden="true"></i> {{ view.label }}
       </button>
@@ -46,9 +49,30 @@
       <span *ngIf="items.length">{{ items.length }} {{ items.length === 1 ? 'título' : 'títulos' }}</span>
     </header>
 
-    <div *ngIf="mode === 'list'" class="filters" role="group" aria-label="Estado de seguimiento">
-      <button type="button" [attr.aria-pressed]="!filter" [disabled]="saving" (click)="setFilter('')">Todos</button>
-      <button *ngFor="let item of statuses" type="button" [attr.aria-pressed]="filter === item.id" [disabled]="saving" (click)="setFilter(item.id)">{{ item.label }}</button>
+    <div *ngIf="mode === 'list'" class="list-tools">
+      <div class="list-filters">
+        <label>Estado
+          <select [ngModel]="filter" (ngModelChange)="setFilter($event)" [disabled]="saving">
+            <option value="">Todos</option>
+            <option *ngFor="let item of statuses" [value]="item.id">{{ item.label }}</option>
+          </select>
+        </label>
+        <label>Ordenar por
+          <select [ngModel]="listSort" (ngModelChange)="setListSort($event)" [disabled]="saving">
+            <option value="list_updated_at">Última actividad</option>
+            <option value="list_score">Mi puntuación</option>
+            <option value="remaining">Menos episodios pendientes</option>
+          </select>
+        </label>
+      </div>
+      <div class="view-switch" role="group" aria-label="Presentación de mi lista">
+        <button type="button" [attr.aria-pressed]="listView === 'cards'" (click)="setListView('cards')">
+          <i class="pi pi-th-large" aria-hidden="true"></i> Tarjetas
+        </button>
+        <button type="button" [attr.aria-pressed]="listView === 'rows'" (click)="setListView('rows')">
+          <i class="pi pi-list" aria-hidden="true"></i> Lista
+        </button>
+      </div>
     </div>
     <form *ngIf="mode === 'search'" class="search" role="search" aria-label="Buscar anime" (ngSubmit)="search()">
       <label for="mal-search">Título</label>
@@ -58,10 +82,11 @@
       </div>
     </form>
 
-    <p *ngIf="loading" role="status">{{ mode === 'calendar' ? 'Cargando calendario…' : 'Cargando títulos…' }}</p>
+    <p *ngIf="loading" role="status">{{ mode === 'statistics' ? 'Calculando estadísticas…' : mode === 'calendar' ? 'Cargando calendario…' : 'Cargando títulos…' }}</p>
     <p *ngIf="pageError" class="notice" role="alert">{{ pageError }}
-      <button *ngIf="mode === 'calendar' || mode === 'suggestions'" type="button" (click)="loadPage()">Reintentar</button>
+      <button *ngIf="mode === 'calendar' || mode === 'suggestions' || mode === 'statistics'" type="button" (click)="loadPage()">Reintentar</button>
     </p>
+    <app-anime-statistics *ngIf="statistics as data" [data]="data"></app-anime-statistics>
     <p *ngIf="mode === 'suggestions'" class="view-description">Sugerencias de MyAnimeList basadas en tu actividad.</p>
     <p *ngIf="!loading && !pageError && !items.length && (mode === 'list' || (mode === 'search' && searched))" class="notice">
       {{ mode === 'list' ? 'No tienes anime en este estado.' : 'No se encontraron títulos.' }}
@@ -70,10 +95,25 @@
       {{ more ? 'Ya tienes los títulos de esta página en tu lista. Puedes cargar más.' : 'Por ahora no hay sugerencias nuevas para ti.' }}
     </p>
 
-    <div *ngIf="week" class="views" role="group" aria-label="Formato del calendario">
-      <button type="button" [attr.aria-pressed]="calendarView === 'agenda'" (click)="setCalendarView('agenda')">Agenda</button>
-      <button type="button" [attr.aria-pressed]="calendarView === 'month'" (click)="setCalendarView('month')">Mes</button>
+    <div *ngIf="week" class="views calendar-switch" role="group" aria-label="Formato del calendario">
+      <button type="button" [attr.aria-pressed]="calendarView === 'agenda'" (click)="setCalendarView('agenda')"><i class="pi pi-list" aria-hidden="true"></i> Agenda</button>
+      <button type="button" [attr.aria-pressed]="calendarView === 'month'" (click)="setCalendarView('month')"><i class="pi pi-calendar" aria-hidden="true"></i> Mes</button>
     </div>
+    <section *ngIf="upcoming.length" class="upcoming" aria-labelledby="upcoming-title">
+      <h3 id="upcoming-title">Hoy y próximos estrenos</h3>
+      <div class="upcoming-days">
+        <section *ngFor="let day of upcoming" class="calendar-day">
+          <h4>{{ day.label }}</h4>
+          <p *ngIf="!day.airings.length" class="month-empty">Sin emisiones previstas.</p>
+          <ul>
+            <li *ngFor="let airing of day.airings">
+              <time [attr.datetime]="airing.dateTime">{{ airing.time }}</time>
+              <ng-container *ngTemplateOutlet="calendarTitle; context: { $implicit: airing.anime }"></ng-container>
+            </li>
+          </ul>
+        </section>
+      </div>
+    </section>
     <section *ngIf="calendarView === 'agenda' && week as calendar" class="calendar" aria-label="Emisiones de la semana">
       <div class="calendar-date">
         <strong><i class="pi pi-calendar" aria-hidden="true"></i> {{ calendar.range }}</strong>
@@ -163,7 +203,9 @@
       </div>
     </ng-template>
 
-    <ul *ngIf="mode !== 'calendar'" class="anime-list">
+    <ul *ngIf="mode !== 'calendar' && mode !== 'statistics'" class="anime-list"
+        [class.anime-cards]="mode === 'suggestions' || (mode === 'list' && listView === 'cards')"
+        [class.suggestion-cards]="mode === 'suggestions'">
       <li *ngFor="let item of items">
         <div class="anime-row">
           <div class="cover">
@@ -171,19 +213,19 @@
             <ng-template #missingCover><i class="pi pi-image" aria-hidden="true"></i></ng-template>
           </div>
           <div class="anime-description">
-            <h3><a [href]="'https://myanimelist.net/anime/' + item.id" target="_blank" rel="noopener noreferrer">{{ item.title }}</a></h3>
-            <p *ngIf="item.alternativeTitle && item.alternativeTitle !== item.title">{{ item.alternativeTitle }}</p>
+            <h3><a [href]="'https://myanimelist.net/anime/' + item.id" [attr.title]="item.title" target="_blank" rel="noopener noreferrer">{{ item.title }}</a></h3>
+            <p *ngIf="item.alternativeTitle && item.alternativeTitle !== item.title" [attr.title]="item.alternativeTitle">{{ item.alternativeTitle }}</p>
             <div class="facts">
               <span *ngIf="item.year">{{ item.year }}</span>
               <span *ngIf="item.episodes">{{ item.episodes }} episodios</span>
               <span *ngIf="item.mean as score">MAL {{ score | number:'1.1-1' }}/10</span>
             </div>
           </div>
-          <div class="tracking" *ngIf="item.tracking as progress">
+          <div class="tracking" *ngIf="item.tracking as progress" [attr.data-state]="progress.status">
             <strong>{{ statusLabel(progress.status) }}</strong>
-            <span>{{ progress.episodes }}<ng-container *ngIf="item.episodes">/{{ item.episodes }}</ng-container> vistos</span>
+            <span class="tracking-count">{{ progress.episodes }}<ng-container *ngIf="item.episodes">/{{ item.episodes }}</ng-container> vistos</span>
             <progress *ngIf="item.episodes" [value]="progress.episodes" [max]="item.episodes" [attr.aria-label]="'Episodios vistos de ' + item.title"></progress>
-            <span *ngIf="progress.score">Tu nota: {{ progress.score }}/10</span>
+            <span *ngIf="progress.score" class="tracking-score">Tu nota: {{ progress.score }}/10</span>
           </div>
           <div class="row-actions" *ngIf="config?.username">
             <button type="button" *ngIf="item.tracking && item.tracking.episodes < (item.episodes || 10000)"
@@ -218,4 +260,5 @@
     </ul>
     <button *ngIf="more" type="button" [disabled]="loading || saving" (click)="loadPage(true)">Cargar más</button>
   </ng-container>
-</main>
+</section>
+</app-anime-section>

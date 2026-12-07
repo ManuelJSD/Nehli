@@ -1,16 +1,27 @@
+@let anime = data();
 <article class="catalog-card">
-  <a class="anime-card" [href]="data.url" target="_blank" rel="noopener noreferrer"
-     [attr.aria-label]="data.titulo + ' · Abrir ficha, nueva pestaña'">
-    <img [src]="data.imagen" alt="" class="card-image" loading="lazy" decoding="async" (error)="useFallbackImage($event)">
+  <a class="anime-card" [href]="anime.url" target="_blank" rel="noopener noreferrer"
+     [attr.aria-label]="anime.title + (anime.score ? ' · Puntuación ' + (anime.score | number:'1.0-2') : '') + ' · Abrir ficha en MyAnimeList en una pestaña nueva'">
+    <span class="card-poster">
+      @if (anime.cover && failedCover() !== anime.cover) {
+        <img [src]="anime.cover" alt="" class="card-image" loading="lazy" decoding="async" (error)="failedCover.set(anime.cover)">
+      } @else {
+        <i class="pi pi-image poster-placeholder" aria-hidden="true"></i>
+      }
+      @if (anime.score; as score) {
+        <span class="card-score"><i class="pi pi-star-fill" aria-hidden="true"></i> {{ score | number:'1.0-2' }}</span>
+      }
+    </span>
     <span class="card-body">
-      <strong class="card-title" [attr.title]="data.titulo">{{ data.titulo }}<i class="pi pi-external-link" aria-hidden="true"></i></strong>
+      <strong class="card-title" [attr.title]="anime.title">{{ anime.title }}</strong>
       <span class="card-meta">
-        <span *ngIf="data.episodios as episodes">{{ episodes }} {{ episodes === 1 ? 'episodio' : 'episodios' }}</span>
-        <span *ngIf="data.puntuacion"><i class="pi pi-star-fill" aria-hidden="true"></i> {{ data.puntuacion | number:'1.0-2' }}</span>
+        @if (anime.year) { <span>{{ anime.year }}</span> }
+        @if (anime.episodes; as episodes) { <span>{{ episodes }} {{ episodes === 1 ? 'episodio' : 'episodios' }}</span> }
       </span>
     </span>
   </a>
-  <a class="tracking-link" routerLink="/anime/seguimiento" [queryParams]="{ q: data.titulo }">
-    <i class="pi pi-bookmark" aria-hidden="true"></i> Seguimiento
+  <a class="tracking-link" routerLink="/anime/seguimiento" [queryParams]="{ q: anime.title }"
+     [attr.aria-label]="'Abrir seguimiento de ' + anime.title" title="Abrir seguimiento">
+    <i class="pi pi-bookmark" aria-hidden="true"></i>
   </a>
 </article>

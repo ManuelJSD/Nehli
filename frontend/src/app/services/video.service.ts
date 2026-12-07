@@ -54,7 +54,7 @@ export class VideoService {
     return this.http.get<AnimeMatch[]>(this.apiUrl + '/api/video/editor/anime', { params: { category, title, q } });
   }
 
-  saveCatalogEdit(category: string, title: string, edit: { displayTitle: string; synopsis: string; animeId: number | null; image?: string | null }) {
+  saveCatalogEdit(category: string, title: string, edit: { displayTitle: string; synopsis: string; animeId: number | null; animeSeason: number | null; image?: string | null }) {
     return this.http.put<void>(this.apiUrl + '/api/video/editor', edit, { params: { category, title } });
   }
 }

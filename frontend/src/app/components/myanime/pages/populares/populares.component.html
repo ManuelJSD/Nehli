@@ -1,28 +1,3 @@
-<div class="anime-page">
-  <div class="anime-shell">
-    <header class="anime-header"><h1>Anime popular</h1></header>
-    <nav class="anime-tabs" aria-label="Explorar anime">
-      <a routerLink="/anime/seguimiento">Seguimiento</a>
-      <a routerLink="/populares" routerLinkActive="current" ariaCurrentWhenActive="page">Populares</a>
-      <a routerLink="/temporada" routerLinkActive="current" ariaCurrentWhenActive="page">Temporadas</a>
-      <a routerLink="/generos" routerLinkActive="current" ariaCurrentWhenActive="page">Géneros</a>
-    </nav>
-    <p *ngIf="isLoading" role="status" class="anime-status">Cargando anime…</p>
-    <div *ngIf="isError" role="alert" class="anime-status">
-      <span>{{ rateLimited ? 'MyAnimeList ha limitado temporalmente las consultas. Espera un momento y vuelve a intentarlo.' : 'No se pudo cargar el listado. Comprueba la configuración de MyAnimeList.' }}</span>
-      <button type="button" (click)="load()">Reintentar</button>
-    </div>
-    <ng-container *ngIf="!isLoading && !isError">
-      <p *ngIf="!populares.length" class="anime-status">No hay resultados.</p>
-      <div class="anime-grid">
-        <app-tarjetas *ngFor="let anime of populares" [data]="{
-          imagen: anime.images['jpg'].image_url,
-          titulo: anime.title,
-          episodios: anime.episodes,
-          puntuacion: anime.score,
-          url: anime.url
-        }"></app-tarjetas>
-      </div>
-    </ng-container>
-  </div>
-</div>
+<app-anime-discovery title="Anime popular" description="Los títulos con más usuarios en MyAnimeList."
+                     [items]="populares" [loading]="isLoading" [error]="isError" [rateLimited]="rateLimited" (reload)="load()">
+</app-anime-discovery>

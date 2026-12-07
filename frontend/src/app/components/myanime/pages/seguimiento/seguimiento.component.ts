@@ -5,17 +5,19 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
-import { AnimeStatus, AnimeTracking, MalAnime, MalCalendarEntry, MalService, MalStatus, animeStatuses } from 'src/app/services/mal.service';
-import { broadcastMonth, broadcastWeek } from './broadcast-week';
+import { AnimeSort, AnimeStatistics, AnimeStatus, AnimeTracking, MalAnime, MalCalendarEntry, MalService, MalStatus, animeStatuses } from 'src/app/services/mal.service';
+import { broadcastMonth, broadcastWeek, upcomingBroadcasts } from './broadcast-week';
+import { AnimeStatisticsComponent } from './anime-statistics.component';
+import { AnimeSectionComponent } from '../../components/anime-section/anime-section.component';
 
-type TrackingView = 'list' | 'search' | 'calendar' | 'suggestions';
+type TrackingView = 'list' | 'search' | 'calendar' | 'suggestions' | 'statistics';
 
 @Component({
   selector: 'app-anime-seguimiento',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, RouterLink, AnimeStatisticsComponent, AnimeSectionComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './seguimiento.component.html',
-  styleUrl: './seguimiento.component.css'
+  styleUrls: ['./seguimiento.component.css', './tracking-calendar.css']
 })
 export class SeguimientoComponent implements OnInit, OnDestroy {
   private readonly mal = inject(MalService);
@@ -31,6 +33,7 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
     { id: 'list', label: 'Mi lista', heading: 'Mi lista de anime', icon: 'list' },
     { id: 'calendar', label: 'Calendario', heading: 'Calendario de anime', icon: 'calendar' },
     { id: 'suggestions', label: 'Para ti', heading: 'Recomendaciones para ti', icon: 'star' },
+    { id: 'statistics', label: 'Estadísticas', heading: 'Estadísticas de anime', icon: 'chart-bar' },
     { id: 'search', label: 'Buscar anime', heading: 'Buscar en MyAnimeList', icon: 'search' }
   ] as const;
   config?: MalStatus;
@@ -40,6 +43,10 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   searched = '';
   items: MalAnime[] = [];
   week?: ReturnType<typeof broadcastWeek>;
+  statistics?: AnimeStatistics;
+  upcoming: ReturnType<typeof upcomingBroadcasts> = [];
+  listSort: AnimeSort = 'list_updated_at';
+  listView = localStorage.getItem('nehli.malListView') === 'rows' ? 'rows' : 'cards';
   month?: ReturnType<typeof broadcastMonth>;
   calendarView = localStorage.getItem('nehli.calendarView') === 'month' ? 'month' : 'agenda';
   monthOffset = 0;
@@ -66,6 +73,19 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
     this.calendarView = view;
     localStorage.setItem('nehli.calendarView', view);
   }
+
+  setListView(view: 'cards' | 'rows'): void {
+    this.listView = view;
+    localStorage.setItem('nehli.malListView', view);
+  }
+
+  setListSort(sort: AnimeSort): void {
+    this.listSort = sort;
+    this.loadPage();
+  }
+
+  get autoProgress(): boolean { return this.mal.autoProgress; }
+  set autoProgress(enabled: boolean) { this.mal.autoProgress = enabled; }
 
   showMonth(offset: number): void {
     this.monthOffset = offset;
@@ -164,7 +184,9 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
     this.editing = undefined;
     if (!append) {
       this.items = [];
+      this.statistics = undefined;
       this.week = undefined;
+      this.upcoming = [];
       this.month = undefined;
       this.calendarEntries = [];
       this.offset = 0;
@@ -172,18 +194,26 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
     }
     if (this.mode === 'search' ? this.searched.length < 2 || !this.config?.searchAvailable : !this.config?.username) return;
     this.loading = true;
+    if (this.mode === 'statistics') {
+      this.pageRequest = this.mal.statistics().pipe(finalize(() => this.loading = false)).subscribe({
+        next: statistics => this.statistics = statistics,
+        error: error => this.pageError = this.message(error)
+      });
+      return;
+    }
     if (this.mode === 'calendar') {
       this.pageRequest = this.mal.calendar().pipe(finalize(() => this.loading = false)).subscribe({
         next: entries => {
           this.calendarEntries = entries;
           this.week = broadcastWeek(entries);
+          this.upcoming = upcomingBroadcasts(entries);
           this.showMonth(this.monthOffset);
         },
         error: error => this.pageError = this.message(error)
       });
       return;
     }
-    const source = this.mode === 'list' ? this.mal.list(this.filter, this.offset) :
+    const source = this.mode === 'list' ? this.mal.list(this.filter, this.offset, this.listSort) :
       this.mode === 'suggestions' ? this.mal.suggestions(this.offset) : this.mal.search(this.searched, this.offset);
     this.pageRequest = source.pipe(finalize(() => this.loading = false)).subscribe({
       next: page => {

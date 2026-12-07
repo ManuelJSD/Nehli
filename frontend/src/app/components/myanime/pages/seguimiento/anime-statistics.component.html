@@ -1,0 +1,234 @@
+@let stats = data();
+@if (!stats.total) {
+  <p class="panel empty">Tu lista de MyAnimeList está vacía. Añade algún anime para ver tus estadísticas.</p>
+} @else {
+  <dl class="metrics">
+    <div><dt><i class="pi pi-bookmark" aria-hidden="true"></i> Anime en tu lista</dt><dd>{{ stats.total | number }}</dd><dd class="metric-note">{{ stats.byStatus.completed | number }} completados</dd></div>
+    <div><dt><i class="pi pi-play" aria-hidden="true"></i> Episodios vistos</dt><dd>{{ stats.episodes | number }}</dd></div>
+    <div>
+      <dt><i class="pi pi-clock" aria-hidden="true"></i> Tiempo estimado</dt><dd>{{ duration() }}</dd>
+      @if (stats.durationEpisodes < stats.episodes) {
+        <dd class="metric-note">Duración conocida en {{ stats.durationEpisodes | number }} de {{ stats.episodes | number }} episodios</dd>
+      }
+    </div>
+    <div>
+      <dt><i class="pi pi-star" aria-hidden="true"></i> Nota media</dt><dd>{{ stats.mean === null ? '—' : (stats.mean | number:'1.1-1') }}<small *ngIf="stats.rated"> / 10</small></dd>
+      <dd class="metric-note">{{ stats.rated | number }} puntuados</dd>
+    </div>
+  </dl>
+
+  <div class="summary-charts">
+  <section class="panel status-panel" aria-labelledby="anime-status-summary">
+    <h3 id="anime-status-summary">Estados de seguimiento</h3>
+    <div class="status-strip" aria-hidden="true">
+      @for (status of statusLabels; track status.id) {
+        <span [class]="status.id" [style.flex-grow]="stats.byStatus[status.id]"></span>
+      }
+    </div>
+    <ul class="status-legend">
+      @for (status of statusLabels; track status.id) {
+        <li><span class="swatch" [class]="status.id" aria-hidden="true"></span>{{ status.label }} <strong>{{ stats.byStatus[status.id] | number }}</strong></li>
+      }
+    </ul>
+  </section>
+
+  <section class="panel" aria-labelledby="anime-scores">
+    <h3 id="anime-scores">Tus puntuaciones</h3>
+    @if (!stats.rated) {
+      <p class="empty">Todavía no has puntuado ningún anime.</p>
+    } @else {
+      <p class="caption">Selecciona una nota para ver los títulos.</p>
+      <div class="score-chart" role="group" aria-label="Distribución de notas del 1 al 10">
+        @for (group of stats.scores; track group.score) {
+          <button type="button" class="score" [disabled]="!group.titles.length" [attr.aria-pressed]="score()?.score === group.score"
+                  [attr.aria-label]="'Nota ' + group.score + ', títulos: ' + group.titles.length" (click)="selectScore(group)">
+            <span class="count">{{ group.titles.length | number }}</span>
+            <span class="bar-track" aria-hidden="true"><span [style.height.%]="100 * group.titles.length / scorePeak()"></span></span>
+            <strong>{{ group.score }}</strong>
+          </button>
+        }
+      </div>
+      @if (score(); as selected) {
+        <h4>Nota {{ selected.score }}/10 · {{ selected.titles.length | number }} {{ selected.titles.length === 1 ? 'título' : 'títulos' }}</h4>
+        <ul class="rated-titles">
+          @for (anime of selected.titles; track anime.id) {
+            <li><a [href]="'https://myanimelist.net/anime/' + anime.id" target="_blank" rel="noopener noreferrer">
+              <span class="title-cover"><img *ngIf="anime.cover" [src]="anime.cover" alt="" loading="lazy" decoding="async"></span>
+              <span>{{ anime.title }}</span>
+            </a></li>
+          }
+        </ul>
+      }
+    }
+  </section>
+  </div>
+
+  <section class="panel" aria-labelledby="anime-community">
+    <div class="panel-heading">
+      <h3 id="anime-community">Tus notas frente a la comunidad</h3>
+      @if (stats.comparison.count) {
+        <div class="toggle" role="group" aria-label="Comparar tus notas con las de MyAnimeList">
+          <button type="button" [attr.aria-pressed]="comparisonView() === 'higher'" (click)="comparisonView.set('higher')">Por encima</button>
+          <button type="button" [attr.aria-pressed]="comparisonView() === 'lower'" (click)="comparisonView.set('lower')">Por debajo</button>
+        </div>
+      }
+    </div>
+    @if (stats.comparison.meanDifference !== null) {
+      <p class="caption">
+        Diferencia media
+        <strong>{{ stats.comparison.meanDifference > 0 ? '+' : '' }}{{ stats.comparison.meanDifference | number:'1.2-2' }}</strong>
+        puntos en {{ stats.comparison.count | number }} {{ stats.comparison.count === 1 ? 'título' : 'títulos' }}.
+      </p>
+      <ul class="insight-list">
+        @for (anime of stats.comparison[comparisonView()]; track anime.id) {
+          <li>
+            <ng-container *ngTemplateOutlet="animeTitle; context: { $implicit: anime }"></ng-container>
+            <span class="score-comparison"><strong>{{ anime.difference > 0 ? '+' : '' }}{{ anime.difference | number:'1.2-2' }}</strong>
+              <small>Tu nota {{ anime.score }} · MAL {{ anime.community | number:'1.2-2' }}</small>
+            </span>
+          </li>
+        } @empty {
+          <li class="empty">Ninguna de tus puntuaciones está {{ comparisonView() === 'higher' ? 'por encima' : 'por debajo' }} de la media de su título.</li>
+        }
+      </ul>
+    } @else {
+      <p class="empty">Puntúa algún título con nota media en MyAnimeList para comparar.</p>
+    }
+  </section>
+
+  <section class="panel" aria-labelledby="anime-pending">
+    <div class="panel-heading">
+      <h3 id="anime-pending">Tus pendientes</h3>
+      <div class="toggle" role="group" aria-label="Filtrar títulos pendientes">
+        <button type="button" [attr.aria-pressed]="pendingView() === 'all'" (click)="selectPending('all')">Todos</button>
+        <button type="button" [attr.aria-pressed]="pendingView() === 'local'" (click)="selectPending('local')">En Biblioteca</button>
+      </div>
+    </div>
+    <p class="caption">
+      {{ stats.pending.length | number }} títulos pendientes · {{ closeToFinishing() | number }} a un episodio de terminar ·
+      {{ available().length | number }} con el siguiente episodio en Biblioteca
+    </p>
+    <ul class="insight-list pending-list">
+      @for (anime of pending().slice(0, pendingLimit()); track anime.id) {
+        <li>
+          <div class="pending-title">
+            <ng-container *ngTemplateOutlet="animeTitle; context: { $implicit: anime }"></ng-container>
+            <small>{{ statusLabel(anime.tracking.status) }} · {{ anime.tracking.episodes | number }} vistos</small>
+          </div>
+          <strong class="pending-count">
+            @if (anime.remaining === null) {
+              Total desconocido
+            } @else {
+              {{ anime.remaining | number }} por ver
+            }
+          </strong>
+          @if (anime.localEpisode; as episode) {
+            @let link = videoLink(episode.category, episode.title, episode);
+            <a class="pending-play" [routerLink]="link.url" [queryParams]="link.params"
+               [attr.aria-label]="'Reproducir ' + anime.title + ', episodio ' + episode.number">
+              <i class="pi pi-play" aria-hidden="true"></i> Episodio {{ episode.number }}
+            </a>
+          }
+        </li>
+      } @empty {
+        <li class="empty">{{ pendingView() === 'local' ? 'No hay episodios pendientes identificados en tu Biblioteca.' : 'No tienes títulos en curso, en pausa o pendientes.' }}</li>
+      }
+    </ul>
+    @if (pendingLimit() < pending().length) {
+      <button type="button" class="more" (click)="showMorePending()">Mostrar más</button>
+    }
+  </section>
+
+  <section aria-labelledby="anime-preferences">
+    <div class="panel-heading">
+      <h3 id="anime-preferences">Géneros y estudios</h3>
+      <div class="ranking-controls">
+        <label>Década
+          <select #decadeSelect [value]="selectedDecade()" (change)="selectedDecade.set(decadeSelect.value)">
+            <option value="all">Todas</option>
+            @for (group of stats.decades; track group.decade) {
+              <option [value]="group.decade">{{ group.decade }}–{{ group.decade + 9 }}</option>
+            }
+          </select>
+        </label>
+        <div class="toggle" role="group" aria-label="Orden de géneros y estudios">
+          <button type="button" [attr.aria-pressed]="rankingOrder() === 'count'" (click)="rankingOrder.set('count')">Más vistos</button>
+          <button type="button" [attr.aria-pressed]="rankingOrder() === 'mean'" (click)="rankingOrder.set('mean')">Mejor valorados</button>
+        </div>
+      </div>
+    </div>
+    @if (decade(); as group) {
+      <p class="caption decade-count">{{ group.count | number }} {{ group.count === 1 ? 'título visto' : 'títulos vistos' }} de esta década.</p>
+    }
+    <div class="stats-pair">
+      <ng-container *ngTemplateOutlet="ranking; context: { heading: 'Géneros', entries: topGenres() }"></ng-container>
+      <ng-container *ngTemplateOutlet="ranking; context: { heading: 'Estudios', entries: topStudios() }"></ng-container>
+    </div>
+  </section>
+
+  <div class="stats-pair catalog-charts">
+    <section class="panel" aria-labelledby="anime-years">
+      <h3 id="anime-years">Año de estreno</h3>
+      <ul class="distribution scroll-list" aria-label="Títulos por año de estreno">
+        @for (group of stats.years; track group.label) {
+          <li>
+            <span>{{ group.label === 'unknown' ? 'Sin fecha' : group.label }}</span>
+            <span class="horizontal-bar" aria-hidden="true"><span [style.width.%]="100 * group.count / yearPeak()"></span></span>
+            <strong>{{ group.count | number }}</strong>
+          </li>
+        }
+      </ul>
+    </section>
+    <section class="panel" aria-labelledby="anime-formats">
+      <h3 id="anime-formats">Formatos</h3>
+      <ul class="distribution" aria-label="Títulos por formato">
+        @for (group of formats(); track group.label) {
+          <li>
+            <span>{{ group.name }}</span>
+            <span class="horizontal-bar" aria-hidden="true"><span [style.width.%]="100 * group.count / stats.total"></span></span>
+            <strong>{{ group.count | number }}</strong>
+          </li>
+        }
+      </ul>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="anime-format-times">
+    <h3 id="anime-format-times">Tiempo visto por formato</h3>
+    <p class="caption">Estimación basada en los episodios con duración conocida.</p>
+    <ul class="distribution format-times">
+      @for (format of formatTimes(); track format.label) {
+        <li>
+          <span>{{ format.name }}<small>{{ format.durationEpisodes | number }} de {{ format.episodes | number }} episodios con duración</small></span>
+          <span class="horizontal-bar" aria-hidden="true"><span [style.width.%]="stats.seconds ? 100 * format.seconds / stats.seconds : 0"></span></span>
+          <strong>{{ formatDuration(format.seconds) }}</strong>
+        </li>
+      } @empty {
+        <li class="empty">Todavía no hay episodios vistos para calcular el tiempo.</li>
+      }
+    </ul>
+  </section>
+}
+
+<ng-template #animeTitle let-anime>
+  <a class="insight-title" [href]="'https://myanimelist.net/anime/' + anime.id" target="_blank" rel="noopener noreferrer">
+    <span class="title-cover"><img *ngIf="anime.cover" [src]="anime.cover" alt="" loading="lazy" decoding="async"></span>
+    <strong>{{ anime.title }}</strong>
+  </a>
+</ng-template>
+
+<ng-template #ranking let-heading="heading" let-entries="entries">
+  <section class="panel">
+    <h4>{{ heading }}</h4>
+    <p *ngIf="!entries.length" class="empty">{{ rankingOrder() === 'mean' ? 'Todavía no hay títulos puntuados con estos datos.' : 'No hay datos de los títulos que has visto.' }}</p>
+    <ol class="ranking">
+      <li *ngFor="let entry of entries">
+        <div><strong>{{ entry.name }}</strong><small>{{ entry.count | number }} {{ entry.count === 1 ? 'título visto' : 'títulos vistos' }}</small></div>
+        <span *ngIf="entry.mean !== null" class="ranking-score">
+          <strong>{{ entry.mean | number:'1.1-1' }}/10</strong>
+          <small>{{ entry.rated | number }} {{ entry.rated === 1 ? 'nota' : 'notas' }}</small>
+        </span>
+      </li>
+    </ol>
+  </section>
+</ng-template>

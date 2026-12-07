@@ -1,25 +1,16 @@
-import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { Component, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AnimeCard } from 'src/app/services/myanime.service';
 
 @Component({
-  changeDetection: ChangeDetectionStrategy.Eager,
-  standalone: false,
   selector: 'app-tarjetas',
+  imports: [DecimalPipe, RouterLink],
   templateUrl: './tarjetas.component.html',
   styleUrls: ['./tarjetas.component.css']
 })
 export class TarjetasComponent {
 
-  @Input() data!: {
-    imagen: string,
-    titulo: string,
-    episodios: number | null,
-    puntuacion: number,
-    url: string
-  };
-  useFallbackImage(event: Event): void {
-    const image = event.target as HTMLImageElement;
-    if (!image.src.endsWith('/miniatura_default.webp')) {
-      image.src = 'assets/images/miniatura_default.webp';
-    }
-  }
+  readonly data = input.required<AnimeCard>();
+  readonly failedCover = signal<string | null>(null);
 }

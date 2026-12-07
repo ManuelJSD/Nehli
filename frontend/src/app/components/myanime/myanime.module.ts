@@ -6,7 +6,7 @@ import { TemporadaComponent } from './pages/temporada/temporada.component';
 import { GenerosComponent } from './pages/generos/generos.component';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 
-import { TarjetasComponent } from './components/tarjetas/tarjetas.component';
+import { AnimeDiscoveryComponent } from './components/anime-discovery/anime-discovery.component';
 
 
 @NgModule({
@@ -14,10 +14,9 @@ import { TarjetasComponent } from './components/tarjetas/tarjetas.component';
     PopularesComponent,
     TemporadaComponent,
     GenerosComponent,
-    TarjetasComponent,
-    // NavbarComponent
   ],
   imports: [
+    AnimeDiscoveryComponent,
     CommonModule,
     RouterModule,
     FormsModule,
