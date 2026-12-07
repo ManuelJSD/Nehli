@@ -561,6 +561,65 @@ async function cachedReviewMatch(category, title, year) {
     }
 }
 
+async function localMalMatch(category, title) {
+    const [{ fields }, edited] = await Promise.all([readLocal(category, title), overrides.read(category, title)]);
+    const pinned = pinnedMatch(edited);
+    if (pinned) return pinned.id;
+    const lookup = lookupIdentity(category, title, fields, edited);
+    const primary = await cachedReviewMatch(category, lookup.title, lookup.year);
+    const match = primary.match || (lookup.title !== title
+        ? (await cachedReviewMatch(category, title, fields?.year)).match : null);
+    return match?.provider === 'mal' ? match.id : undefined;
+}
+
+function localEpisode(entry, episode) {
+    const seasons = new Set();
+    const matches = [];
+
+    function scan(folder) {
+        for (const file of folder.videos) {
+            const name = path.parse(file.name).name.replace(/\[[^\]]+\]|\{[^}]+\}|_/g, ' ');
+            const numbered = /\bs(\d{1,2})[ .-]*e(\d{1,4})(?:v\d+)?(?=\b|e\d)|\b(\d{1,2})x(\d{1,4})(?:v\d+)?\b/i.exec(name);
+            if (numbered) seasons.add(Number(numbered[1] || numbered[3]));
+            const marker = numbered || /\be(?:p(?:isodio|isode)?)?\.?[ .-]*(\d{1,4})(?:v\d+)?(?=\b|e\d)|\s[-–]\s*(\d{1,3})(?:v\d+)?\b/i.exec(name);
+            if (!marker || /^(?:[ .]*e\d|\s*[-–~&]\s*e?\d)/i.test(name.slice(marker.index + marker[0].length))) continue;
+            const number = Number(numbered ? marker[2] || marker[4] : marker[1] || marker[2]);
+            if (number === episode) matches.push(file);
+        }
+        for (const [name, child] of Object.entries(folder.folders)) {
+            const season = /^(?:(?:temporada|season|s)[ ._-]*(\d{1,2})|(\d{1,2}))$/i.exec(name.trim());
+            if (season) seasons.add(Number(season[1] || season[2]));
+            scan(child);
+        }
+    }
+
+    scan(entry);
+    return seasons.size <= 1 && matches.length === 1 ? matches[0] : undefined;
+}
+
+async function calendarEpisodes(entries, canAccess) {
+    const pending = new Map(entries.filter(item => item.tracking && item.tracking.episodes >= 0 &&
+        (!item.episodes || item.tracking.episodes < item.episodes)).map(item => [item.id, item.tracking.episodes + 1]));
+    const matches = new Map();
+    if (!pending.size) return matches;
+
+    const catalog = await getVideos();
+    for (const [category, titles] of Object.entries(catalog)) {
+        if (normalize(category) !== 'anime' || !canAccess(category)) continue;
+        const folders = Object.entries(titles);
+        for (let start = 0; start < folders.length; start += 12) {
+            await Promise.all(folders.slice(start, start + 12).map(async ([title, entry]) => {
+                const id = await localMalMatch(category, title).catch(() => undefined);
+                if (!pending.has(id)) return;
+                const file = localEpisode(entry, pending.get(id));
+                const link = file && { category, title, name: file.name, relPath: file.relPath, number: pending.get(id) };
+                matches.set(id, matches.has(id) ? undefined : link);
+            }));
+        }
+    }
+    return matches;
+}
+
 async function reviewTitle(category, title) {
     const [{ fields, cover }, edited] = await Promise.all([readLocal(category, title), overrides.read(category, title)]);
     const localSynopsis = edited.synopsis || fields?.synopsis;
@@ -611,4 +670,4 @@ async function getReview(req, res, next) {
 }
 
 onCatalogRefresh(prewarmCatalog);
-module.exports = { getThumbnail, getInfo, getEditor, saveEditor, searchEditorAnime, getReview };
+module.exports = { getThumbnail, getInfo, getEditor, saveEditor, searchEditorAnime, getReview, calendarEpisodes };

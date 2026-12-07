@@ -58,3 +58,78 @@ a { color: #c6dcff; }
 .discovery-nav { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: 1rem; }
 .discovery-nav a { padding: .5rem .75rem; border: 1px solid #405474; border-radius: .55rem; background: #172640; text-decoration: none; }
 .discovery-nav a:hover { background: #213758; }
+
+.views button i { margin-inline-end: .25rem; }
+.view-description { margin: 0 0 .85rem; color: #b7c9e6; }
+.calendar { display: grid; gap: .75rem; }
+.calendar-date {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: .4rem 1rem; padding: .8rem 1rem; border-radius: .65rem; background: #172640;
+}
+.calendar-date i { margin-inline-end: .25rem; }
+.calendar-date span, .calendar-title small { color: #b7c9e6; font-size: .85rem; }
+.calendar-day { min-width: 0; border: 1px solid #2c405d; border-radius: .7rem; background: #111d2f; }
+.calendar-day.today { border-color: #7899c9; }
+.calendar-day h3 {
+  display: flex; align-items: center; gap: .55rem; margin: 0; padding: .65rem .85rem;
+  font-size: 1rem; border-bottom: 1px solid #2c405d;
+}
+.calendar-day:not(.unscheduled) h3 { text-transform: capitalize; }
+.calendar-day h3 span { border-radius: .3rem; padding: .14rem .35rem; background: #263d60; color: #d3e4ff; font-size: .75rem; }
+.calendar-day ul { list-style: none; padding: 0; margin: 0; }
+.calendar-day li {
+  display: grid; grid-template-columns: 3.4rem minmax(0, 1fr);
+  gap: .65rem; align-items: center; padding: .5rem .85rem;
+}
+.calendar-day li + li { border-top: 1px solid #253651; }
+.calendar-day.unscheduled li { grid-template-columns: minmax(0, 1fr); }
+.calendar-day time { color: #c6dcff; font-variant-numeric: tabular-nums; font-weight: 650; }
+.calendar-anime { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: .6rem; align-items: center; }
+.calendar-title { display: grid; gap: .12rem; min-width: 0; overflow-wrap: anywhere; }
+.calendar-title a { color: inherit; font-weight: 650; text-decoration: none; }
+.calendar-title a:hover { text-decoration: underline; }
+.calendar-episode {
+  display: inline-flex; gap: .35rem; align-items: center; width: fit-content; min-height: 2.5rem;
+  padding: .3rem .6rem; border: 1px solid #375c57; border-radius: .45rem;
+  background: #15332f; color: #bcf2dc; font-size: .8rem; text-decoration: none;
+}
+.calendar-episode:hover { background: #214841; }
+.unscheduled { margin-block-start: .75rem; }
+.month-header { align-items: center; }
+.month-header i { margin: 0; }
+.month-header strong { text-transform: capitalize; }
+.month-grid {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem;
+}
+.month-weekday { padding: .3rem 0; color: #b7c9e6; text-align: center; font-size: .85rem; }
+.month-blank { border-radius: .5rem; background: #101827; }
+.month-day {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .25rem;
+  min-height: 6rem; padding: .4rem; background: #111d2f; border-color: #2c405d; text-align: left;
+}
+.month-day[aria-pressed=true] { background: #243f63; color: #eef4ff; border-color: #8db4ee; }
+.month-day[aria-current=date] > span:first-child { color: #aad1ff; font-weight: 800; }
+.month-dot { display: none; width: .32rem; height: .32rem; border-radius: 50%; background: #aad1ff; }
+.month-covers { width: 100%; display: flex; align-items: end; gap: .2rem; font-size: .7rem; }
+.month-cover {
+  display: grid; place-items: center; overflow: hidden; width: 26%; max-width: 2rem;
+  aspect-ratio: 2 / 3; border-radius: .2rem; border-bottom: 3px solid #8dbbf7; background: #24334d;
+}
+.month-cover.planned { border-color: #efbd85; }
+.month-cover img { width: 100%; height: 100%; object-fit: cover; }
+.month-legend { display: flex; gap: 1rem; color: #b7c9e6; font-size: .8rem; }
+.month-legend span::before {
+  content: ''; display: inline-block; width: .45rem; height: .45rem;
+  margin-inline-end: .3rem; border-radius: 50%; background: #8dbbf7;
+}
+.month-legend span + span::before { background: #efbd85; }
+.month-empty { margin: .75rem .85rem; color: #b7c9e6; }
+@media (max-width: 570px) {
+  .views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .calendar-day li { grid-template-columns: 2.65rem minmax(0, 1fr); gap: .45rem; }
+  .calendar-anime { grid-template-columns: 2rem minmax(0, 1fr); }
+  .calendar-episode { grid-column: 2; }
+  .month-day { min-height: 2.85rem; align-items: center; justify-content: center; padding: .2rem; }
+  .month-covers, .month-legend { display: none; }
+  .month-dot { display: block; }
+}
