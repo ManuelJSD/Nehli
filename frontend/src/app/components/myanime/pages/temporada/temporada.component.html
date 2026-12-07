@@ -1,38 +1,14 @@
-<div class="anime-page">
-  <div class="anime-shell">
-    <header class="anime-header"><h1>Anime por temporada</h1></header>
-    <nav class="anime-tabs" aria-label="Explorar anime">
-      <a routerLink="/anime/seguimiento">Seguimiento</a>
-      <a routerLink="/populares" routerLinkActive="current" ariaCurrentWhenActive="page">Populares</a>
-      <a routerLink="/temporada" routerLinkActive="current" ariaCurrentWhenActive="page">Temporadas</a>
-      <a routerLink="/generos" routerLinkActive="current" ariaCurrentWhenActive="page">Géneros</a>
-    </nav>
-    <div class="anime-controls">
-      <label for="anime-year">Año</label>
-      <select id="anime-year" [ngModel]="anioSeleccionado" (ngModelChange)="anioSeleccionado = $event; load()">
+<app-anime-discovery [title]="seasonTitle"
+                     [items]="Temporadas" [loading]="isLoading" [error]="isError" [rateLimited]="rateLimited" (reload)="load()">
+  <div animeControls class="anime-controls season-controls">
+    <div class="season-buttons" role="group" aria-label="Temporada">
+      <button type="button" *ngFor="let season of seasons" [attr.aria-pressed]="season.id === selectedSeason"
+              (click)="selectSeason(season.id)">{{ season.label }}</button>
+    </div>
+    <label class="anime-select">Año
+      <select [ngModel]="anioSeleccionado" (ngModelChange)="anioSeleccionado = $event; load()">
         <option *ngFor="let year of anios" [ngValue]="year">{{ year }}</option>
       </select>
-      <div class="season-buttons" role="group" aria-label="Temporada">
-        <button type="button" *ngFor="let season of seasons" [attr.aria-pressed]="season.id === selectedSeason"
-                (click)="selectSeason(season.id)">{{ season.label }}</button>
-      </div>
-    </div>
-    <p *ngIf="isLoading" role="status" class="anime-status">Cargando anime…</p>
-    <div *ngIf="isError" role="alert" class="anime-status">
-      <span>{{ rateLimited ? 'MyAnimeList ha limitado temporalmente las consultas. Espera un momento y vuelve a intentarlo.' : 'No se pudo cargar el listado. Comprueba la configuración de MyAnimeList.' }}</span>
-      <button type="button" (click)="load()">Reintentar</button>
-    </div>
-    <ng-container *ngIf="!isLoading && !isError">
-      <p *ngIf="!Temporadas.length" class="anime-status">No hay resultados.</p>
-      <div class="anime-grid">
-        <app-tarjetas *ngFor="let anime of Temporadas" [data]="{
-          imagen: anime.images['jpg'].image_url,
-          titulo: anime.title,
-          episodios: anime.episodes,
-          puntuacion: anime.score,
-          url: anime.url
-        }"></app-tarjetas>
-      </div>
-    </ng-container>
+    </label>
   </div>
-</div>
+</app-anime-discovery>

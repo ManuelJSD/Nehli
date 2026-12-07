@@ -1,0 +1,21 @@
+import { Component, computed, input, output } from '@angular/core';
+import { AnimeCard } from 'src/app/services/myanime.service';
+import { AnimeSectionComponent } from '../anime-section/anime-section.component';
+import { TarjetasComponent } from '../tarjetas/tarjetas.component';
+
+@Component({
+  selector: 'app-anime-discovery',
+  imports: [AnimeSectionComponent, TarjetasComponent],
+  templateUrl: './anime-discovery.component.html',
+  styleUrl: './anime-discovery.component.css'
+})
+export class AnimeDiscoveryComponent {
+  readonly title = input.required<string>();
+  readonly description = input('');
+  readonly items = input.required<AnimeCard[]>();
+  readonly loading = input(false);
+  readonly error = input(false);
+  readonly rateLimited = input(false);
+  readonly reload = output<void>();
+  readonly artwork = computed(() => this.loading() || this.error() ? [] : this.items().filter(item => item.cover).slice(0, 3));
+}

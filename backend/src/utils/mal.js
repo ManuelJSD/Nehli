@@ -152,9 +152,22 @@ async function search(q, offset, token) {
     return animeResults(await request('anime', { query: { q, offset, limit: pageSize, fields: token ? fields + ',my_list_status' : fields }, token }));
 }
 
-async function list(status, offset, token) {
+async function list(status, offset, token, sort = 'list_updated_at') {
+    if (sort === 'remaining') {
+        const items = [];
+        for (let cursor = 0; ; cursor += 1000) {
+            const page = animeResults(await request('users/@me/animelist', {
+                query: { ...(status && { status }), offset: cursor, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status' }, token
+            }));
+            items.push(...page.items);
+            if (!page.more || !page.items.length) break;
+        }
+        const remaining = item => item.episodes ? Math.max(0, item.episodes - (item.tracking?.episodes ?? 0)) : Infinity;
+        items.sort((a, b) => remaining(a) - remaining(b));
+        return { items: items.slice(offset, offset + pageSize), more: offset + pageSize < items.length };
+    }
     return animeResults(await request('users/@me/animelist', {
-        query: { ...(status && { status }), offset, limit: pageSize, sort: 'list_updated_at', fields: fields + ',list_status' }, token
+        query: { ...(status && { status }), offset, limit: pageSize, sort, fields: fields + ',list_status' }, token
     }));
 }
 
@@ -163,6 +176,116 @@ async function suggestions(offset, token) {
         query: { offset, limit: pageSize, fields: fields + ',my_list_status' }, token
     }));
     return { ...page, items: page.items.filter(item => !item.tracking) };
+}
+
+function countBy(groups, key) {
+    groups.set(key, (groups.get(key) || 0) + 1);
+}
+
+function addRanked(groups, labels, score) {
+    const names = new Set(Array.isArray(labels) ? labels.map(label => label?.name).filter(name => typeof name === 'string' && name) : []);
+    for (const name of names) {
+        const group = groups.get(name) || { name, count: 0, rated: 0, sum: 0 };
+        group.count++;
+        if (score) {
+            group.rated++;
+            group.sum += score;
+        }
+        groups.set(name, group);
+    }
+}
+
+function rankings(groups) {
+    return [...groups.values()].map(({ sum, rated, ...group }) => ({
+        ...group, rated, mean: rated ? sum / rated : null
+    }));
+}
+
+async function statistics(token) {
+    const byStatus = Object.fromEntries([...statuses].map(status => [status, 0]));
+    const scores = Array.from({ length: 10 }, (_, index) => ({ score: index + 1, titles: [] }));
+    const years = new Map(), formats = new Map(), genres = new Map(), studios = new Map(), decades = new Map();
+    const comparisons = [], pending = [];
+    const seen = new Set();
+    let episodes = 0, durationEpisodes = 0, seconds = 0, rated = 0, scoreTotal = 0;
+    const fields = 'id,title,main_picture,media_type,start_date,mean,num_episodes,average_episode_duration,genres,studios,list_status';
+    const limit = 1000;
+    for (let offset = 0; ; offset += limit) {
+        const page = await request('users/@me/animelist', { token, query: { offset, limit, fields, nsfw: true } });
+        if (!Array.isArray(page?.data)) throw new MalError(502);
+        for (const { node, list_status } of page.data) {
+            const tracking = listStatus(list_status);
+            if (!tracking || !Number.isSafeInteger(node?.id) || node.id < 1 ||
+                typeof node.title !== 'string' || seen.has(node.id)) continue;
+            seen.add(node.id);
+            byStatus[tracking.status]++;
+            const watched = Math.max(0, tracking.episodes);
+            const score = tracking.score >= 1 && tracking.score <= 10 ? tracking.score : 0;
+            const cover = node.main_picture?.medium;
+            const title = { id: node.id, title: node.title, cover: validCover(cover) ? cover : null };
+            const knownDuration = Number.isFinite(node.average_episode_duration) && node.average_episode_duration > 0;
+            const knownEpisodes = knownDuration ? watched : 0;
+            const watchSeconds = knownEpisodes * (knownDuration ? node.average_episode_duration : 0);
+            episodes += watched;
+            durationEpisodes += knownEpisodes;
+            seconds += watchSeconds;
+            if (score) {
+                rated++;
+                scoreTotal += score;
+                scores[score - 1].titles.push(title);
+                if (Number.isFinite(node.mean) && node.mean > 0 && node.mean <= 10) {
+                    comparisons.push({ ...title, score, community: node.mean, difference: score - node.mean });
+                }
+            }
+            const totalEpisodes = Number.isSafeInteger(node.num_episodes) && node.num_episodes > 0 ? node.num_episodes : 0;
+            if (['watching', 'plan_to_watch', 'on_hold'].includes(tracking.status) && (!totalEpisodes || watched < totalEpisodes)) {
+                pending.push({ ...title, episodes: totalEpisodes, tracking: { ...tracking, episodes: watched },
+                    remaining: totalEpisodes ? totalEpisodes - watched : null });
+            }
+
+            const year = typeof node.start_date === 'string' && /^\d{4}(?:-|$)/.test(node.start_date) ? node.start_date.slice(0, 4) : 'unknown';
+            const format = typeof node.media_type === 'string' && node.media_type ? node.media_type : 'unknown';
+            countBy(years, year);
+            const distribution = formats.get(format) || { label: format, count: 0, episodes: 0, durationEpisodes: 0, seconds: 0 };
+            distribution.count++;
+            distribution.episodes += watched;
+            distribution.durationEpisodes += knownEpisodes;
+            distribution.seconds += watchSeconds;
+            formats.set(format, distribution);
+            if (watched || tracking.status === 'completed') {
+                addRanked(genres, node.genres, score);
+                addRanked(studios, node.studios, score);
+                if (year !== 'unknown') {
+                    const decade = Math.floor(Number(year) / 10) * 10;
+                    const group = decades.get(decade) || { decade, count: 0, genres: new Map(), studios: new Map() };
+                    group.count++;
+                    addRanked(group.genres, node.genres, score);
+                    addRanked(group.studios, node.studios, score);
+                    decades.set(decade, group);
+                }
+            }
+        }
+        if (!page.paging?.next || !page.data.length) break;
+    }
+    const distribution = groups => [...groups].map(([label, count]) => ({ label, count }));
+    comparisons.sort((a, b) => b.difference - a.difference || a.id - b.id);
+    pending.sort((a, b) => (a.remaining ?? Infinity) - (b.remaining ?? Infinity) ||
+        b.tracking.episodes - a.tracking.episodes || a.title.localeCompare(b.title));
+    return {
+        total: seen.size, episodes, durationEpisodes, seconds, rated, mean: rated ? scoreTotal / rated : null,
+        byStatus, scores, years: distribution(years).sort((a, b) => a.label.localeCompare(b.label)),
+        formats: [...formats.values()].sort((a, b) => b.count - a.count),
+        genres: rankings(genres), studios: rankings(studios), pending,
+        decades: [...decades.values()].sort((a, b) => b.decade - a.decade).map(group => ({
+            ...group, genres: rankings(group.genres), studios: rankings(group.studios)
+        })),
+        comparison: {
+            count: comparisons.length,
+            meanDifference: comparisons.length ? comparisons.reduce((sum, item) => sum + item.difference, 0) / comparisons.length : null,
+            higher: comparisons.filter(item => item.difference > 0).slice(0, 5),
+            lower: comparisons.filter(item => item.difference < 0).slice(-5).reverse()
+        }
+    };
 }
 
 function broadcastTime(broadcast) {
@@ -196,10 +319,23 @@ async function calendar(token) {
 
 async function update(id, values, token) {
     const result = listStatus(await request('anime/' + id + '/my_list_status', {
-        token, body: { status: values.status, score: values.score, num_watched_episodes: values.episodes }
+        token, body: { status: values.status, ...(values.score !== undefined && { score: values.score }), num_watched_episodes: values.episodes }
     }));
     if (!result) throw new MalError(502);
     return result;
+}
+
+async function episodeProgress(episode, token, save = false) {
+    const node = await request('anime/' + episode.id, { query: { fields: 'num_episodes,my_list_status' }, token });
+    const tracking = listStatus(node?.my_list_status);
+    if (!tracking || !['watching', 'plan_to_watch', 'on_hold'].includes(tracking.status) ||
+        episode.number !== tracking.episodes + 1 || (node.num_episodes > 0 && episode.number > node.num_episodes)) return null;
+    if (!save) return episode;
+    await update(episode.id, {
+        episodes: episode.number,
+        status: episode.number === node.num_episodes ? 'completed' : 'watching'
+    }, token);
+    return episode;
 }
 
 function validCover(value) {
@@ -275,4 +411,4 @@ async function discover({ kind, year, season, genre, page }) {
     }));
 }
 
-module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, calendar, update, MalError };
+module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, statistics, calendar, update, episodeProgress, MalError };

@@ -213,7 +213,7 @@
                     (click)="editImage = null; hasEditImage = false; coverInput.value = ''">Quitar portada personalizada</button>
             <ng-container *ngIf="isAnime">
               <div class="catalog-editor-search">
-                <label for="editor-anime-query">Coincidencia de MyAnimeList</label>
+                <label for="editor-anime-query">Vincular ficha con MyAnimeList</label>
                 <input id="editor-anime-query" name="animeQuery" [(ngModel)]="animeQuery" maxlength="160">
                 <button type="button" class="quiet-button" [disabled]="searchingAnime || !animeQuery.trim()" (click)="searchAnime()">
                   <i class="pi" [ngClass]="searchingAnime ? 'pi-spin pi-spinner' : 'pi-search'" aria-hidden="true"></i>
@@ -221,9 +221,15 @@
                 </button>
               </div>
               <div class="catalog-editor-match" *ngIf="animeMatch as match">
-                <span>{{ match.title }} <ng-container *ngIf="match.year">({{ match.year }})</ng-container></span>
+                <a [href]="'https://myanimelist.net/anime/' + match.id" target="_blank" rel="noopener noreferrer">
+                  {{ match.title }} <ng-container *ngIf="match.year">({{ match.year }})</ng-container>
+                </a>
                 <button type="button" class="quiet-button" (click)="animeMatch = undefined">Usar búsqueda automática</button>
               </div>
+              <label *ngIf="animeMatch as match">Temporada en los archivos (opcional)
+                <input type="number" min="1" max="99" step="1" name="animeSeason" [(ngModel)]="match.season" placeholder="Automática">
+                <small>Si la carpeta agrupa varias temporadas, indica la numeración local de la temporada que corresponde a esta ficha.</small>
+              </label>
               <ul *ngIf="animeResults.length">
                 <li *ngFor="let result of animeResults">
                   <button type="button" class="quiet-button" (click)="animeMatch = result; animeResults = []">

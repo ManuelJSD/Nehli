@@ -1,0 +1,68 @@
+:host {
+  display: block;
+  min-width: 0;
+  min-height: 78vh;
+  color: #eef4ff;
+  --anime-panel: #111a29;
+  --anime-line: #28374e;
+  --anime-muted: #aabbd2;
+  --anime-accent: #a9cdff;
+  --anime-active: #c7dfff;
+  background: radial-gradient(ellipse at 68% 0, #12223a, transparent 37rem), var(--neh-bg-deep);
+}
+.anime-shell {
+  width: min(100%, 88rem);
+  margin: 0 auto;
+  padding: clamp(1rem, 3vw, 2.45rem) clamp(.85rem, 3.6vw, 3rem) 3rem;
+}
+.anime-rail {
+  display: flex;
+  align-items: center;
+  gap: clamp(.6rem, 3vw, 2.2rem);
+  min-width: 0;
+  border-bottom: 1px solid var(--anime-line);
+  margin-block-end: clamp(1rem, 2.6vw, 1.8rem);
+}
+.anime-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  padding-block: .4rem .65rem;
+  color: #f0f6ff;
+  font: 680 1.5rem/1 var(--neh-font-display);
+  letter-spacing: -.025em;
+  text-decoration: none;
+}
+.anime-brand span {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid #384e6e;
+  border-radius: .55rem;
+  color: #bfdaff;
+  background: #192b47;
+}
+.anime-tabs { display: flex; align-self: stretch; gap: .25rem; min-width: 0; }
+.anime-tabs a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  min-height: 2.75rem;
+  padding: .5rem .85rem;
+  border-bottom: 2px solid transparent;
+  color: var(--anime-muted);
+  font-size: .9rem;
+  text-decoration: none;
+}
+.anime-tabs a:hover, .anime-tabs a.current { background: #14243a; color: #eef5ff; }
+.anime-tabs a.current { border-color: var(--anime-accent); font-weight: 650; }
+.anime-tabs a i { color: #94bdef; font-size: .88rem; }
+a:focus-visible { outline: 2px solid var(--anime-accent); outline-offset: -2px; }
+@media (max-width: 630px) {
+  .anime-rail { flex-direction: column; align-items: start; gap: .2rem; }
+  .anime-brand { padding-block: 0 .45rem; }
+  .anime-tabs { align-self: stretch; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .08rem; }
+  .anime-tabs a { flex-direction: column; gap: .35rem; padding: .45rem .08rem; font-size: .72rem; }
+}

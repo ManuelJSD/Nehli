@@ -5,10 +5,12 @@ import { environments } from 'src/environments/environments';
 import { MalAnime } from './mal.service';
 
 export interface AnimeCard {
+  id: number;
   title: string;
-  images: { jpg: { image_url: string } };
+  cover: string | null;
+  year: string;
   episodes: number;
-  score: number;
+  score: number | null;
   url: string;
 }
 
@@ -75,10 +77,12 @@ export class MyanimeService {
       timeout(10_000),
       map(result => ({
         data: result.items.map(item => ({
+          id: item.id,
           title: item.alternativeTitle || item.title,
-          images: { jpg: { image_url: item.cover || 'assets/images/miniatura_default.webp' } },
+          cover: item.cover,
+          year: item.year,
           episodes: item.episodes,
-          score: item.mean || 0,
+          score: item.mean,
           url: 'https://myanimelist.net/anime/' + item.id
         })),
         pagination: { last_visible_page: result.pages || 1 }

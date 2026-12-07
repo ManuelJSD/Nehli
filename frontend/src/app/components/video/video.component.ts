@@ -3,7 +3,7 @@ import { shiftWebVtt } from 'src/app/interfaces/subtitle-timing';
 import { LoginService } from 'src/app/services/login.service';
 import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
-import { catchError, forkJoin, of, Subscription, timeout } from 'rxjs';
+import { catchError, finalize, forkJoin, of, Subscription, timeout } from 'rxjs';
 import videojs from 'video.js';
 import { VideoMetadata, VideoTrack } from 'src/app/interfaces/video.interface';
 import { findPreferredTrack, trackPreference, TrackPreferences } from 'src/app/interfaces/track-preferences';
@@ -11,6 +11,7 @@ import { TrackPreferencesService } from 'src/app/services/track-preferences.serv
 import { PlaybackDiagnostic, VideoService } from 'src/app/services/video.service';
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
+import { AnimePlaybackEpisode, MalService } from 'src/app/services/mal.service';
 import { environments } from 'src/environments/environments';
 
 interface TreeNode {
@@ -102,6 +103,13 @@ export class VideoComponent implements OnInit, OnDestroy {
   autoplayReady = false;
   autoplayError = '';
   countdown = 0;
+  malEpisode?: AnimePlaybackEpisode;
+  malFeedback = '';
+  malError = '';
+  malSaving = false;
+  private malPath = '';
+  private malLookup?: Subscription;
+  private readonly malWrites = new Subscription();
   private countdownTimer?: ReturnType<typeof setInterval>;
   private viewingRequest?: Subscription;
   loadingVideo = true;
@@ -169,7 +177,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   private pendingPlayback?: { time: number; paused: boolean };
   private onSourceReady?: () => void;
 
-  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService) {
+  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService) {
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
     this.video = this.route.snapshot.params['video'];
@@ -205,6 +213,8 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.cancelCountdown();
+    this.malLookup?.unsubscribe();
+    this.malWrites.unsubscribe();
     this.viewingRequest?.unsubscribe();
     this.diagnosticRequest?.unsubscribe();
     this.saveProgress();
@@ -286,12 +296,47 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private episodeEnded(): void {
     this.saveProgress();
+    if (this.category.normalize('NFC').toLowerCase() === 'anime') this.checkMalProgress();
     if (!this.autoplay || !this.nextEpisode || this.countdownTimer) return;
     this.countdown = 8;
     this.countdownTimer = setInterval(() => {
       if (!this.player?.ended()) return this.cancelCountdown();
       if (--this.countdown === 0) this.playNextEpisode();
     }, 1000);
+  }
+
+  private checkMalProgress(): void {
+    if (this.malSaving || !this.videoRelPath || this.loadingVideo || this.pendingPlayback) return;
+    this.malLookup?.unsubscribe();
+    this.malPath = this.videoRelPath;
+    this.malEpisode = undefined;
+    this.malFeedback = '';
+    this.malError = '';
+    if (this.mal.autoProgress) {
+      this.markMalEpisode(true);
+      return;
+    }
+    this.malLookup = this.mal.playbackEpisode({ category: this.category, title: this.subcategory, path: this.malPath })
+      .pipe(catchError(() => of(null))).subscribe(episode => this.malEpisode = episode ?? undefined);
+  }
+
+  markMalEpisode(automatic = false): void {
+    if (!this.malPath || this.malSaving || (!automatic && !this.malEpisode)) return;
+    this.malSaving = true;
+    this.malError = '';
+    this.malWrites.add(this.mal.markPlaybackEpisode({ category: this.category, title: this.subcategory, path: this.malPath })
+      .pipe(finalize(() => this.malSaving = false)).subscribe({
+        next: episode => {
+          this.malEpisode = undefined;
+          if (episode) this.malFeedback = 'Episodio ' + episode.number + ' de ' + episode.title + ' marcado como visto en MyAnimeList.';
+          else if (!automatic) this.malFeedback = 'El episodio ya no está pendiente de actualizar en MyAnimeList.';
+        },
+        error: error => {
+          if (!automatic || (error.status !== 409 && error.status !== 503)) {
+            this.malError = error.error?.message || 'No se pudo actualizar MyAnimeList.';
+          }
+        }
+      }));
   }
 
   @HostListener('window:pagehide')

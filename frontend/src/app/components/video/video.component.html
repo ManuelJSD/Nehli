@@ -33,6 +33,14 @@
           </div>
         </div>
 
+        <div *ngIf="malEpisode || malFeedback || malError" class="episode-actions">
+          <button *ngIf="malEpisode as episode" type="button" [disabled]="malSaving" (click)="markMalEpisode()">
+            <i class="pi pi-check" aria-hidden="true"></i> Marcar episodio {{ episode.number }} como visto en MyAnimeList
+          </button>
+          <span *ngIf="malFeedback" role="status">{{ malFeedback }}</span>
+          <span *ngIf="malError" role="alert">{{ malError }}</span>
+        </div>
+
         <section *ngIf="isAdmin" class="playback-diagnostic">
           <button class="diagnostic-button" type="button" (click)="toggleDiagnostic()" [attr.aria-expanded]="diagnosticOpen">
             <i class="pi pi-chart-bar" aria-hidden="true"></i> Diagnóstico

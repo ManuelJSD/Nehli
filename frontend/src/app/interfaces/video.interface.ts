@@ -41,6 +41,7 @@ export interface WatchProgress {
 
 export interface AnimeMatch {
   id: number;
+  season?: number;
   title: string;
   year?: number;
   coverUrl?: string;

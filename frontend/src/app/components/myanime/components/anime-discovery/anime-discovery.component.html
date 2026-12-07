@@ -1,0 +1,38 @@
+<app-anime-section>
+  <section aria-labelledby="discovery-title">
+    <header class="discovery-hero" [class.with-art]="artwork().length">
+      @if (artwork().length) {
+        <div class="discovery-art" aria-hidden="true">
+          @for (anime of artwork(); track anime.id) {
+            <img #poster [src]="anime.cover" alt="" decoding="async" (error)="poster.hidden = true">
+          }
+        </div>
+      }
+      <div class="discovery-heading">
+        <h1 id="discovery-title">{{ title() }}</h1>
+        @if (description()) { <p>{{ description() }}</p> }
+      </div>
+    </header>
+
+    <ng-content select="[animeControls]"></ng-content>
+
+    @if (loading()) {
+      <p class="discovery-status" role="status"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Cargando anime…</p>
+    } @else if (error()) {
+      <div class="discovery-status" role="alert">
+        <span>{{ rateLimited() ? 'MyAnimeList ha limitado temporalmente las consultas. Inténtalo en un momento.' : 'No se pudo cargar el listado de MyAnimeList.' }}</span>
+        <button type="button" (click)="reload.emit()">Reintentar</button>
+      </div>
+    } @else if (!items().length) {
+      <p class="discovery-status">No hay títulos para esta selección.</p>
+    } @else {
+      <ul class="discovery-grid" aria-label="Títulos de anime">
+        @for (anime of items(); track anime.id) {
+          <li><app-tarjetas [data]="anime"></app-tarjetas></li>
+        }
+      </ul>
+    }
+
+    <ng-content select="[animePagination]"></ng-content>
+  </section>
+</app-anime-section>

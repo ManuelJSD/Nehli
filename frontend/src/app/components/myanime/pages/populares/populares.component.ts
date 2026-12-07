@@ -6,8 +6,7 @@ import { AnimeCard, MyanimeService } from '../../../../services/myanime.service'
   changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'app-populares',
-  templateUrl: './populares.component.html',
-  styleUrls: ['../anime-page.css']
+  templateUrl: './populares.component.html'
 })
 export class PopularesComponent implements OnInit, OnDestroy {
   populares: AnimeCard[] = [];
