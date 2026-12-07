@@ -7,6 +7,7 @@ const { promisify } = require('node:util');
 const { getVideos, onCatalogRefresh } = require('./video');
 const disk = require('../utils/metadataCache');
 const overrides = require('../utils/metadataOverrides');
+const mal = require('../utils/mal');
 const runFile = promisify(execFile);
 const frameCache = new Map();
 const frameQueue = [];
@@ -157,24 +158,6 @@ function request(url, options = {}) {
 }
 
 
-async function searchAnime(title) {
-    const response = await request('https://graphql.anilist.co', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            query: 'query ($title: String) { Page(perPage: 8) { media(type: ANIME, search: $title) { id title { romaji english native } synonyms startDate { year } description(asHtml: false) averageScore genres coverImage { large } } } }',
-            variables: { title }
-        })
-    });
-    return (response?.data?.Page?.media || []).map(media => ({
-        id: media.id,
-        titles: [...Object.values(media.title || {}), ...(media.synonyms || [])].filter(Boolean),
-        year: media.startDate?.year, synopsis: stripMarkup(media.description),
-        rating: media.averageScore ? media.averageScore / 10 : null,
-        genres: media.genres, coverUrl: media.coverImage?.large
-    }));
-}
-
 async function searchSeries(title) {
     const response = await request('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(title));
     return (Array.isArray(response) ? response : []).map(({ show }) => ({
@@ -299,9 +282,7 @@ async function resolveExternal(category, identity) {
     if (!identity.key) return undefined;
     if (normalizedCategory === 'anime') {
         const search = /\bseason \d+$/.test(identity.key) ? identity.key : identity.title;
-        const anime = findMatch(await searchAnime(search), identity);
-        if (anime) return anime;
-        if (!/\b(?:movie|pelicula|infinity castle|mugen jou hen)\b/.test(identity.key)) return undefined;
+        return findMatch(await mal.catalogSearch(search), identity);
     }
     if (normalizedCategory === 'series') {
         const title = identity.title.replace(/(?:[\s_-]+)(?:s\d+|t\d+|season\s+\d+|temporada\s+\d+)$/i, '');
@@ -310,7 +291,7 @@ async function resolveExternal(category, identity) {
         if (series) return series;
         return findMatch(await searchStore(title, false, 'ES'), showIdentity);
     }
-    if (!['peliculas', 'animacion', 'anime'].includes(normalizedCategory)) return undefined;
+    if (!['peliculas', 'animacion'].includes(normalizedCategory)) return undefined;
 
     const [store, wiki] = await Promise.all([
         searchStore(identity.title, true, 'ES').then(results => findMatch(results, identity)),
@@ -321,8 +302,29 @@ async function resolveExternal(category, identity) {
     return article ? { ...article, coverUrl: store?.coverUrl } : store;
 }
 
+function metadataKey(category, title, year) {
+    return JSON.stringify(normalize(category) === 'anime' ? ['mal-v1', category, title, year] : [category, title, year]);
+}
+
+function pinnedMatch(edited) {
+    return edited.match?.provider === 'mal' ? edited.match : undefined;
+}
+
+function lookupIdentity(category, title, fields, edited) {
+    if (normalize(category) !== 'anime') return { title: fields?.title || title, year: fields?.year };
+    const legacy = !pinnedMatch(edited) && edited.match;
+    return { title: legacy?.title || edited.title || fields?.title || title, year: fields?.year || legacy?.year || undefined };
+}
+
+async function lookupMetadata(category, title, fields, edited) {
+    const identity = lookupIdentity(category, title, fields, edited);
+    const match = await externalMetadata(category, identity.title, identity.year);
+    return match || (normalize(category) === 'anime' && identity.title !== title ? externalMetadata(category, title, fields?.year) : undefined);
+}
+
 function externalMetadata(category, title, year) {
-    const key = JSON.stringify([category, title, year]);
+    if (normalize(category) === 'anime' && !mal.clientId()) return undefined;
+    const key = metadataKey(category, title, year);
     const previous = cache.get(key);
     if (previous && Date.now() < previous.expires) return previous.result;
     const identity = titleIdentity(title);
@@ -369,7 +371,7 @@ function downloadCover(value) {
     let url;
     try { url = new URL(value); } catch { return undefined; }
     if (url.protocol !== 'https:' || url.port || url.username || url.password ||
-        !/^(?:s[0-9]+\.anilist\.co|static\.tvmaze\.com|(?:[a-z0-9-]+\.)?mzstatic\.com)$/i.test(url.hostname)) return undefined;
+        !/^(?:cdn\.myanimelist\.net|static\.tvmaze\.com|(?:[a-z0-9-]+\.)?mzstatic\.com)$/i.test(url.hostname)) return undefined;
 
     return new Promise(resolve => {
         const req = https.get(url, response => {
@@ -418,8 +420,8 @@ async function warm() {
                     try {
                         const edited = await overrides.read(category, title);
                         const { fields, cover } = await readLocal(category, title);
-                        if (edited.match || ((edited.image || cover) && (edited.synopsis || fields?.synopsis))) continue;
-                        const match = await externalMetadata(category, fields?.title || title, fields?.year);
+                        if (pinnedMatch(edited) || ((edited.image || cover) && (edited.synopsis || fields?.synopsis))) continue;
+                        const match = await lookupMetadata(category, title, fields, edited);
                         while (disk.playbackBusy()) await pause(2000);
                         if (!cover && !edited.image) {
                             if (validCover(match?.coverUrl)) {
@@ -449,8 +451,8 @@ const getThumbnail = titleHandler(async (res, category, title, { fields, cover }
     const edited = await overrides.read(category, title);
     const uploaded = overrides.decodeImage(edited.image);
     if (uploaded) return res.set('Cache-Control', 'no-cache').type(uploaded.mime).send(uploaded.bytes);
-    if (cover && !edited.match?.coverUrl) return res.sendFile(cover, { cacheControl: false, headers: { 'Cache-Control': 'no-cache' } });
-    const match = edited.match || await externalMetadata(category, fields?.title || title, fields?.year);
+    if (cover && !pinnedMatch(edited)?.coverUrl) return res.sendFile(cover, { cacheControl: false, headers: { 'Cache-Control': 'no-cache' } });
+    const match = pinnedMatch(edited) || await lookupMetadata(category, title, fields, edited);
     res.set('Cache-Control', 'no-cache');
     if (validCover(match?.coverUrl)) {
         const cover = await disk.load('cover', match.coverUrl, 7 * 86400000, () => downloadCover(match.coverUrl));
@@ -466,16 +468,18 @@ const getThumbnail = titleHandler(async (res, category, title, { fields, cover }
 });
 
 async function titleInfo(category, title, { fields, cover }, edited) {
-    const match = edited.match || (fields?.synopsis && cover ? undefined
-        : await externalMetadata(category, fields?.title || title, fields?.year));
+    const pinned = pinnedMatch(edited);
+    const match = pinned || (fields?.synopsis && cover ? undefined
+        : await lookupMetadata(category, title, fields, edited));
     return {
-        title: edited.title || edited.match?.title || fields?.title || title,
-        synopsis: edited.synopsis || edited.match?.synopsis || fields?.synopsis || match?.synopsis || null,
-        year: edited.match?.year || fields?.year || match?.year || null,
+        title: edited.title || pinned?.title || fields?.title || (match?.provider === 'mal' ? match.titles?.[0] : undefined) || title,
+        synopsis: edited.synopsis || pinned?.synopsis || fields?.synopsis || match?.synopsis || null,
+        year: pinned?.year || fields?.year || match?.year || null,
         rating: match?.rating ?? null,
-        genres: edited.match?.genres || fields?.genres || match?.genres || [],
-        sourceUrl: edited.synopsis || fields?.synopsis ? undefined : match?.sourceUrl,
-        coverUrl: !edited.image && (!cover || edited.match) && validCover(match?.coverUrl) ? match.coverUrl : null
+        genres: pinned?.genres || fields?.genres || match?.genres || [],
+        provider: match?.provider,
+        sourceUrl: match?.provider === 'mal' || (!edited.synopsis && !fields?.synopsis) ? match?.sourceUrl : undefined,
+        coverUrl: !edited.image && (!cover || pinned) && validCover(match?.coverUrl) ? match.coverUrl : null
     };
 }
 
@@ -484,40 +488,28 @@ const getInfo = titleHandler(async (res, category, title, local) => {
     res.json(await titleInfo(category, title, local, edited));
 });
 
-function animeCandidate(candidate) {
-    const { id, titles, synopsis, year, rating, genres, coverUrl } = candidate;
-    return { id, title: titles[0], synopsis, year, rating, genres,
-        coverUrl: /^https:\/\/s\d+\.anilist\.co\//.test(coverUrl || '') ? coverUrl : undefined };
-}
-
-async function findAnime(id) {
-    const response = await request('https://graphql.anilist.co', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            query: 'query ($id: Int) { Media(id: $id, type: ANIME) { id title { romaji english native } startDate { year } description(asHtml: false) averageScore genres coverImage { large } } }',
-            variables: { id }
-        })
-    });
-    const media = response?.data?.Media;
-    if (!media) return;
-    return animeCandidate({
-        id: media.id, titles: Object.values(media.title || {}).filter(Boolean),
-        synopsis: stripMarkup(media.description), year: media.startDate?.year,
-        rating: media.averageScore ? media.averageScore / 10 : null, genres: media.genres, coverUrl: media.coverImage?.large
-    });
+function animeCandidate({ titles, ...candidate }) {
+    return { ...candidate, title: titles[0] };
 }
 
 const searchEditorAnime = titleHandler(async (res, category, title, local, req) => {
     if (normalize(category) !== 'anime') return res.sendStatus(400);
     const query = stringValue(req.query.q);
     if (!query || query.length > 160) return res.sendStatus(400);
-    res.set('Cache-Control', 'no-store').json((await searchAnime(query)).map(animeCandidate));
+    if (!mal.clientId()) return res.status(503).json({ error: 'MyAnimeList aún no está configurado.' });
+    try {
+        res.set('Cache-Control', 'no-store').json((await mal.catalogSearch(query)).map(animeCandidate));
+    } catch (error) {
+        res.status(error.status === 429 ? 429 : 502).json({ error: 'No se pudo consultar MyAnimeList.' });
+    }
 });
 
 const getEditor = titleHandler(async (res, category, title, local) => {
-    const { image, ...edited } = await overrides.read(category, title);
-    res.set('Cache-Control', 'no-store').json({ ...edited, hasImage: Boolean(image) });
+    const { image, match, ...edited } = await overrides.read(category, title);
+    const selected = pinnedMatch({ match });
+    res.set('Cache-Control', 'no-store').json({
+        ...edited, match: selected, previousAnimeTitle: !selected ? match?.title : undefined, hasImage: Boolean(image)
+    });
 });
 
 const saveEditor = titleHandler(async (res, category, title, local, req) => {
@@ -532,10 +524,18 @@ const saveEditor = titleHandler(async (res, category, title, local, req) => {
     if (!Object.hasOwn(catalog, category) || !Object.hasOwn(catalog[category], title)) return res.sendStatus(404);
 
     const previous = await overrides.read(category, title);
-    const match = animeId === null ? undefined
-        : previous.match?.id === animeId ? previous.match : await findAnime(animeId);
-    if (animeId !== null && !match) {
-        return res.status(502).json({ error: 'No se pudo recuperar esa ficha de AniList.' });
+    const pinned = pinnedMatch(previous);
+    let match;
+    if (animeId !== null) {
+        try {
+            const candidate = pinned?.id === animeId ? pinned : await mal.catalogDetail(animeId);
+            if (!candidate) return res.status(502).json({ error: 'No se pudo recuperar esa ficha de MyAnimeList.' });
+            match = pinned?.id === animeId ? pinned : animeCandidate(candidate);
+        } catch (error) {
+            return res.status(error.status === 429 ? 429 : 502).json({ error: 'No se pudo recuperar esa ficha de MyAnimeList.' });
+        }
+    } else if (!pinned) {
+        match = previous.match;
     }
     const edited = {
         title: stringValue(displayTitle),
@@ -549,7 +549,7 @@ const saveEditor = titleHandler(async (res, category, title, local, req) => {
 });
 
 async function cachedReviewMatch(category, title, year) {
-    const key = JSON.stringify([category, title, year]);
+    const key = metadataKey(category, title, year);
     const entry = cache.get(key);
     if (entry && entry.expires !== Infinity) return { checked: true, match: await entry.result };
     const saved = await disk.read('json', key, 6 * 60 * 60 * 1000);
@@ -564,13 +564,16 @@ async function cachedReviewMatch(category, title, year) {
 async function reviewTitle(category, title) {
     const [{ fields, cover }, edited] = await Promise.all([readLocal(category, title), overrides.read(category, title)]);
     const localSynopsis = edited.synopsis || fields?.synopsis;
-    const localCover = edited.image || (cover && !edited.match?.coverUrl);
+    const pinned = pinnedMatch(edited);
+    const localCover = edited.image || (cover && !pinned?.coverUrl);
     if (localSynopsis && localCover) return [];
 
     const identity = titleIdentity(fields?.title || title);
     const hasProvider = ['anime', 'series', 'peliculas', 'animacion'].includes(normalize(category)) && identity.key;
-    const { checked, match } = edited.match ? { checked: true, match: edited.match }
-        : hasProvider ? await cachedReviewMatch(category, fields?.title || title, fields?.year) : { checked: true };
+    const lookup = lookupIdentity(category, title, fields, edited);
+    let { checked, match } = pinned ? { checked: true, match: pinned }
+        : hasProvider ? await cachedReviewMatch(category, lookup.title, lookup.year) : { checked: true };
+    if (!checked && lookup.title !== title) ({ checked, match } = await cachedReviewMatch(category, title, fields?.year));
     if (!checked) return ['pending'];
 
     const issues = [];

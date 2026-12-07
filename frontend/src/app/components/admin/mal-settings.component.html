@@ -1,0 +1,38 @@
+<section class="integration" aria-labelledby="mal-settings-title">
+  <header>
+    <div>
+      <h2 id="mal-settings-title">MyAnimeList</h2>
+      <p *ngIf="settings as config">{{ config.clientConfigured ? 'Client ID configurado' : 'Pendiente de configurar' }}
+        <ng-container *ngIf="config.secretConfigured"> · Secreto configurado</ng-container>
+      </p>
+    </div>
+    <a *ngIf="settings?.clientConfigured" routerLink="/anime/seguimiento">Abrir Seguimiento</a>
+  </header>
+
+  <p *ngIf="loading" role="status">Cargando configuración…</p>
+  <form *ngIf="settings as config" (ngSubmit)="save()">
+    <label>Client ID
+      <input type="password" name="malClientId" autocomplete="off" [(ngModel)]="clientId" maxlength="256" [disabled]="busy"
+             [placeholder]="config.clientConfigured ? 'Dejar vacío para conservar' : ''">
+    </label>
+    <label>Client Secret
+      <input type="password" name="malClientSecret" autocomplete="new-password" [(ngModel)]="secret" maxlength="256" [disabled]="busy || removeSecret"
+             [placeholder]="config.secretConfigured ? 'Dejar vacío para conservar' : 'Si MAL lo ha generado'">
+    </label>
+    <label class="redirect">URL de retorno
+      <input type="url" name="malRedirect" [(ngModel)]="redirectUri" maxlength="500" required [disabled]="busy"
+             aria-describedby="mal-redirect-help">
+      <small id="mal-redirect-help">Debe coincidir con la registrada en MyAnimeList.</small>
+    </label>
+    <label *ngIf="config.secretConfigured" class="checkbox">
+      <input type="checkbox" name="removeMalSecret" [(ngModel)]="removeSecret" [disabled]="busy"> Quitar el secreto guardado
+    </label>
+    <div class="actions">
+      <button type="button" [disabled]="!valid || busy" (click)="test()">Comprobar Client ID</button>
+      <button class="primary" type="submit" [disabled]="!valid || busy">{{ busy ? 'Procesando…' : 'Guardar configuración' }}</button>
+    </div>
+  </form>
+  <p *ngIf="feedback" role="status">{{ feedback }}</p>
+  <p *ngIf="error" class="error" role="alert">{{ error }}</p>
+  <button *ngIf="!settings && !loading" type="button" (click)="load()">Reintentar</button>
+</section>

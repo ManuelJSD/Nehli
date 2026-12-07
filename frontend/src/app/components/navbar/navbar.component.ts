@@ -72,6 +72,11 @@ export class NavbarComponent implements OnDestroy {
         icon: 'pi pi-desktop',
         items: [
           {
+            label: 'Seguimiento',
+            icon: 'pi pi-list-check',
+            routerLink: '/anime/seguimiento'
+          },
+          {
             label: 'Populares',
             icon: 'pi pi-star-fill',
             routerLink: '/populares'

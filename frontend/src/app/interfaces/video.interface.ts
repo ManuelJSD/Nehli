@@ -47,6 +47,7 @@ export interface AnimeMatch {
 }
 
 export interface CatalogEdit {
+  previousAnimeTitle?: string;
   title?: string;
   synopsis?: string;
   match?: AnimeMatch;

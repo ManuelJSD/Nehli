@@ -17,7 +17,7 @@ export interface TraktTitle {
 export function traktKind(category: string): TraktKind | null {
   const normalized = normalizeTraktTitle(category);
   if (normalized === 'peliculas') return 'movie';
-  if (normalized === 'series' || normalized === 'anime') return 'show';
+  if (normalized === 'series') return 'show';
   return null;
 }
 

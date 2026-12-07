@@ -21,7 +21,7 @@
           <h2>{{ titleDisplay(featured, featuredInfo?.title) }}</h2>
           <p *ngIf="featuredInfo?.synopsis">{{ featuredInfo?.synopsis }}</p>
           <a *ngIf="featuredInfo?.sourceUrl as source"
-             class="metadata-source" [href]="source" target="_blank" rel="noopener noreferrer">Wikipedia · CC BY-SA</a>
+             class="metadata-source" [href]="source" target="_blank" rel="noopener noreferrer">{{ featuredInfo?.provider === 'mal' ? 'MyAnimeList' : 'Wikipedia · CC BY-SA' }}</a>
           <div class="catalog-actions" [class.featured-rotation]="canRotateFeatured">
             <a class="play-link" [routerLink]="featured.playUrl"><i class="pi pi-play" aria-hidden="true"></i> Reproducir</a>
             <button class="quiet-button" type="button" (click)="openTitle(featured)">Más información</button>
@@ -147,6 +147,10 @@
             <i class="pi" [ngClass]="isSaved(entry) ? 'pi-bookmark-fill' : 'pi-bookmark'" aria-hidden="true"></i>
             {{ isSaved(entry) ? 'Guardado para más tarde' : 'Ver más tarde' }}
           </button>
+          <a *ngIf="isAnime" class="quiet-button" routerLink="/anime/seguimiento"
+             [queryParams]="{ q: titleDisplay(entry, selectedInfo?.title) }" (click)="closeTitle()">
+            <i class="pi pi-list" aria-hidden="true"></i> Seguimiento MAL
+          </a>
           <button *ngIf="canEdit" class="quiet-button" type="button" (click)="startEdit()">
             <i class="pi pi-pencil" aria-hidden="true"></i> Editar ficha
           </button>
@@ -158,11 +162,14 @@
         <p *ngIf="loadingDetails" role="status">Cargando información…</p>
         <p *ngIf="!loadingDetails && selectedInfo?.synopsis">{{ selectedInfo?.synopsis }}</p>
         <a *ngIf="selectedInfo?.sourceUrl as source"
-           class="metadata-source" [href]="source" target="_blank" rel="noopener noreferrer">Wikipedia · CC BY-SA</a>
+           class="metadata-source" [href]="source" target="_blank" rel="noopener noreferrer">{{ selectedInfo?.provider === 'mal' ? 'MyAnimeList' : 'Wikipedia · CC BY-SA' }}</a>
+        <ng-container *ngIf="selectedInfo?.provider === 'mal'">
+          <p *ngIf="selectedInfo?.rating as score" class="genre-list">MAL {{ score | number:'1.1-1' }}/10</p>
+        </ng-container>
         <p *ngIf="selectedInfo?.genres?.length" class="genre-list">{{ selectedInfo?.genres?.join(' · ') }}</p>
         </div>
         <p *ngIf="watchlistError" role="alert">{{ watchlistError }}</p>
-        <app-trakt [settings]="false" [category]="entry.category" [title]="titleDisplay(entry, selectedInfo?.title)"
+        <app-trakt *ngIf="!isAnime" [settings]="false" [category]="entry.category" [title]="titleDisplay(entry, selectedInfo?.title)"
                    [year]="selectedInfo?.year" [hasSynopsis]="!!selectedInfo?.synopsis"></app-trakt>
         <section class="series-progress" *ngIf="seriesGroups.length">
           <a *ngIf="!trackingBusy && !trackingError && nextUnwatched as next" class="quiet-button"
@@ -206,11 +213,11 @@
                     (click)="editImage = null; hasEditImage = false; coverInput.value = ''">Quitar portada personalizada</button>
             <ng-container *ngIf="isAnime">
               <div class="catalog-editor-search">
-                <label for="editor-anime-query">Coincidencia de AniList</label>
+                <label for="editor-anime-query">Coincidencia de MyAnimeList</label>
                 <input id="editor-anime-query" name="animeQuery" [(ngModel)]="animeQuery" maxlength="160">
                 <button type="button" class="quiet-button" [disabled]="searchingAnime || !animeQuery.trim()" (click)="searchAnime()">
                   <i class="pi" [ngClass]="searchingAnime ? 'pi-spin pi-spinner' : 'pi-search'" aria-hidden="true"></i>
-                  Buscar en AniList
+                  Buscar en MyAnimeList
                 </button>
               </div>
               <div class="catalog-editor-match" *ngIf="animeMatch as match">

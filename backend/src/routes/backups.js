@@ -67,7 +67,7 @@ function inspect(backup) {
     const entries = Object.entries(backup.overrides);
     if (entries.some(([name, value]) => !/^[a-f0-9]{64}\.json$/.test(name) || !object(value) ||
         (value.image !== undefined && !overrides.decodeImage(value.image)) ||
-        (value.match?.coverUrl !== undefined && !/^https:\/\/s\d+\.anilist\.co\//.test(value.match.coverUrl)))) return;
+        (value.match?.coverUrl !== undefined && !/^https:\/\/(?:cdn\.myanimelist\.net|s\d+\.anilist\.co)\//.test(value.match.coverUrl)))) return;
     return { counts: { ...counts, overrides: entries.length }, checksum: createHash('sha256').update(JSON.stringify(backup)).digest('hex') };
 }
 

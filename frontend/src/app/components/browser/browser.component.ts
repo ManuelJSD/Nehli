@@ -31,6 +31,8 @@ interface ContinueWatching extends WatchProgress {
 interface TitleInfo {
   title?: string;
   synopsis?: string;
+  rating?: number | null;
+  provider?: 'mal';
   sourceUrl?: string;
   coverUrl?: string;
   year?: number;
@@ -460,6 +462,7 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
         this.editSynopsis = data.synopsis || '';
         this.hasEditImage = data.hasImage;
         this.animeMatch = data.match;
+        if (data.previousAnimeTitle) this.animeQuery = data.previousAnimeTitle;
         this.editorBusy = false;
       },
       error: () => {
@@ -490,11 +493,11 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
       next: results => {
         this.animeResults = results;
         this.searchingAnime = false;
-        if (!results.length) this.editError = 'No se encontraron coincidencias en AniList.';
+        if (!results.length) this.editError = 'No se encontraron coincidencias en MyAnimeList.';
       },
       error: () => {
         this.searchingAnime = false;
-        this.editError = 'No se pudo consultar AniList.';
+        this.editError = 'No se pudo consultar MyAnimeList.';
       }
     });
   }
