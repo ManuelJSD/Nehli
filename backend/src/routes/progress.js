@@ -59,6 +59,13 @@ router.get('/series', requireCategory, async (req, res, next) => {
     try {
         const paths = (await titleFiles(req)).map(file => episodeKey(file.relPath));
         if (!paths.length) return res.json([]);
+        if (req.query.details === '1') {
+            const rows = await WatchProgress.findAll({
+                where: { account_id: req.user.id, episode_key: { [Op.in]: paths } },
+                attributes: [['episode_path', 'path'], 'position', 'duration', 'completed']
+            });
+            return res.json(rows);
+        }
         const watched = await WatchProgress.findAll({
             where: { account_id: req.user.id, completed: true, episode_key: { [Op.in]: paths } },
             attributes: ['episode_path']
