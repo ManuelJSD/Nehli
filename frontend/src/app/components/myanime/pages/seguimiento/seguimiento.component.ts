@@ -4,7 +4,11 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject } from '@
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
-import { AnimeStatus, AnimeTracking, MalAnime, MalService, MalStatus, animeStatuses } from 'src/app/services/mal.service';
+import { videoLink } from 'src/app/interfaces/catalog-navigation';
+import { AnimeStatus, AnimeTracking, MalAnime, MalCalendarEntry, MalService, MalStatus, animeStatuses } from 'src/app/services/mal.service';
+import { broadcastMonth, broadcastWeek } from './broadcast-week';
+
+type TrackingView = 'list' | 'search' | 'calendar' | 'suggestions';
 
 @Component({
   selector: 'app-anime-seguimiento',
@@ -22,12 +26,26 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   private offset = 0;
   readonly statuses = animeStatuses;
   readonly scores = Array.from({ length: 11 }, (_, i) => i);
+  readonly videoLink = videoLink;
+  readonly views = [
+    { id: 'list', label: 'Mi lista', heading: 'Mi lista de anime', icon: 'list' },
+    { id: 'calendar', label: 'Calendario', heading: 'Calendario de anime', icon: 'calendar' },
+    { id: 'suggestions', label: 'Para ti', heading: 'Recomendaciones para ti', icon: 'star' },
+    { id: 'search', label: 'Buscar anime', heading: 'Buscar en MyAnimeList', icon: 'search' }
+  ] as const;
   config?: MalStatus;
-  mode: 'list' | 'search' = 'list';
+  mode: TrackingView = 'list';
   filter: AnimeStatus | '' = '';
   query = '';
   searched = '';
   items: MalAnime[] = [];
+  week?: ReturnType<typeof broadcastWeek>;
+  month?: ReturnType<typeof broadcastMonth>;
+  calendarView = localStorage.getItem('nehli.calendarView') === 'month' ? 'month' : 'agenda';
+  monthOffset = 0;
+  selectedDay = 0;
+  readonly weekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  private calendarEntries: MalCalendarEntry[] = [];
   more = false;
   loading = false;
   loadingStatus = true;
@@ -39,6 +57,23 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   draft: AnimeTracking = { status: 'plan_to_watch', episodes: 0, score: 0 };
   editError = '';
   feedback = '';
+
+  get sectionTitle(): string {
+    return this.views.find(view => view.id === this.mode)?.heading ?? '';
+  }
+
+  setCalendarView(view: 'agenda' | 'month'): void {
+    this.calendarView = view;
+    localStorage.setItem('nehli.calendarView', view);
+  }
+
+  showMonth(offset: number): void {
+    this.monthOffset = offset;
+    this.month = broadcastMonth(this.calendarEntries, offset);
+    const today = this.month.days.findIndex(day => day.today);
+    const next = this.month.days.findIndex((day, index) => index >= today && day.airings.length > 0);
+    this.selectedDay = next >= 0 ? next : Math.max(0, today);
+  }
 
   get needsConfiguredAddress(): boolean {
     return Boolean(this.config?.redirectUri && new URL(this.config.redirectUri).origin !== window.location.origin);
@@ -108,7 +143,7 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
     }));
   }
 
-  changeMode(mode: 'list' | 'search'): void {
+  changeMode(mode: TrackingView): void {
     this.mode = mode;
     this.loadPage();
   }
@@ -129,13 +164,27 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
     this.editing = undefined;
     if (!append) {
       this.items = [];
+      this.week = undefined;
+      this.month = undefined;
+      this.calendarEntries = [];
       this.offset = 0;
       this.more = false;
     }
-    if (this.mode === 'search' && (this.searched.length < 2 || !this.config?.searchAvailable)) return;
-    if (this.mode === 'list' && !this.config?.username) return;
+    if (this.mode === 'search' ? this.searched.length < 2 || !this.config?.searchAvailable : !this.config?.username) return;
     this.loading = true;
-    const source = this.mode === 'list' ? this.mal.list(this.filter, this.offset) : this.mal.search(this.searched, this.offset);
+    if (this.mode === 'calendar') {
+      this.pageRequest = this.mal.calendar().pipe(finalize(() => this.loading = false)).subscribe({
+        next: entries => {
+          this.calendarEntries = entries;
+          this.week = broadcastWeek(entries);
+          this.showMonth(this.monthOffset);
+        },
+        error: error => this.pageError = this.message(error)
+      });
+      return;
+    }
+    const source = this.mode === 'list' ? this.mal.list(this.filter, this.offset) :
+      this.mode === 'suggestions' ? this.mal.suggestions(this.offset) : this.mal.search(this.searched, this.offset);
     this.pageRequest = source.pipe(finalize(() => this.loading = false)).subscribe({
       next: page => {
         const previous = new Set(this.items.map(item => item.id));
@@ -177,6 +226,7 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
         item.tracking = tracking;
         this.editing = undefined;
         this.feedback = 'Guardado en MyAnimeList: ' + item.title;
+        if (this.mode === 'suggestions') this.items = this.items.filter(result => result.id !== item.id);
         if (this.mode === 'list' && this.filter && this.filter !== tracking.status) this.loadPage();
       },
       error: error => {

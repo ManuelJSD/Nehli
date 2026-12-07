@@ -23,6 +23,10 @@ export interface MalAnime {
   format: string;
   tracking: AnimeTracking | null;
 }
+export interface MalCalendarEntry extends MalAnime {
+  broadcast: { day: string; time: string } | null;
+  localEpisode?: { category: string; title: string; name: string; relPath: string; number: number };
+}
 interface AnimePage { items: MalAnime[]; more: boolean; }
 export interface MalStatus { searchAvailable: boolean; redirectUri?: string; username?: string; }
 
@@ -38,5 +42,7 @@ export class MalService {
   list(status: AnimeStatus | '', offset: number) {
     return this.http.get<AnimePage>(this.url + '/list', { params: status ? { status, offset } : { offset } });
   }
+  calendar() { return this.http.get<MalCalendarEntry[]>(this.url + '/calendar'); }
+  suggestions(offset: number) { return this.http.get<AnimePage>(this.url + '/suggestions', { params: { offset } }); }
   save(id: number, entry: AnimeTracking) { return this.http.patch<AnimeTracking>(this.url + '/list/' + id, entry); }
 }

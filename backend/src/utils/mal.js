@@ -158,6 +158,42 @@ async function list(status, offset, token) {
     }));
 }
 
+async function suggestions(offset, token) {
+    const page = animeResults(await request('anime/suggestions', {
+        query: { offset, limit: pageSize, fields: fields + ',my_list_status' }, token
+    }));
+    return { ...page, items: page.items.filter(item => !item.tracking) };
+}
+
+function broadcastTime(broadcast) {
+    if (!['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].includes(broadcast?.day_of_the_week) ||
+        typeof broadcast.start_time !== 'string' || !/^(?:[01]\d|2[0-9]):[0-5]\d$/.test(broadcast.start_time)) return null;
+    return { day: broadcast.day_of_the_week, time: broadcast.start_time };
+}
+
+async function airingList(status, token) {
+    const entries = [];
+    const limit = 1000;
+    for (let offset = 0; ; offset += limit) {
+        const page = await request('users/@me/animelist', {
+            query: { status, offset, limit, fields: fields + ',list_status,status,broadcast' }, token
+        });
+        if (!Array.isArray(page?.data)) throw new MalError(502);
+        entries.push(...page.data.filter(({ node }) => node?.status === 'currently_airing'));
+        if (!page.paging?.next || !page.data.length) return entries;
+    }
+}
+
+async function calendar(token) {
+    const lists = await Promise.all(['watching', 'plan_to_watch'].map(status => airingList(status, token)));
+    const entries = new Map();
+    for (const entry of lists.flat()) {
+        if (!entries.has(entry.node.id)) entries.set(entry.node.id, entry);
+    }
+    const { items } = animeResults({ data: [...entries.values()] });
+    return items.map(item => ({ ...item, broadcast: broadcastTime(entries.get(item.id).node.broadcast) }));
+}
+
 async function update(id, values, token) {
     const result = listStatus(await request('anime/' + id + '/my_list_status', {
         token, body: { status: values.status, score: values.score, num_watched_episodes: values.episodes }
@@ -239,4 +275,4 @@ async function discover({ kind, year, season, genre, page }) {
     }));
 }
 
-module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, update, MalError };
+module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, calendar, update, MalError };

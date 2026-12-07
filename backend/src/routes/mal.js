@@ -175,6 +175,20 @@ router.get('/list', limit, (req, res) => {
     return withToken(req, res, token => mal.list(status, offset, token));
 });
 
+router.get('/calendar', limit, (req, res) => withToken(req, res, async token => {
+    const { calendarEpisodes } = require('../controllers/thumbnail');
+    const { canAccessCategory } = require('../utils/accessPolicy');
+    const entries = await mal.calendar(token);
+    const local = await calendarEpisodes(entries, category => canAccessCategory(req, category));
+    return entries.map(item => ({ ...item, localEpisode: local.get(item.id) }));
+}));
+
+router.get('/suggestions', limit, (req, res) => {
+    const offset = offsetFrom(req.query.offset);
+    if (offset === null) return res.sendStatus(400);
+    return withToken(req, res, token => mal.suggestions(offset, token));
+});
+
 router.patch('/list/:id', limit, (req, res) => {
     const id = Number(req.params.id);
     const { status, score, episodes } = req.body || {};

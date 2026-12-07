@@ -37,6 +37,93 @@ test('discovery and catalogue lookups use MyAnimeList IDs and metadata', async (
     assert.equal(calls.filter(url => url.pathname === '/v2/anime/ranking').length, 1);
 });
 
+test('calendar reads airing list entries across pages and suggestions exclude tracked titles', async () => {
+    const calls = [];
+    const watching = { status: 'watching', num_episodes_watched: 3 };
+    const planned = { status: 'plan_to_watch', num_episodes_watched: 0 };
+    const anime = (id, status, broadcast) => ({ id, title: 'Anime ' + id, status, broadcast });
+    const monday = { day_of_the_week: 'monday', start_time: '01:30' };
+    const mal = loadModule('../utils/mal', { '../models/malConnection': {}, '../config/mysql': {}, './malSettings': {} }, {
+        async fetch(url, options) {
+            assert.equal(options.headers.Authorization, 'Bearer fixture');
+            calls.push(url);
+            if (url.pathname === '/v2/anime/suggestions') {
+                assert.ok(url.searchParams.get('fields').includes('my_list_status'));
+                return Response.json({
+                    data: [
+                        { node: { ...anime(1), my_list_status: watching } },
+                        { node: anime(6) }
+                    ],
+                    paging: { next: 'more' }
+                });
+            }
+            assert.equal(url.pathname, '/v2/users/@me/animelist');
+            assert.ok(url.searchParams.get('fields').includes('broadcast'));
+            if (url.searchParams.get('status') === 'plan_to_watch') {
+                return Response.json({ data: [
+                    { node: anime(1, 'currently_airing', monday), list_status: planned },
+                    { node: anime(4, 'currently_airing', { day_of_the_week: 'friday', start_time: '24:05' }), list_status: planned }
+                ] });
+            }
+            if (url.searchParams.get('offset') === '1000') {
+                return Response.json({ data: [{ node: anime(3, 'currently_airing'), list_status: watching }] });
+            }
+            return Response.json({ data: [
+                { node: anime(1, 'currently_airing', monday), list_status: watching },
+                { node: anime(2, 'finished_airing', monday), list_status: watching },
+                { node: anime(5, 'not_yet_aired'), list_status: planned }
+            ], paging: { next: 'more' } });
+        }
+    });
+    const entries = await mal.calendar('fixture');
+    assert.deepEqual(Array.from(entries, item => item.id), [1, 3, 4]);
+    assert.equal(entries[0].tracking.episodes, 3);
+    assert.equal(entries[0].broadcast.day, 'monday');
+    assert.equal(entries[1].broadcast, null);
+    assert.equal(entries[2].broadcast.time, '24:05');
+    const page = await mal.suggestions(24, 'fixture');
+    assert.deepEqual(Array.from(page.items, item => item.id), [6]);
+    assert.equal(page.more, true);
+    assert.equal(calls.at(-1).searchParams.get('offset'), '24');
+});
+
+test('calendar links only an unambiguous episode with a matching MAL ID in accessible anime folders', async () => {
+    const video = name => ({ name: name + '.mkv', relPath: Buffer.from(name).toString('base64') });
+    const folder = (...names) => ({ videos: names.map(video), folders: {} });
+    const catalog = {
+        Anime: {
+            'Pinned title': folder('[Group] Serie - 04v2 [1080p]'),
+            'Cached title': { videos: [], folders: { 'Season 2': folder('Other Show S02E04') } },
+            'Multiple seasons': { videos: [], folders: { 'Season 1': folder('Show S01E04'), 'Season 2': folder('Show S02E02') } },
+            'Duplicate files': folder('Show S01E04', 'Show 1x04'),
+            'Double episode': folder('Show S01E04-E05'),
+            'Ambiguous A': folder('Show EP04'),
+            'Ambiguous B': folder('Show EP03'),
+            'No correspondence': folder('Show EP04')
+        },
+        Series: { 'Forbidden title': folder('Show EP04') }
+    };
+    const ids = { 'Pinned title': 1, 'Multiple seasons': 3, 'Duplicate files': 4, 'Double episode': 5, 'Ambiguous A': 6, 'Ambiguous B': 6 };
+    const thumbnail = loadModule('../controllers/thumbnail', {
+        'node:fs/promises': { realpath: async () => { throw new Error('No directory'); } },
+        './video': { onCatalogRefresh() {}, getVideos: async () => catalog },
+        '../utils/metadataCache': {
+            read: async (_format, key) => JSON.parse(key)[2] === 'Cached title' ? Buffer.from('{"id":2,"provider":"mal"}') : undefined
+        },
+        '../utils/metadataOverrides': {
+            read: async (_category, title) => ids[title] ? { match: { id: ids[title], provider: 'mal' } } : {}
+        },
+        '../utils/mal': {}
+    });
+    const entries = [1, 2, 3, 4, 5, 6, 7].map(id => ({ id, episodes: 12, tracking: { episodes: 3 } }));
+    assert.equal((await thumbnail.calendarEpisodes(entries, () => false)).size, 0);
+    const links = await thumbnail.calendarEpisodes(entries, category => category === 'Anime');
+    assert.equal(links.get(1).number, 4);
+    assert.equal(links.get(1).name, '[Group] Serie - 04v2 [1080p].mkv');
+    assert.equal(links.get(2).title, 'Cached title');
+    for (const id of [3, 4, 5, 6, 7]) assert.equal(links.get(id), undefined);
+});
+
 test('legacy matches retain the title as a hint without reusing the old ID or cover', async () => {
     const old = {
         title: 'Título editado', synopsis: 'Sinopsis manual',

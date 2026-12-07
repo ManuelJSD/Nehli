@@ -36,12 +36,13 @@
 
   <ng-container *ngIf="config?.searchAvailable">
     <div *ngIf="config?.username" class="views" role="group" aria-label="Vista de seguimiento">
-      <button type="button" [attr.aria-pressed]="mode === 'list'" [disabled]="saving" (click)="changeMode('list')">Mi lista</button>
-      <button type="button" [attr.aria-pressed]="mode === 'search'" [disabled]="saving" (click)="changeMode('search')">Buscar anime</button>
+      <button *ngFor="let view of views" type="button" [attr.aria-pressed]="mode === view.id" [disabled]="saving" (click)="changeMode(view.id)">
+        <i [class]="'pi pi-' + view.icon" aria-hidden="true"></i> {{ view.label }}
+      </button>
     </div>
 
     <header class="section-header">
-      <h2>{{ mode === 'list' ? 'Mi lista de anime' : 'Buscar en MyAnimeList' }}</h2>
+      <h2>{{ sectionTitle }}</h2>
       <span *ngIf="items.length">{{ items.length }} {{ items.length === 1 ? 'título' : 'títulos' }}</span>
     </header>
 
@@ -57,13 +58,112 @@
       </div>
     </form>
 
-    <p *ngIf="loading" role="status">Cargando títulos…</p>
-    <p *ngIf="pageError" class="notice" role="alert">{{ pageError }}</p>
-    <p *ngIf="!loading && !pageError && !items.length && (mode === 'list' || searched)" class="notice">
+    <p *ngIf="loading" role="status">{{ mode === 'calendar' ? 'Cargando calendario…' : 'Cargando títulos…' }}</p>
+    <p *ngIf="pageError" class="notice" role="alert">{{ pageError }}
+      <button *ngIf="mode === 'calendar' || mode === 'suggestions'" type="button" (click)="loadPage()">Reintentar</button>
+    </p>
+    <p *ngIf="mode === 'suggestions'" class="view-description">Sugerencias de MyAnimeList basadas en tu actividad.</p>
+    <p *ngIf="!loading && !pageError && !items.length && (mode === 'list' || (mode === 'search' && searched))" class="notice">
       {{ mode === 'list' ? 'No tienes anime en este estado.' : 'No se encontraron títulos.' }}
     </p>
+    <p *ngIf="mode === 'suggestions' && !loading && !pageError && !items.length" class="notice">
+      {{ more ? 'Ya tienes los títulos de esta página en tu lista. Puedes cargar más.' : 'Por ahora no hay sugerencias nuevas para ti.' }}
+    </p>
 
-    <ul class="anime-list">
+    <div *ngIf="week" class="views" role="group" aria-label="Formato del calendario">
+      <button type="button" [attr.aria-pressed]="calendarView === 'agenda'" (click)="setCalendarView('agenda')">Agenda</button>
+      <button type="button" [attr.aria-pressed]="calendarView === 'month'" (click)="setCalendarView('month')">Mes</button>
+    </div>
+    <section *ngIf="calendarView === 'agenda' && week as calendar" class="calendar" aria-label="Emisiones de la semana">
+      <div class="calendar-date">
+        <strong><i class="pi pi-calendar" aria-hidden="true"></i> {{ calendar.range }}</strong>
+        <span>Horario local · Series en emisión de tu lista</span>
+      </div>
+      <p *ngIf="!calendar.days.length && !calendar.unscheduled.length" class="notice">
+        No hay anime en emisión entre tus títulos «Viendo» y «Pendiente».
+      </p>
+      <section *ngFor="let day of calendar.days" class="calendar-day" [class.today]="day.today">
+        <h3>{{ day.label }} <span *ngIf="day.today">Hoy</span></h3>
+        <ul>
+          <li *ngFor="let airing of day.airings">
+            <time [attr.datetime]="airing.dateTime">{{ airing.time }}</time>
+            <ng-container *ngTemplateOutlet="calendarTitle; context: { $implicit: airing.anime }"></ng-container>
+          </li>
+        </ul>
+      </section>
+    </section>
+    <section *ngIf="calendarView === 'month' && month as current" class="calendar" aria-label="Emisiones del mes">
+      <div class="calendar-date month-header">
+        <button type="button" aria-label="Mes anterior" [disabled]="monthOffset === 0" (click)="showMonth(0)">
+          <i class="pi pi-chevron-left" aria-hidden="true"></i>
+        </button>
+        <strong aria-live="polite">{{ current.title }}</strong>
+        <button type="button" aria-label="Mes siguiente" [disabled]="monthOffset === 1" (click)="showMonth(1)">
+          <i class="pi pi-chevron-right" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p class="view-description">Emisiones previstas en hora local. El horario habitual de MyAnimeList puede cambiar.</p>
+      <div class="month-grid" role="group" aria-label="Días del mes">
+        <div *ngFor="let label of weekdays" class="month-weekday">{{ label }}</div>
+        <div *ngFor="let blank of current.leading" class="month-blank" aria-hidden="true"></div>
+        <button *ngFor="let day of current.days; let i = index" class="month-day" type="button"
+                [attr.aria-current]="day.today ? 'date' : null" [attr.aria-pressed]="selectedDay === i"
+                [attr.aria-label]="day.label + ', emisiones previstas: ' + day.airings.length" (click)="selectedDay = i">
+          <span>{{ day.date.getDate() }}</span>
+          <span *ngIf="day.airings.length" class="month-dot" aria-hidden="true"></span>
+          <span class="month-covers" aria-hidden="true">
+            <span *ngFor="let airing of day.airings.slice(0, 3)" class="month-cover" [class.planned]="airing.anime.tracking?.status === 'plan_to_watch'">
+              <img *ngIf="airing.anime.cover; else missingMonthCover" [src]="airing.anime.cover" alt="" loading="lazy" decoding="async">
+              <ng-template #missingMonthCover><i class="pi pi-image" aria-hidden="true"></i></ng-template>
+            </span>
+            <span *ngIf="day.airings.length > 3">+{{ day.airings.length - 3 }}</span>
+          </span>
+        </button>
+        <div *ngFor="let blank of current.trailing" class="month-blank" aria-hidden="true"></div>
+      </div>
+      <div class="month-legend"><span>Viendo</span><span>Pendiente</span></div>
+      <section *ngIf="current.days[selectedDay] as day" class="calendar-day" [class.today]="day.today">
+        <h3>{{ day.label }} <span *ngIf="day.today">Hoy</span></h3>
+        <p *ngIf="!day.airings.length" class="month-empty">Sin emisiones previstas.</p>
+        <ul>
+          <li *ngFor="let airing of day.airings">
+            <time [attr.datetime]="airing.dateTime">{{ airing.time }}</time>
+            <ng-container *ngTemplateOutlet="calendarTitle; context: { $implicit: airing.anime }"></ng-container>
+          </li>
+        </ul>
+      </section>
+    </section>
+    <ng-container *ngIf="week as calendar">
+      <section *ngIf="calendar.unscheduled.length" class="calendar-day unscheduled">
+        <h3>Sin horario en MyAnimeList</h3>
+        <ul>
+          <li *ngFor="let anime of calendar.unscheduled">
+            <ng-container *ngTemplateOutlet="calendarTitle; context: { $implicit: anime }"></ng-container>
+          </li>
+        </ul>
+      </section>
+    </ng-container>
+    <ng-template #calendarTitle let-anime>
+      <div class="calendar-anime">
+        <div class="cover">
+          <img *ngIf="anime.cover; else missingCalendarCover" [src]="anime.cover" alt="" loading="lazy" decoding="async">
+          <ng-template #missingCalendarCover><i class="pi pi-image" aria-hidden="true"></i></ng-template>
+        </div>
+        <div class="calendar-title">
+          <a [href]="'https://myanimelist.net/anime/' + anime.id" target="_blank" rel="noopener noreferrer">{{ anime.title }}</a>
+          <small *ngIf="anime.tracking">{{ statusLabel(anime.tracking.status) }}</small>
+        </div>
+        <ng-container *ngIf="anime.localEpisode as episode">
+          <a *ngIf="videoLink(episode.category, episode.title, episode) as link"
+             class="calendar-episode" [routerLink]="link.url" [queryParams]="link.params"
+             [attr.aria-label]="'Reproducir siguiente pendiente en Biblioteca: ' + anime.title + ', episodio ' + episode.number">
+            <i class="pi pi-play" aria-hidden="true"></i> Episodio {{ episode.number }} en Biblioteca
+          </a>
+        </ng-container>
+      </div>
+    </ng-template>
+
+    <ul *ngIf="mode !== 'calendar'" class="anime-list">
       <li *ngFor="let item of items">
         <div class="anime-row">
           <div class="cover">
