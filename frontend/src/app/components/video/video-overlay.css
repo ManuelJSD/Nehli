@@ -8,6 +8,27 @@
 .player-overlay button:focus-visible, .player-overlay select:focus-visible, .player-overlay summary:focus-visible {
   outline: 2px solid #a9cbff; outline-offset: 2px;
 }
+.seek-preview {
+  position: absolute; bottom: calc(var(--player-controls-height) + .35rem);
+  left: clamp(5.25rem, var(--preview-x), calc(100% - 5.25rem)); transform: translateX(-50%);
+  width: 10rem; overflow: hidden; border: 1px solid #536c90; border-radius: .55rem;
+  background: #101927f5; color: #eef4ff; text-align: center;
+}
+.seek-preview img { width: 100%; max-height: 6rem; object-fit: contain; display: block; }
+.seek-preview div { display: grid; gap: .15rem; padding: .3rem; font-size: .75rem; }
+.seek-preview span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c3d4eb; }
+.player-resume {
+  position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
+  padding: .5rem; pointer-events: auto; background: #070d18b3;
+}
+.player-resume > div {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: .45rem;
+  max-width: 100%; padding: .65rem; border: 1px solid #415d83; border-radius: .7rem; background: #121e31fa;
+}
+.player-resume button { min-height: 2.5rem; }
+.player-resume .resume-primary { background: #c6ddff; color: #11233d; border-color: #b7d3ff; }
+.player-resume .resume-primary:hover { background: #e0edff; }
+.player-restart { margin-bottom: .6rem; }
 .player-settings { position: absolute; inset: 0; pointer-events: none; }
 .player-settings-button {
   position: absolute; inset: .6rem .6rem auto auto; display: grid; place-items: center;

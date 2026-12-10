@@ -38,6 +38,10 @@ export class VideoService {
     return this.http.get<VideoMetadata>(`${this.apiUrl}/api/stream/metadata?path=${encodeURIComponent(path)}`);
   }
 
+  getSeekPreview(path: string, time: number) {
+    return this.http.get(this.apiUrl + '/api/stream/preview', { params: { path, time }, responseType: 'blob' });
+  }
+
   getVideoInfo(category: string, title: string): Observable<any> {
     return this.http.get<any>(`${this.apiUrl}/api/video/info?category=${encodeURIComponent(category)}&title=${encodeURIComponent(title)}`);
   }

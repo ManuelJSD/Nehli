@@ -1,203 +1,261 @@
 <div class="admin-page">
   <header class="admin-header">
-    <div>
-      <h1>Administración</h1>
-      <p>Gestiona las cuentas de Nehli y sus permisos.</p>
-    </div>
+    <span class="admin-heading-icon"><i class="pi pi-shield" aria-hidden="true"></i></span>
+    <h1>Administración</h1>
   </header>
 
-  <div class="overview" *ngIf="!loading && !error">
-    <div><i class="pi pi-users" aria-hidden="true"></i><strong>{{ accounts.length }}</strong><span>Cuentas registradas</span></div>
-    <div><i class="pi pi-shield" aria-hidden="true"></i><strong>{{ adminCount }}</strong><span>Administradores</span></div>
-    <div><i class="pi pi-user" aria-hidden="true"></i><strong>{{ accounts.length - adminCount }}</strong><span>Usuarios</span></div>
-  </div>
+  <div class="admin-layout">
+    <nav class="admin-nav" aria-label="Secciones de administración">
+      @for (item of sections; track item.id) {
+        <a routerLink="/admin" [fragment]="item.id" [attr.aria-current]="section === item.id ? 'page' : null">
+          <i [class]="'pi pi-' + item.icon" aria-hidden="true"></i><span>{{ item.title }}</span>
+        </a>
+      }
+    </nav>
 
-  <section class="account-panel review-panel" aria-labelledby="approval-heading">
-    <div class="panel-header">
-      <div>
-        <h2 id="approval-heading">Aprobación de registros</h2>
-        <p *ngIf="accessSettings">{{ accessSettings.approvalRequired ? 'Las cuentas nuevas necesitan aprobación.' : 'Las cuentas nuevas se activan al registrarse.' }}</p>
-      </div>
-      <button *ngIf="accessSettings as settings" type="button" class="action secondary"
-              [disabled]="accessBusy" (click)="setApproval(!settings.approvalRequired)">
-        {{ settings.approvalRequired ? 'Desactivar aprobación' : 'Exigir aprobación' }}
-      </button>
-      <button *ngIf="!accessSettings && !accessBusy" type="button" class="action secondary" (click)="loadAccessSettings()">Reintentar</button>
-    </div>
-    <p *ngIf="accessError" class="panel-message" role="alert">{{ accessError }}</p>
-  </section>
-
-  <section class="account-panel" aria-labelledby="accounts-heading">
-    <div class="panel-header">
-      <h2 id="accounts-heading">Cuentas</h2>
-      <div class="account-filters" *ngIf="!loading && !error">
-        <input type="search" placeholder="Buscar usuario" aria-label="Buscar usuario" [(ngModel)]="query">
-        <select aria-label="Filtrar por rol" [(ngModel)]="filter">
-          <option value="all">Todos los roles</option>
-          <option value="admin">Administradores</option>
-          <option value="user">Usuarios</option>
-        </select>
-      </div>
-    </div>
-
-    <p class="panel-message" *ngIf="loading" role="status">Cargando cuentas…</p>
-    <div class="panel-message" *ngIf="error" role="alert">
-      <p>{{ error }}</p><button type="button" class="action secondary" (click)="load()">Reintentar</button>
-    </div>
-    <p class="panel-message" *ngIf="status" role="status">{{ status }}</p>
-    <ng-container *ngIf="!loading && !error">
-      <div class="table-shell" *ngIf="visibleAccounts.length; else empty">
-        <table role="table" aria-labelledby="accounts-heading">
-          <thead role="rowgroup"><tr role="row"><th scope="col">Usuario</th><th scope="col">Rol</th><th scope="col">Registro</th><th scope="col">Acciones</th></tr></thead>
-          <tbody role="rowgroup">
-            <tr role="row" *ngFor="let account of visibleAccounts">
-              <th role="rowheader" scope="row">{{ account.username }} <small *ngIf="account.id === accountId">Tu cuenta</small><small *ngIf="account.role === 'user' && accessSettings?.accounts?.[account.id]?.pending">Pendiente de aprobación</small></th>
-              <td role="cell"><span class="role" [class.role-admin]="account.role === 'admin'">{{ account.role === 'admin' ? 'Administrador' : 'Usuario' }}</span></td>
-              <td role="cell"><time [attr.datetime]="account.createdAt">{{ account.createdAt | date:'dd/MM/yyyy' }}</time></td>
-              <td role="cell">
-                <button *ngIf="account.id !== accountId" class="action secondary" type="button" (click)="requestRole(account)"
-                        [attr.aria-label]="'Cambiar rol de ' + account.username">Cambiar rol</button>
-                <ng-container *ngIf="account.role === 'user' && accessSettings">
-                  <button *ngIf="accessSettings.accounts[account.id]?.pending" type="button" class="action primary"
-                          [disabled]="accessBusy" (click)="approve(account)">Aprobar cuenta</button>
-                  <button type="button" class="action secondary" [disabled]="accessBusy"
-                          (click)="editCategories(account)">Permisos</button>
-                </ng-container>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <ng-template #empty><p class="panel-message">No hay cuentas que coincidan con los filtros.</p></ng-template>
-    </ng-container>
-  </section>
-
-  <section class="account-panel review-panel" aria-labelledby="invite-heading">
-    <div class="panel-header"><h2 id="invite-heading">Invitaciones</h2></div>
-    <p class="panel-message">Crea un enlace de un solo uso para un correo concreto. Caduca a los siete días.</p>
-    <form class="account-filters review-filters" #inviteForm="ngForm" (ngSubmit)="createInvite()">
-      <input type="email" name="inviteEmail" aria-label="Correo de la persona invitada"
-             placeholder="Correo de la persona invitada" [(ngModel)]="inviteEmail" email required>
-      <button type="submit" class="action primary" [disabled]="inviteForm.invalid || inviteBusy">Crear invitación</button>
-    </form>
-    <div class="account-filters review-filters" *ngIf="inviteUrl">
-      <input class="invite-url" type="url" readonly [value]="inviteUrl" aria-label="Enlace de invitación" #inviteLink>
-      <button type="button" class="action secondary" (click)="inviteLink.focus(); inviteLink.select()">Seleccionar enlace</button>
-    </div>
-    <p class="panel-message" *ngIf="inviteError" role="alert">{{ inviteError }}</p>
-    <ul class="review-list" *ngIf="invites.length">
-      <li *ngFor="let invite of invites">
-        <div class="review-title"><strong>{{ invite.email }}</strong><small>Caduca el {{ invite.expiresAt | date:'dd/MM/yyyy' }}</small></div>
-        <button *ngIf="revokeTarget !== invite.id" type="button" class="action secondary" [disabled]="inviteBusy"
-                (click)="revokeTarget = invite.id">Revocar</button>
-        <div class="dialog-actions" *ngIf="revokeTarget === invite.id">
-          <button type="button" class="action secondary" [disabled]="inviteBusy" (click)="revokeTarget = undefined">Cancelar</button>
-          <button type="button" class="action primary" [disabled]="inviteBusy" (click)="revokeInvite(invite.id)">Confirmar revocación</button>
+    <div class="admin-body">
+      <section *ngIf="section === 'resumen'" class="admin-workspace" aria-labelledby="admin-summary">
+        <h2 class="workspace-heading" id="admin-summary">Resumen</h2>
+        <div class="overview" *ngIf="!loading && !error">
+          <div><i class="pi pi-users" aria-hidden="true"></i><strong>{{ accounts.length }}</strong><span>Cuentas registradas</span></div>
+          <div><i class="pi pi-shield" aria-hidden="true"></i><strong>{{ adminCount }}</strong><span>Administradores</span></div>
+          <div *ngIf="accessSettings"><i class="pi pi-clock" aria-hidden="true"></i><strong>{{ pendingCount }}</strong><span>Registros pendientes</span></div>
         </div>
-      </li>
-    </ul>
-  </section>
+        <nav class="admin-shortcuts" aria-label="Accesos rápidos">
+          <a routerLink="/admin" fragment="usuarios"><i class="pi pi-users" aria-hidden="true"></i><span><strong>Gestionar accesos</strong><small>Cuentas, aprobación e invitaciones</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
+          <a routerLink="/admin" fragment="biblioteca"><i class="pi pi-video" aria-hidden="true"></i><span><strong>Gestionar la biblioteca</strong><small>Preparar vídeos, revisar fichas y reescanear</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
+          <a routerLink="/admin" fragment="musica"><i class="pi pi-volume-up" aria-hidden="true"></i><span><strong>Gestionar música</strong><small>Importaciones y archivos</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
+          <a routerLink="/admin" fragment="sistema"><i class="pi pi-server" aria-hidden="true"></i><span><strong>Revisar el servidor</strong><small>Almacenamiento, conversiones y copias</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
+        </nav>
+      </section>
 
-  <section class="account-panel review-panel" aria-labelledby="scanner-heading">
-    <div class="panel-header"><h2 id="scanner-heading">Estado de la biblioteca</h2></div>
-    <p *ngIf="scanError" class="panel-message" role="alert">{{ scanError }}</p>
-    <ul class="review-list" *ngIf="scans as current">
-      <li *ngFor="let kind of scanKinds">
-        <div class="review-title">
-          <strong>{{ kind === 'video' ? 'Vídeo' : 'Música' }}</strong>
-          <small *ngIf="!current[kind].available">Carpeta inaccesible</small>
-          <small *ngIf="current[kind].scanning" role="status">Escaneando…</small>
-          <small *ngIf="current[kind].failed && current[kind].available">El último escaneo falló</small>
-          <small *ngIf="current[kind].lastScan">Último escaneo: {{ current[kind].lastScan | date:'dd/MM/yyyy HH:mm' }} · {{ current[kind].files }} archivos · {{ current[kind].added }} añadidos</small>
-        </div>
-        <button class="action secondary" type="button" (click)="startScan(kind)"
-                [disabled]="!current[kind].available || current[kind].scanning">Reescanear {{ kind === 'video' ? 'vídeo' : 'música' }}</button>
-      </li>
-    </ul>
-  </section>
-
-  <section class="account-panel review-panel" aria-labelledby="health-heading">
-    <div class="panel-header"><h2 id="health-heading">Estado del servidor</h2></div>
-    <p *ngIf="healthError" class="panel-message" role="alert">{{ healthError }}</p>
-    <ul class="review-list" *ngIf="health as info">
-      <li *ngFor="let kind of scanKinds">
-        <div class="review-title">
-          <strong>Disco de {{ kind === 'video' ? 'Vídeo' : 'Música' }}</strong>
-          <small *ngIf="info.disks[kind] as disk; else unavailable">{{ formatStorage(disk.free) }} libres de {{ formatStorage(disk.total) }}</small>
-          <ng-template #unavailable><small>No disponible</small></ng-template>
-        </div>
-      </li>
-      <li><div class="review-title"><strong>Cachés</strong>
-        <small>Segmentos {{ formatStorage(info.caches.segments) }} · Metadatos {{ formatStorage(info.caches.metadata) }} · Índices {{ formatStorage(info.caches.index) }}</small>
-      </div></li>
-      <li><div class="review-title"><strong>Conversiones en curso</strong>
-        <small>Vídeo {{ info.videoConversions }} · Música {{ info.musicConversions }} · YouTube {{ info.youtubeConversions }}</small>
-      </div></li>
-      <li *ngIf="info.recent.length"><div class="review-title"><strong>Fallos recientes de importación</strong>
-        <ul>
-          <li *ngFor="let item of info.recent">
-            <a [href]="item.url" rel="noopener noreferrer" target="_blank">Abrir en YouTube</a>
-            <small>{{ item.message }}<ng-container *ngIf="item.failures"> · {{ item.failures }} pistas fallidas</ng-container></small>
-          </li>
-        </ul>
-      </div></li>
-    </ul>
-  </section>
-
-  <app-music-import #musicImport (imported)="musicFiles.load()"></app-music-import>
-  <app-music-files #musicFiles (changed)="musicImport.loadFolders()"></app-music-files>
-  <app-backup-panel></app-backup-panel>
-
-  <app-mal-settings></app-mal-settings>
-
-  <section id="review" #catalogReview class="account-panel review-panel" aria-labelledby="admin-catalog">
-    <div class="panel-header">
-      <div>
-        <h2 id="admin-catalog">Fichas por revisar</h2>
-        <p *ngIf="review">{{ review.entries.length }} de {{ review.total }} títulos requieren atención.</p>
-      </div>
-      <button type="button" class="action secondary" [disabled]="reviewLoading" (click)="loadReview()">
-        <i class="pi" [ngClass]="reviewLoading ? 'pi-spin pi-spinner' : 'pi-refresh'" aria-hidden="true"></i>
-        {{ reviewLoading ? 'Revisando…' : review ? 'Actualizar revisión' : 'Revisar Biblioteca' }}
-      </button>
-    </div>
-    <p class="panel-message" *ngIf="reviewError" role="alert">{{ reviewError }}</p>
-    <p class="panel-message" *ngIf="reviewLoading" role="status">Comprobando las fichas guardadas…</p>
-    <ng-container *ngIf="review && !reviewLoading">
-      <div class="account-filters review-filters" *ngIf="review.entries.length">
-        <input type="search" placeholder="Buscar título" aria-label="Buscar título" [(ngModel)]="reviewQuery" (ngModelChange)="reviewPage = 0">
-        <select aria-label="Filtrar fichas por problema" [(ngModel)]="reviewFilter" (ngModelChange)="reviewPage = 0">
-          <option value="all">Todos los estados</option>
-          <option value="synopsis">Sin sinopsis</option>
-          <option value="cover">Sin portada propia</option>
-          <option value="match">Sin coincidencia fiable</option>
-          <option value="pending">Pendiente de comprobar</option>
-        </select>
-      </div>
-      <p class="panel-message" *ngIf="!reviewPageEntries.length">
-        {{ review.entries.length ? 'No hay fichas que coincidan con los filtros.' : 'No hay fichas por revisar.' }}
-      </p>
-      <ul class="review-list" *ngIf="reviewPageEntries.length">
-        <li *ngFor="let entry of reviewPageEntries">
-          <div class="review-title">
-            <strong>{{ entry.title }}</strong>
-            <small>{{ entry.category }}</small>
-            <div class="review-issues">
-              <span class="role" [class.review-pending]="issue === 'pending'" *ngFor="let issue of entry.issues">{{ issueLabels[issue] }}</span>
+      <section *ngIf="visited.has('usuarios')" [hidden]="section !== 'usuarios'" class="admin-workspace" aria-labelledby="workspace-usuarios">
+        <h2 class="workspace-heading" id="workspace-usuarios">Usuarios</h2>
+        <section class="account-panel" aria-labelledby="accounts-heading">
+          <div class="panel-header">
+            <h2 id="accounts-heading">Cuentas</h2>
+            <div class="account-filters" *ngIf="!loading && !error">
+              <input type="search" placeholder="Buscar usuario" aria-label="Buscar usuario" [(ngModel)]="query">
+              <select aria-label="Filtrar por rol" [(ngModel)]="filter">
+                <option value="all">Todos los roles</option>
+                <option value="admin">Administradores</option>
+                <option value="user">Usuarios</option>
+              </select>
             </div>
           </div>
-          <a class="action secondary" routerLink="/browser" [queryParams]="{ reviewCategory: entry.category, reviewTitle: entry.title }"
-             [attr.aria-label]="'Editar ficha de ' + entry.title">Editar ficha</a>
-        </li>
-      </ul>
-      <div class="review-pagination" *ngIf="reviewResults.length > reviewPageSize">
-        <button type="button" class="action secondary" [disabled]="reviewPage === 0" (click)="reviewPage = reviewPage - 1">Anterior</button>
-        <span aria-live="polite">Página {{ reviewPage + 1 }}</span>
-        <button type="button" class="action secondary" [disabled]="(reviewPage + 1) * reviewPageSize >= reviewResults.length"
-                (click)="reviewPage = reviewPage + 1">Siguiente</button>
-      </div>
-    </ng-container>
-  </section>
+
+          <p class="panel-message" *ngIf="loading" role="status">Cargando cuentas…</p>
+          <div class="panel-message" *ngIf="error" role="alert">
+            <p>{{ error }}</p><button type="button" class="action secondary" (click)="load()">Reintentar</button>
+          </div>
+          <p class="panel-message" *ngIf="status" role="status">{{ status }}</p>
+          <ng-container *ngIf="!loading && !error">
+            <div class="table-shell" *ngIf="visibleAccounts.length; else empty">
+              <table role="table" aria-labelledby="accounts-heading">
+                <thead role="rowgroup"><tr role="row"><th scope="col">Usuario</th><th scope="col">Rol</th><th scope="col">Registro</th><th scope="col">Acciones</th></tr></thead>
+                <tbody role="rowgroup">
+                  <tr role="row" *ngFor="let account of visibleAccounts">
+                    <th role="rowheader" scope="row">{{ account.username }} <small *ngIf="account.id === accountId">Tu cuenta</small><small *ngIf="account.role === 'user' && accessSettings?.accounts?.[account.id]?.pending">Pendiente de aprobación</small></th>
+                    <td role="cell"><span class="role" [class.role-admin]="account.role === 'admin'">{{ account.role === 'admin' ? 'Administrador' : 'Usuario' }}</span></td>
+                    <td role="cell"><time [attr.datetime]="account.createdAt">{{ account.createdAt | date:'dd/MM/yyyy' }}</time></td>
+                    <td role="cell">
+                      <button *ngIf="account.id !== accountId" class="action secondary" type="button" (click)="requestRole(account)"
+                              [attr.aria-label]="'Cambiar rol de ' + account.username">Cambiar rol</button>
+                      <ng-container *ngIf="account.role === 'user' && accessSettings">
+                        <button *ngIf="accessSettings.accounts[account.id]?.pending" type="button" class="action primary"
+                                [disabled]="accessBusy" (click)="approve(account)">Aprobar cuenta</button>
+                        <button type="button" class="action secondary" [disabled]="accessBusy"
+                                (click)="editCategories(account)">Permisos</button>
+                      </ng-container>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <ng-template #empty><p class="panel-message">No hay cuentas que coincidan con los filtros.</p></ng-template>
+          </ng-container>
+        </section>
+
+        <section class="account-panel review-panel" aria-labelledby="approval-heading">
+          <div class="panel-header">
+            <div>
+              <h2 id="approval-heading">Aprobación de registros</h2>
+              <p *ngIf="accessSettings">{{ accessSettings.approvalRequired ? 'Las cuentas nuevas necesitan aprobación.' : 'Las cuentas nuevas se activan al registrarse.' }}</p>
+            </div>
+            <button *ngIf="accessSettings as settings" type="button" class="action secondary"
+                    [disabled]="accessBusy" (click)="setApproval(!settings.approvalRequired)">
+              {{ settings.approvalRequired ? 'Desactivar aprobación' : 'Exigir aprobación' }}
+            </button>
+            <button *ngIf="!accessSettings && !accessBusy" type="button" class="action secondary" (click)="loadAccessSettings()">Reintentar</button>
+          </div>
+          <p *ngIf="accessError" class="panel-message" role="alert">{{ accessError }}</p>
+        </section>
+
+        <section class="account-panel review-panel" aria-labelledby="invite-heading">
+          <div class="panel-header"><h2 id="invite-heading">Invitaciones</h2></div>
+          <p class="panel-message">Crea un enlace de un solo uso para un correo concreto. Caduca a los siete días.</p>
+          <form class="account-filters review-filters" #inviteForm="ngForm" (ngSubmit)="createInvite()">
+            <input type="email" name="inviteEmail" aria-label="Correo de la persona invitada"
+                   placeholder="Correo de la persona invitada" [(ngModel)]="inviteEmail" email required>
+            <button type="submit" class="action primary" [disabled]="inviteForm.invalid || inviteBusy">Crear invitación</button>
+          </form>
+          <div class="account-filters review-filters" *ngIf="inviteUrl">
+            <input class="invite-url" type="url" readonly [value]="inviteUrl" aria-label="Enlace de invitación" #inviteLink>
+            <button type="button" class="action secondary" (click)="inviteLink.focus(); inviteLink.select()">Seleccionar enlace</button>
+          </div>
+          <p class="panel-message" *ngIf="inviteError" role="alert">{{ inviteError }}</p>
+          <ul class="review-list" *ngIf="invites.length">
+            <li *ngFor="let invite of invites">
+              <div class="review-title"><strong>{{ invite.email }}</strong><small>Caduca el {{ invite.expiresAt | date:'dd/MM/yyyy' }}</small></div>
+              <button *ngIf="revokeTarget !== invite.id" type="button" class="action secondary" [disabled]="inviteBusy"
+                      (click)="revokeTarget = invite.id">Revocar</button>
+              <div class="dialog-actions" *ngIf="revokeTarget === invite.id">
+                <button type="button" class="action secondary" [disabled]="inviteBusy" (click)="revokeTarget = undefined">Cancelar</button>
+                <button type="button" class="action primary" [disabled]="inviteBusy" (click)="revokeInvite(invite.id)">Confirmar revocación</button>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </section>
+
+      <section *ngIf="visited.has('biblioteca')" [hidden]="section !== 'biblioteca'" class="admin-workspace" aria-labelledby="workspace-biblioteca">
+        <h2 class="workspace-heading" id="workspace-biblioteca">Biblioteca</h2>
+        <app-video-preparation></app-video-preparation>
+
+        <section id="review" #catalogReview class="account-panel review-panel" aria-labelledby="admin-catalog">
+          <div class="panel-header">
+            <div>
+              <h2 id="admin-catalog">Fichas por revisar</h2>
+              <p *ngIf="review">{{ review.entries.length }} de {{ review.total }} títulos requieren atención.</p>
+            </div>
+            <button type="button" class="action secondary" [disabled]="reviewLoading" (click)="loadReview()">
+              <i class="pi" [ngClass]="reviewLoading ? 'pi-spin pi-spinner' : 'pi-refresh'" aria-hidden="true"></i>
+              {{ reviewLoading ? 'Revisando…' : review ? 'Actualizar revisión' : 'Revisar Biblioteca' }}
+            </button>
+          </div>
+          <p class="panel-message" *ngIf="reviewError" role="alert">{{ reviewError }}</p>
+          <p class="panel-message" *ngIf="reviewLoading" role="status">Comprobando las fichas guardadas…</p>
+          <ng-container *ngIf="review && !reviewLoading">
+            <div class="account-filters review-filters" *ngIf="review.entries.length">
+              <input type="search" placeholder="Buscar título" aria-label="Buscar título" [(ngModel)]="reviewQuery" (ngModelChange)="reviewPage = 0">
+              <select aria-label="Filtrar fichas por problema" [(ngModel)]="reviewFilter" (ngModelChange)="reviewPage = 0">
+                <option value="all">Todos los estados</option>
+                <option value="synopsis">Sin sinopsis</option>
+                <option value="cover">Sin portada propia</option>
+                <option value="match">Sin coincidencia fiable</option>
+                <option value="pending">Pendiente de comprobar</option>
+              </select>
+            </div>
+            <p class="panel-message" *ngIf="!reviewPageEntries.length">
+              {{ review.entries.length ? 'No hay fichas que coincidan con los filtros.' : 'No hay fichas por revisar.' }}
+            </p>
+            <ul class="review-list" *ngIf="reviewPageEntries.length">
+              <li *ngFor="let entry of reviewPageEntries">
+                <div class="review-title">
+                  <strong>{{ entry.title }}</strong>
+                  <small>{{ entry.category }}</small>
+                  <div class="review-issues">
+                    <span class="role" [class.review-pending]="issue === 'pending'" *ngFor="let issue of entry.issues">{{ issueLabels[issue] }}</span>
+                  </div>
+                </div>
+                <a class="action secondary" routerLink="/browser" [queryParams]="{ reviewCategory: entry.category, reviewTitle: entry.title }"
+                   [attr.aria-label]="'Editar ficha de ' + entry.title">Editar ficha</a>
+              </li>
+            </ul>
+            <div class="review-pagination" *ngIf="reviewResults.length > reviewPageSize">
+              <button type="button" class="action secondary" [disabled]="reviewPage === 0" (click)="reviewPage = reviewPage - 1">Anterior</button>
+              <span aria-live="polite">Página {{ reviewPage + 1 }}</span>
+              <button type="button" class="action secondary" [disabled]="(reviewPage + 1) * reviewPageSize >= reviewResults.length"
+                      (click)="reviewPage = reviewPage + 1">Siguiente</button>
+            </div>
+          </ng-container>
+        </section>
+
+        <section class="account-panel review-panel" aria-labelledby="scanner-heading">
+          <div class="panel-header"><h2 id="scanner-heading">Estado de la biblioteca</h2></div>
+          <p *ngIf="scanError" class="panel-message" role="alert">{{ scanError }}</p>
+          <ul class="review-list" *ngIf="scans as current">
+            <li *ngFor="let kind of scanKinds">
+              <div class="review-title">
+                <strong>{{ kind === 'video' ? 'Vídeo' : 'Música' }}</strong>
+                <small *ngIf="!current[kind].available">Carpeta inaccesible</small>
+                <small *ngIf="current[kind].scanning" role="status">Escaneando…</small>
+                <small *ngIf="current[kind].failed && current[kind].available">El último escaneo falló</small>
+                <small *ngIf="current[kind].lastScan">Último escaneo: {{ current[kind].lastScan | date:'dd/MM/yyyy HH:mm' }} · {{ current[kind].files }} archivos · {{ current[kind].added }} añadidos</small>
+              </div>
+              <button class="action secondary" type="button" (click)="startScan(kind)"
+                      [disabled]="!current[kind].available || current[kind].scanning">Reescanear {{ kind === 'video' ? 'vídeo' : 'música' }}</button>
+            </li>
+          </ul>
+        </section>
+      </section>
+
+      <section *ngIf="visited.has('musica')" [hidden]="section !== 'musica'" class="admin-workspace" aria-labelledby="workspace-musica">
+        <h2 class="workspace-heading" id="workspace-musica">Música</h2>
+        <app-music-import #musicImport (imported)="musicFiles.load()"></app-music-import>
+
+        <app-music-files #musicFiles (changed)="musicImport.loadFolders()"></app-music-files>
+      </section>
+
+      <section *ngIf="visited.has('integraciones')" [hidden]="section !== 'integraciones'" class="admin-workspace" aria-labelledby="workspace-integraciones">
+        <h2 class="workspace-heading" id="workspace-integraciones">Integraciones</h2>
+        <app-mal-settings></app-mal-settings>
+      </section>
+
+      <section *ngIf="visited.has('sistema')" [hidden]="section !== 'sistema'" class="admin-workspace" aria-labelledby="workspace-sistema">
+        <h2 class="workspace-heading" id="workspace-sistema">Sistema</h2>
+        <section class="account-panel review-panel" aria-labelledby="health-heading">
+          <div class="panel-header"><h2 id="health-heading">Estado del servidor</h2></div>
+          <p *ngIf="healthError" class="panel-message" role="alert">{{ healthError }}</p>
+          <div class="hardware-grid" *ngIf="health?.hardware as hardware">
+            <section aria-labelledby="cpu-heading">
+              <h3 id="cpu-heading"><i class="pi pi-chart-bar" aria-hidden="true"></i> CPU</h3>
+              <strong>{{ hardware.cpu.percent === null ? '—' : hardware.cpu.percent + ' %' }}</strong>
+              <progress *ngIf="hardware.cpu.percent !== null" [value]="hardware.cpu.percent" max="100" aria-label="Uso de CPU"></progress>
+              <small *ngIf="hardware.cpu.cores">{{ hardware.cpu.cores }} {{ hardware.cpu.cores === 1 ? 'núcleo lógico' : 'núcleos lógicos' }}</small>
+            </section>
+            <section aria-labelledby="ram-heading">
+              <h3 id="ram-heading"><i class="pi pi-server" aria-hidden="true"></i> RAM</h3>
+              <strong>{{ hardware.ram.percent === null ? '—' : hardware.ram.percent + ' %' }}</strong>
+              <progress *ngIf="hardware.ram.percent !== null" [value]="hardware.ram.percent" max="100" aria-label="Uso de RAM"></progress>
+              <small>{{ formatStorage(hardware.ram.used) }} en uso de {{ formatStorage(hardware.ram.total) }}</small>
+            </section>
+            <section aria-labelledby="temperature-heading">
+              <h3 id="temperature-heading"><i class="pi pi-sun" aria-hidden="true"></i> Temperatura de CPU</h3>
+              <strong *ngIf="hardware.temperature !== null; else noSensor">{{ hardware.temperature | number:'1.0-1' }} °C</strong>
+              <ng-template #noSensor><small>Sensor no disponible</small></ng-template>
+            </section>
+          </div>
+          <ul class="review-list" *ngIf="health as info">
+            <li *ngFor="let kind of scanKinds">
+              <div class="review-title">
+                <strong>Disco de {{ kind === 'video' ? 'Vídeo' : 'Música' }}</strong>
+                <small *ngIf="info.disks[kind] as disk; else unavailable">{{ formatStorage(disk.free) }} libres de {{ formatStorage(disk.total) }}</small>
+                <ng-template #unavailable><small>No disponible</small></ng-template>
+              </div>
+            </li>
+            <li><div class="review-title"><strong>Cachés</strong>
+              <small>Segmentos {{ formatStorage(info.caches.segments) }} · Metadatos {{ formatStorage(info.caches.metadata) }} · Índices {{ formatStorage(info.caches.index) }}</small>
+            </div></li>
+            <li><div class="review-title"><strong>Conversiones en curso</strong>
+              <small>Vídeo {{ info.videoConversions }} · Música {{ info.musicConversions }} · YouTube {{ info.youtubeConversions }}</small>
+            </div></li>
+            <li *ngIf="info.recent.length"><div class="review-title"><strong>Fallos recientes de importación</strong>
+              <ul>
+                <li *ngFor="let item of info.recent">
+                  <a [href]="item.url" rel="noopener noreferrer" target="_blank">Abrir en YouTube</a>
+                  <small>{{ item.message }}<ng-container *ngIf="item.failures"> · {{ item.failures }} pistas fallidas</ng-container></small>
+                </li>
+              </ul>
+            </div></li>
+          </ul>
+        </section>
+
+        <app-backup-panel></app-backup-panel>
+      </section>
+
+    </div>
+  </div>
 </div>
 
 <dialog #roleDialog class="role-dialog" aria-labelledby="role-heading" (cancel)="saving ? $event.preventDefault() : undefined">

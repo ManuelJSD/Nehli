@@ -1,21 +1,37 @@
-import { ChangeDetectionStrategy, AfterViewInit, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { AccessSettings, AccountAccessService, CategoryPolicy, Invite } from '../../services/account-access.service';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, EMPTY, exhaustMap, Subscription, timer } from 'rxjs';
 import { AccountRole, AdminAccount, AdminService, CatalogReview, ReviewIssue, ScanStatus, ServerHealth } from '../../services/admin.service';
 import { LoginService } from '../../services/login.service';
 
+const sections = [
+  { id: 'resumen', title: 'Resumen', icon: 'th-large' },
+  { id: 'usuarios', title: 'Usuarios', icon: 'users' },
+  { id: 'biblioteca', title: 'Biblioteca', icon: 'video' },
+  { id: 'musica', title: 'Música', icon: 'volume-up' },
+  { id: 'integraciones', title: 'Integraciones', icon: 'link' },
+  { id: 'sistema', title: 'Sistema', icon: 'server' }
+] as const;
+type AdminSection = typeof sections[number]['id'];
+
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
   standalone: false,
   selector: 'app-admin',
   templateUrl: './admin.component.html',
-  styleUrls: ['./admin.component.css']
+  styleUrls: ['./admin.component.css', './admin-shell.css']
 })
-export class AdminComponent implements OnInit, OnDestroy, AfterViewInit {
+export class AdminComponent implements OnInit, OnDestroy {
+  readonly sections = sections;
+  section: AdminSection = 'resumen';
+  readonly visited = new Set<AdminSection>();
+  private readonly routeRequests = new Subscription();
+  private polling = new Subscription();
+  private reviewFrame?: number;
   @ViewChild('roleDialog', { static: true }) private roleDialog!: ElementRef<HTMLDialogElement>;
 
-  @ViewChild('catalogReview', { static: true }) private reviewSection!: ElementRef<HTMLElement>;
+  @ViewChild('catalogReview') private reviewSection?: ElementRef<HTMLElement>;
   review?: CatalogReview;
   reviewLoading = false;
   reviewError = '';
@@ -71,24 +87,42 @@ export class AdminComponent implements OnInit, OnDestroy, AfterViewInit {
   constructor(private api: AdminService, private login: LoginService, private route: ActivatedRoute, private access: AccountAccessService) {}
 
   ngOnInit(): void {
-    this.load();
-    this.loadAccessSettings();
-    this.scanRequests.add(timer(0, 5000).pipe(exhaustMap(() => this.api.scanStatus())).subscribe({
-      next: data => { this.scans = data; },
-      error: () => { this.scanError = 'No se pudo consultar el estado de los escaneos.'; }
+    this.routeRequests.add(this.route.fragment.subscribe(fragment => {
+      const section = fragment === 'review' ? 'biblioteca' : this.sections.find(item => item.id === fragment)?.id ?? 'resumen';
+      this.section = section;
+      this.visited.add(section);
+      this.poll(section);
+      if (section === 'resumen' || section === 'usuarios') {
+        this.load();
+        this.loadAccessSettings();
+      }
+      if (section === 'usuarios') this.loadInvites();
+      if (fragment === 'review') {
+        this.loadReview();
+        this.reviewFrame = requestAnimationFrame(() => this.reviewSection?.nativeElement.scrollIntoView());
+      }
     }));
-    this.loadInvites();
-    this.scanRequests.add(timer(0, 10000).pipe(exhaustMap(() => this.api.serverHealth().pipe(
-      catchError(() => { this.healthError = 'No se pudo consultar el estado del servidor.'; return EMPTY; })
-    ))).subscribe(data => { this.health = data; this.healthError = ''; }));
-    if (this.route.snapshot.fragment === 'review') this.loadReview();
   }
 
-  ngAfterViewInit(): void {
-    if (this.route.snapshot.fragment === 'review') this.reviewSection.nativeElement.scrollIntoView();
+  private poll(section: AdminSection): void {
+    this.polling.unsubscribe();
+    this.polling = new Subscription();
+    if (section === 'biblioteca') {
+      this.polling.add(timer(0, 5000).pipe(exhaustMap(() => this.api.scanStatus().pipe(
+        catchError(() => { this.scanError = 'No se pudo consultar el estado de los escaneos.'; return EMPTY; })
+      ))).subscribe(data => { this.scans = data; this.scanError = ''; }));
+    }
+    if (section === 'sistema') {
+      this.polling.add(timer(0, 10000).pipe(exhaustMap(() => this.api.serverHealth().pipe(
+        catchError(() => { this.healthError = 'No se pudo consultar el estado del servidor.'; return EMPTY; })
+      ))).subscribe(data => { this.health = data; this.healthError = ''; }));
+    }
   }
 
   ngOnDestroy(): void {
+    this.routeRequests.unsubscribe();
+    this.polling.unsubscribe();
+    if (this.reviewFrame !== undefined) cancelAnimationFrame(this.reviewFrame);
     this.scanRequests.unsubscribe();
     this.listRequest?.unsubscribe();
     this.roleRequest?.unsubscribe();
@@ -99,6 +133,10 @@ export class AdminComponent implements OnInit, OnDestroy, AfterViewInit {
 
   get adminCount(): number {
     return this.accounts.filter(account => account.role === 'admin').length;
+  }
+
+  get pendingCount(): number {
+    return Object.values(this.accessSettings?.accounts ?? {}).filter(policy => policy?.pending).length;
   }
 
   formatStorage(bytes: number | null): string {

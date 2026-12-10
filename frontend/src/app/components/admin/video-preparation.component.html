@@ -1,0 +1,49 @@
+<details #panel (toggle)="toggle(panel.open)">
+  <summary><i class="pi pi-video" aria-hidden="true"></i> Preparar vídeos</summary>
+  <div class="content">
+    <p>Prepara una copia compatible con el navegador. La cola se pausa mientras se reproduce un vídeo en Nehli.</p>
+    <form (ngSubmit)="enqueue()">
+      <label>Categoría
+        <select name="category" [(ngModel)]="category" (ngModelChange)="title = ''; path = ''" [disabled]="loading">
+          <option value="">Selecciona una categoría</option>
+          @for (option of categories; track option) { <option [value]="option">{{ option }}</option> }
+        </select>
+      </label>
+      <label>Título
+        <select name="title" [(ngModel)]="title" (ngModelChange)="path = ''" [disabled]="!category">
+          <option value="">Selecciona un título</option>
+          @for (option of titles; track option) { <option [value]="option">{{ option }}</option> }
+        </select>
+      </label>
+      <label>Vídeos
+        <select name="path" [(ngModel)]="path" [disabled]="!title">
+          <option value="">Todo el título</option>
+          @for (episode of episodes; track episode.relPath) { <option [value]="episode.relPath">{{ episode.name }}</option> }
+        </select>
+      </label>
+      <button type="submit" [disabled]="!title || saving">Añadir a la cola</button>
+    </form>
+    @if (message) { <p role="status">{{ message }}</p> }
+    @if (error) {
+      <p role="alert">{{ error }}</p>
+      @if (!categories.length) { <button type="button" [disabled]="loading" (click)="loadCatalog()">Reintentar</button> }
+    }
+    @if (queueError) { <p role="alert">{{ queueError }}</p> }
+    @if (pausedForPlayback && jobs.length) { <p class="queue-notice" role="status">Cola en pausa por reproducción.</p> }
+    <ul class="jobs">
+      @for (job of jobs; track job.id) {
+        <li>
+          <div><strong>{{ job.name }}</strong><small>{{ job.category }} · {{ job.title }}</small></div>
+          <div>
+            <span>{{ states[job.state] }} @if (job.state === 'running' || job.state === 'paused') { · {{ job.progress }} % }</span>
+            @if (job.state === 'running' || job.state === 'paused') {
+              <progress [value]="job.progress" max="100" [attr.aria-label]="'Preparación de ' + job.name"></progress>
+            }
+          </div>
+        </li>
+      } @empty {
+        <li>No hay vídeos en la cola.</li>
+      }
+    </ul>
+  </div>
+</details>

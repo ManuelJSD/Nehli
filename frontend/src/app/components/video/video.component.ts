@@ -12,6 +12,7 @@ import { TrackPreferencesService } from 'src/app/services/track-preferences.serv
 import { PlaybackDiagnostic, VideoService } from 'src/app/services/video.service';
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
+import { VideoPreparationService } from 'src/app/services/video-preparation.service';
 import { AnimePlaybackEpisode, MalService } from 'src/app/services/mal.service';
 import { environments } from 'src/environments/environments';
 
@@ -102,6 +103,11 @@ export class VideoComponent implements OnInit, OnDestroy {
   openEpisodeGroups = new Set<string>();
   seriesProgress = new Map<string, WatchProgress>();
   private seriesRequest?: Subscription;
+  private readonly playbackId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    byte => byte.toString(16).padStart(2, '0')).join('');
+  private playbackSequence = 0;
+  private lastPlaybackReport = 0;
+  private playbackHeartbeat?: ReturnType<typeof setInterval>;
   get matchingEpisodes(): TreeNode[] {
     const query = this.episodeQuery.trim().toLocaleLowerCase('es');
     return this.episodes.filter(node => (node.data?.name || node.label || '').toLocaleLowerCase('es').includes(query));
@@ -159,6 +165,12 @@ export class VideoComponent implements OnInit, OnDestroy {
   quality: 'automatic' | VideoQuality = 'automatic';
   speed = 1;
   playerTime = 0;
+  resumePosition?: number;
+  preview?: { x: number; time: number; chapter?: string };
+  previewUrl?: string;
+  private previewBucket?: number;
+  private previewTimer?: ReturnType<typeof setTimeout>;
+  private previewRequest?: Subscription;
   gestureFeedback = '';
   private gestureTimer?: ReturnType<typeof setTimeout>;
   private lastTap?: { side: number; time: number };
@@ -204,12 +216,65 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   toggleSettings(): void {
+    this.hideSeekPreview();
     this.settingsOpen = !this.settingsOpen;
   }
 
   closeSettings(): void {
     this.settingsOpen = false;
     this.settingsButton?.nativeElement.focus();
+  }
+
+  chooseResume(restart: boolean): void {
+    if (!this.player || this.loadingVideo || this.resumePosition === undefined) return;
+    const time = restart ? 0 : this.resumePosition;
+    if (!this.seekTo(time)) return;
+    this.resumePosition = undefined;
+    this.player.play()?.catch(() => {});
+  }
+
+  restartVideo(): void {
+    if (this.resumePosition !== undefined) this.chooseResume(true);
+    else if (this.seekTo(0)) this.closeSettings();
+  }
+
+  private updateSeekPreview(event: PointerEvent): void {
+    const duration = this.metadata?.duration || this.player?.duration();
+    const track = this.player?.el().querySelector('.vjs-progress-holder')?.getBoundingClientRect();
+    if (this.loadingVideo || this.settingsOpen || this.resumePosition !== undefined ||
+        !duration || !Number.isFinite(duration) || !track?.width) return;
+    const fraction = Math.max(0, Math.min(1, (event.clientX - track.left) / track.width));
+    const time = fraction * duration;
+    const x = track.left + fraction * track.width - this.overlay.nativeElement.getBoundingClientRect().left;
+    const chapter = this.chapters.filter(item => item.start <= time && (item.end === undefined || item.end > time)).at(-1);
+    this.preview = { time, x, chapter: chapter?.title };
+    const bucket = Math.floor(Math.min(time, Math.max(0, duration - .01)) / 10) * 10;
+    if (bucket === this.previewBucket) return;
+    this.clearPreviewImage();
+    this.previewBucket = bucket;
+    const load = (retry: boolean) => {
+      this.previewRequest = this.videoService.getSeekPreview(this.videoRelPath, bucket).subscribe({
+        next: image => {
+          if (image?.size) this.previewUrl = URL.createObjectURL(image);
+          else if (retry) this.previewTimer = setTimeout(() => load(false), 350);
+        },
+        error: () => {}
+      });
+    };
+    this.previewTimer = setTimeout(() => load(true), 140);
+  }
+
+  private clearPreviewImage(): void {
+    clearTimeout(this.previewTimer);
+    this.previewRequest?.unsubscribe();
+    if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
+    this.previewUrl = undefined;
+    this.previewBucket = undefined;
+  }
+
+  private hideSeekPreview(): void {
+    this.preview = undefined;
+    this.clearPreviewImage();
   }
 
   @HostListener('document:keydown', ['$event'])
@@ -324,7 +389,10 @@ export class VideoComponent implements OnInit, OnDestroy {
   timestamp(seconds?: number): string {
     if (seconds === undefined) return '—';
     const whole = Math.floor(seconds);
-    return Math.floor(whole / 60) + ':' + String(whole % 60).padStart(2, '0');
+    const hours = Math.floor(whole / 3600);
+    const minutes = Math.floor(whole / 60) % 60;
+    return (hours ? hours + ':' + String(minutes).padStart(2, '0') : String(minutes)) +
+      ':' + String(whole % 60).padStart(2, '0');
   }
 
   private subtitleTimingKey(index: number): string {
@@ -347,7 +415,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   private pendingPlayback?: { time: number; paused: boolean };
   private onSourceReady?: () => void;
 
-  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService) {
+  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, private preparation: VideoPreparationService) {
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
     this.video = this.route.snapshot.params['video'];
@@ -386,7 +454,9 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.stopPlaybackReport();
     this.cancelCountdown();
+    this.hideSeekPreview();
     clearTimeout(this.gestureTimer);
     this.seriesRequest?.unsubscribe();
     this.malLookup?.unsubscribe();
@@ -534,12 +604,43 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   @HostListener('window:pagehide')
+  releasePlayback(): void {
+    this.saveProgress();
+    this.stopPlaybackReport();
+  }
+
+  @HostListener('window:pageshow')
+  restorePlaybackReport(): void {
+    if (this.player && !this.player.paused() && !this.player.ended()) this.startPlaybackReport();
+  }
+
+  private reportPlayback(): void {
+    this.lastPlaybackReport = Date.now();
+    this.preparation.reportPlayback(this.playbackId, true, ++this.playbackSequence);
+  }
+
+  private startPlaybackReport(): void {
+    if (this.playbackHeartbeat) return;
+    this.reportPlayback();
+    this.playbackHeartbeat = setInterval(() => {
+      if (Date.now() - this.lastPlaybackReport >= 5000) this.reportPlayback();
+    }, 5000);
+  }
+
+  private stopPlaybackReport(): void {
+    if (!this.playbackHeartbeat) return;
+    clearInterval(this.playbackHeartbeat);
+    this.playbackHeartbeat = undefined;
+    this.preparation.reportPlayback(this.playbackId, false, ++this.playbackSequence);
+  }
+
   saveProgress(): void {
     const player = this.player;
     const duration = player?.duration();
     const current = player?.currentTime();
     if (!player || !duration || !Number.isFinite(duration) || current === undefined ||
-        !Number.isFinite(current) || !this.metadata || this.pendingPlayback || this.loadingVideo) return;
+        !Number.isFinite(current) || !this.metadata || this.pendingPlayback || this.loadingVideo ||
+        this.resumePosition !== undefined) return;
 
     const position = Math.max(0, Math.min(current, duration));
     const completed = player.ended();
@@ -571,6 +672,8 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (!node.data || node.data.relPath === this.videoRelPath) return;
     this.dismissNextEpisode();
     this.saveProgress();
+    this.resumePosition = undefined;
+    this.hideSeekPreview();
     this.lastProgress = undefined;
     this.lastProgressAt = Date.now();
     const episodeIndex = this.episodes.findIndex(item => item.data?.relPath === node.data?.relPath);
@@ -631,8 +734,11 @@ export class VideoComponent implements OnInit, OnDestroy {
         const position = progress && !progress.completed && progress.position < metadata.duration
           ? progress.position : 0;
         if (progress && !this.seriesProgress.has(progress.path)) this.seriesProgress.set(progress.path, progress);
-        if (position > 0) this.lastProgress = { position, completed: false };
-        this.loadSource({ time: position, paused: false });
+        if (position > 0) {
+          this.lastProgress = { position, completed: false };
+          this.resumePosition = position;
+        }
+        this.loadSource({ time: position, paused: position > 0 });
       },
       error: () => {
         this.loadingVideo = false;
@@ -725,6 +831,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   private loadSource(playback: { time: number; paused: boolean }): void {
+    this.hideSeekPreview();
     const subtitle = this.selectedSubtitle();
     const useHls = this.metadata?.duration && (!this.metadata.directPlay || subtitle?.image || this.quality !== 'automatic');
     const query = new URLSearchParams({ path: this.videoRelPath });
@@ -733,6 +840,9 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (this.quality !== 'automatic') query.set('quality', this.quality);
 
     if (!this.player) {
+      // VHS otherwise starts at a 30-second goal and ramps up to its default 60-second cap.
+      const { Vhs } = videojs as typeof videojs & { Vhs?: { GOAL_BUFFER_LENGTH: number } };
+      if (Vhs) Vhs.GOAL_BUFFER_LENGTH = 60;
       this.player = videojs('my-video', {
         controls: true,
         preload: 'auto',
@@ -746,7 +856,16 @@ export class VideoComponent implements OnInit, OnDestroy {
       });
       this.player.el().append(this.overlay.nativeElement);
       this.player.el().addEventListener('pointerup', this.detectDoubleTap as EventListener);
+      const progress = this.player.el().querySelector<HTMLElement>('.vjs-progress-control');
+      progress?.addEventListener('pointerdown', event => this.updateSeekPreview(event), true);
+      progress?.addEventListener('pointermove', event => this.updateSeekPreview(event), true);
+      progress?.addEventListener('pointerleave', () => this.hideSeekPreview());
+      progress?.addEventListener('pointercancel', () => this.hideSeekPreview());
+      this.player.el().addEventListener('pointerup', event => {
+        if ((event as PointerEvent).pointerType === 'touch') this.hideSeekPreview();
+      }, true);
       this.player.on('error', () => {
+        this.stopPlaybackReport();
         this.loadingVideo = false;
         this.playbackError = this.quality === 'automatic' ? 'No se pudo reproducir el vídeo.'
           : 'No se pudo cargar esta calidad. Prueba la opción automática.';
@@ -757,12 +876,17 @@ export class VideoComponent implements OnInit, OnDestroy {
           if (this.diagnosticOpen) this.refreshDiagnostic();
         }
       });
-      this.player.on('pause', () => this.saveProgress());
-      this.player.on('ended', () => this.episodeEnded());
-      this.player.on('play', () => this.dismissNextEpisode());
+      this.player.on('pause', () => { this.stopPlaybackReport(); this.saveProgress(); });
+      this.player.on('ended', () => { this.stopPlaybackReport(); this.episodeEnded(); });
+      this.player.on('play', () => {
+        this.startPlaybackReport();
+        this.resumePosition = undefined;
+        this.dismissNextEpisode();
+      });
       this.player.on('seeked', () => this.saveProgress());
       this.player.on('timeupdate', () => {
         this.playerTime = this.player?.currentTime() ?? 0;
+        if (this.playbackHeartbeat && Date.now() - this.lastPlaybackReport >= 5000) this.reportPlayback();
         if (!this.player?.paused() && Date.now() - this.lastProgressAt >= 10000) this.saveProgress();
       });
       this.player.on('ratechange', () => {

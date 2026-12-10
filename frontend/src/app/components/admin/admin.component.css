@@ -1,16 +1,6 @@
-:host { display: block; }
-.admin-page {
-  width: min(100% - 2rem, 68rem);
-  margin-inline: auto;
-  padding-block: clamp(1.5rem, 5vw, 3.5rem);
-  color: #eff5ff;
-}
-
-.admin-header { margin-bottom: 1.35rem; }
 h1, h2, p { margin: 0; }
-h1 { font-size: clamp(1.95rem, 5vw, 3.1rem); letter-spacing: -.04em; }
 h2 { font-size: 1.2rem; }
-.admin-header p, .review-panel .panel-header p { color: #aabbd4; margin-top: .35rem; }
+.review-panel .panel-header p { color: #aabbd4; margin-top: .35rem; }
 .overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-bottom: 1rem; }
 .overview div, .account-panel {
   border: 1px solid #2b3b53;
