@@ -14,3 +14,8 @@ button:disabled, select:disabled { opacity: .6; }
 .jobs li div { display: grid; min-width: 0; gap: .15rem; overflow-wrap: anywhere; }
 progress { accent-color: #a9cbff; width: min(100%, 12rem); }
 .queue-notice { color: #ffda9d; }
+.queue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; }
+.jobs li .job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+button.secondary:not(:disabled), button.cancel:not(:disabled) { background: #17273e; color: inherit; }
+button.cancel:not(:disabled) { color: #ffb7bd; }
+button.cancel:hover:not(:disabled) { background: #39263b; }

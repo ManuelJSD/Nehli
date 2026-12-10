@@ -53,8 +53,12 @@ async function prepared(file) {
     if (stat?.isFile() && stat.size > 0) return { filename, version: stat.mtimeMs + ':' + stat.size };
 }
 
+function pending(job) {
+    return ['queued', 'running', 'paused'].includes(job.state);
+}
+
 function enqueue(entries) {
-    const paths = new Set(jobs.filter(job => ['queued', 'running', 'paused'].includes(job.state)).map(job => job.path));
+    const paths = new Set(jobs.filter(pending).map(job => job.path));
     const fresh = entries.filter(entry => !paths.has(entry.path));
     if (!fresh.length) return 0;
     const previous = jobs;
@@ -67,18 +71,36 @@ function enqueue(entries) {
     return fresh.length;
 }
 
+function cancel(id) {
+    const task = active;
+    const affected = jobs.filter(job => pending(job) && (id === undefined || job.id === id)
+        && !(job === task?.job && task.published));
+    if (!affected.length) return 0;
+    const previous = jobs;
+    const selected = new Set(affected);
+    jobs = jobs.map(job => selected.has(job) ? { ...job, state: 'cancelled' } : job);
+    try { persist(); }
+    catch (error) { jobs = previous; throw error; }
+    if (selected.has(task?.job)) {
+        task.cancelled = true;
+        task.child?.kill('SIGKILL');
+    }
+    return affected.length;
+}
+
 function state() {
     return { pausedForPlayback: blocked(), jobs: jobs.map(({ path: _path, ...job }) => job) };
 }
 
 async function prepare(job, task) {
     const { file, media, args } = await inspect(job.path);
+    if (task.cancelled) return;
     if (media.directPlay || await prepared(file)) return 'ready';
-    if (blocked()) return 'queued';
+    if (task.cancelled || blocked()) return 'queued';
     const target = output(file);
     const temporary = target + '.partial';
     await fs.promises.rm(temporary, { force: true });
-    if (blocked()) return 'queued';
+    if (task.cancelled || blocked()) return 'queued';
     try {
         await new Promise((resolve, reject) => {
             const child = spawn(process.env.FFMPEG_PATH || 'ffmpeg', [...args, '-f', 'mp4', temporary],
@@ -97,12 +119,13 @@ async function prepare(job, task) {
             child.once('error', reject);
             child.once('close', code => {
                 task.child = undefined;
-                if (code === 0 || task.interrupted) resolve();
+                if (code === 0 || task.interrupted || task.cancelled) resolve();
                 else reject(new Error('FFmpeg terminó sin completar el vídeo.'));
             });
         });
-        if (task.interrupted) return 'queued';
-        await fs.promises.rename(temporary, target);
+        if (task.cancelled || task.interrupted) return 'queued';
+        fs.renameSync(temporary, target);
+        task.published = true;
         return 'ready';
     } finally {
         await fs.promises.rm(temporary, { force: true }).catch(() => {});
@@ -112,6 +135,7 @@ async function prepare(job, task) {
 function sync() {
     const busy = blocked();
     if (active) {
+        if (active.cancelled) return;
         const { child, job } = active;
         if (child && busy && job.state === 'running') {
             if (process.platform !== 'win32' && child.kill('SIGSTOP')) job.state = 'paused';
@@ -130,9 +154,11 @@ function sync() {
     job.state = 'running';
     const task = active = { job };
     void prepare(job, task).then(result => {
+        if (task.cancelled) return;
         job.state = result;
         job.progress = result === 'ready' ? 100 : 0;
     }).catch(() => {
+        if (task.cancelled) return;
         job.state = 'failed';
         job.progress = 0;
     }).finally(() => {
@@ -153,4 +179,4 @@ function start(resolveVideo) {
     }
 }
 
-module.exports = { enqueue, state, prepared, playback, start };
+module.exports = { enqueue, cancel, state, prepared, playback, start };
