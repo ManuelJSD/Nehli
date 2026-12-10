@@ -133,6 +133,7 @@ router.get('/play', notePlayback, stream.streamVideo);
 router.get('/playlist', stream.getPlaylist);
 router.get('/segment', notePlayback, stream.getSegment);
 router.get('/metadata', stream.getVideoMetadata);
+router.get('/preview', stream.getPreview);
 router.get('/subtitle', stream.getSubtitle);
 router.get('/duration', stream.getVideoDuration);
 

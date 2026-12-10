@@ -3,6 +3,8 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const diagnostics = require('../utils/playbackDiagnostics');
 const segmentCache = require('../utils/segmentCache');
+const metadataCache = require('../utils/metadataCache');
+const preparation = require('../utils/videoPreparation');
 const { duringVideoConversion } = require('../utils/serverHealth');
 const { canAccessCategory } = require('../utils/accessPolicy');
 
@@ -297,13 +299,55 @@ function mediaHandler(handler) {
     };
 }
 
-const getVideoMetadata = mediaHandler((req, res, file, { audios, subtitles, directPlay, duration, chapters, video }) => {
+const getVideoMetadata = mediaHandler(async (req, res, file, { audios, subtitles, directPlay, duration, chapters, video }) => {
     const qualities = [...reducedQualities].filter(([, quality]) => video.width > quality.width || video.height > quality.height)
         .map(([name]) => name);
-    res.json({ audios, subtitles, directPlay, duration, chapters, qualities });
+    const prepared = !directPlay && await preparation.prepared(file);
+    res.json({ audios, subtitles, directPlay: directPlay || (Boolean(prepared) && audios.length <= 1), duration, chapters, qualities });
 });
 
+async function preparationInput(encodedPath) {
+    const file = await findVideo(encodedPath);
+    const media = await probeVideo(file);
+    const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-progress', 'pipe:1',
+        '-threads', '1', '-protocol_whitelist', 'file', '-i', file.filename,
+        '-map', '0:' + media.video.index, '-map', '0:a?', '-filter_threads', '1',
+        '-vf', "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+        '-c:v', 'libx264', '-threads:v', '1', '-preset', 'ultrafast', '-crf', '22', '-bf', '0',
+        '-force_key_frames', 'expr:gte(t,n_forced*2)', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-ac', '2', '-b:a', '128k', '-movflags', '+faststart'];
+    return { file, media, args };
+}
+
 const getVideoDuration = mediaHandler((req, res, file, { duration }) => res.json({ duration }));
+
+let previewRunning = false;
+const getPreview = mediaHandler(async (req, res, file, media) => {
+    const time = parseIndex(req.query.time, 'Tiempo de previsualización');
+    if (time === undefined || !media.duration || time >= media.duration) {
+        throw httpError(400, 'Tiempo de previsualización no válido');
+    }
+    const start = Math.floor(time / 10) * 10;
+    const key = JSON.stringify(['seek-preview', file.filename, file.version, start]);
+    const frame = await metadataCache.load('jpg', key, 7 * 24 * 60 * 60_000, async () => {
+        if (previewRunning || res.destroyed) return;
+        previewRunning = true;
+        try {
+            return await runMediaTool('ffmpeg', [
+                '-hide_banner', '-loglevel', 'error', '-threads', '1', '-ss', String(start),
+                '-protocol_whitelist', 'file', '-i', file.filename, '-map', '0:' + media.video.index,
+                '-an', '-sn', '-filter_threads', '1', '-vf', "scale=w='min(240,iw)':h=-2",
+                '-frames:v', '1', '-threads', '1', '-q:v', '4', '-f', 'image2pipe', '-vcodec', 'mjpeg', 'pipe:1'
+            ], { timeout: 5000 });
+        } finally {
+            previewRunning = false;
+        }
+    });
+    if (!res.destroyed) {
+        if (frame) res.type('image/jpeg').send(frame);
+        else res.status(204).end();
+    }
+});
 
 function trimSubtitleCache(additionalEntries = 0) {
     for (const [key, entry] of subtitleCache) {
@@ -374,10 +418,10 @@ const getSubtitle = mediaHandler(async (req, res, file, media) => {
     if (!res.destroyed) res.type('text/vtt; charset=utf-8').send(output);
 });
 
-function remuxPlan(file, media) {
+function remuxPlan(file, media, prepared = false) {
     const { video, container, duration, startTime } = media;
     if (video.codec_name !== 'h264' || video.pix_fmt !== 'yuv420p' || video.has_b_frames !== 0 ||
-        video.field_order !== 'progressive' || video.width > 1920 || video.height > 1080 ||
+        (!prepared && video.field_order !== 'progressive') || video.width > 1920 || video.height > 1080 ||
         !container?.split(',').some(name => name === 'matroska' || name === 'mp4')) return;
 
     // Use full keyframe boundaries. Cutting stream copy at an arbitrary time can repeat
@@ -404,7 +448,7 @@ function remuxPlan(file, media) {
     return media.remuxPlan;
 }
 
-function remuxSegment(file, media, tracks, start, duration, signal) {
+function remuxSegment(file, media, tracks, start, duration, signal, prepared) {
     // Seek before the boundary, then discard until its exact source timestamp.
     const args = ['-hide_banner', '-loglevel', 'error', '-copyts'];
     if (start > 0) args.push('-ss', String(Math.max(0, start - 0.1)));
@@ -412,17 +456,25 @@ function remuxSegment(file, media, tracks, start, duration, signal) {
         '-ss', (start + media.startTime).toFixed(6), '-t', duration.toFixed(6),
         '-map', '0:' + media.video.index, '-c:v', 'copy');
     if (tracks.audio) {
-        args.push('-map', '0:' + tracks.audio.index, '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '160k');
+        args.push('-map', '0:' + tracks.audio.index,
+            ...(prepared ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '160k']));
     }
     return runMediaTool('ffmpeg', args.concat('-f', 'mpegts', 'pipe:1'), { timeout: 45000, signal });
 }
 
 const getPlaylist = mediaHandler(async (req, res, file, media) => {
-    const tracks = pickTracks(media, req.query);
     const quality = pickQuality(req.query.quality);
+    const originalTracks = pickTracks(media, req.query);
+    const prepared = quality === standardQuality && !originalTracks.subtitle && await preparation.prepared(file);
+    const selectedAudio = originalTracks.audio && media.audioStreams.indexOf(originalTracks.audio);
+    if (prepared) {
+        file = prepared;
+        media = await probeVideo(prepared);
+    }
+    const tracks = prepared ? pickTracks(media, { audio: selectedAudio?.toString() }) : originalTracks;
     if (!media.duration) throw httpError(422, 'No se pudo determinar la duración del video');
 
-    const cuts = quality === standardQuality && !tracks.subtitle && await remuxPlan(file, media);
+    const cuts = quality === standardQuality && !tracks.subtitle && await remuxPlan(file, media, Boolean(prepared));
     const target = cuts ? Math.ceil(cuts.reduce((max, cut) => Math.max(max, cut.duration), 0)) : segmentLength;
     const lines = [
         '#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-PLAYLIST-TYPE:VOD',
@@ -433,6 +485,10 @@ const getPlaylist = mediaHandler(async (req, res, file, media) => {
     if (req.user?.role === 'admin' && /^[a-f0-9]{32}$/.test(req.query.diagnostic || '')) query.set('diagnostic', req.query.diagnostic);
     for (const key of ['audio', 'subtitle', 'quality']) {
         if (req.query[key] !== undefined) query.set(key, req.query[key]);
+    }
+    if (prepared) {
+        query.set('prepared', file.version);
+        if (selectedAudio !== undefined) query.set('audio', String(selectedAudio));
     }
     if (cuts) query.set('remux', file.version);
     const count = cuts ? cuts.length : Math.ceil(media.duration / segmentLength);
@@ -449,12 +505,20 @@ const getPlaylist = mediaHandler(async (req, res, file, media) => {
 const getSegment = mediaHandler(async (req, res, file, media) => {
     const segment = parseIndex(req.query.segment, 'Índice de segmento');
     if (segment === undefined) throw httpError(400, 'Falta el índice de segmento');
-    const tracks = pickTracks(media, req.query);
     const quality = pickQuality(req.query.quality);
+    if (req.query.prepared !== undefined) {
+        const prepared = quality === standardQuality && req.query.subtitle === undefined && await preparation.prepared(file);
+        if (!prepared || prepared.version !== req.query.prepared) {
+            throw httpError(409, 'El vídeo preparado cambió. Vuelve a cargar la lista.');
+        }
+        file = prepared;
+        media = await probeVideo(prepared);
+    }
+    const tracks = pickTracks(media, req.query);
     let cut;
     if (req.query.remux !== undefined) {
         if (req.query.remux !== file.version) throw httpError(409, 'El vídeo cambió. Vuelve a cargar la lista');
-        const cuts = quality === standardQuality && !tracks.subtitle && await remuxPlan(file, media);
+        const cuts = quality === standardQuality && !tracks.subtitle && await remuxPlan(file, media, req.query.prepared !== undefined);
         if (!cuts) throw httpError(409, 'Vuelve a cargar la lista de reproducción');
         cut = cuts[segment];
     } else {
@@ -473,7 +537,7 @@ const getSegment = mediaHandler(async (req, res, file, media) => {
         mode = 'transcode';
         if (req.query.remux !== undefined) {
             try {
-                const bytes = await remuxSegment(file, media, tracks, start, duration, signal);
+                const bytes = await remuxSegment(file, media, tracks, start, duration, signal, req.query.prepared !== undefined);
                 mode = 'remux';
                 return bytes;
             } catch {
@@ -499,9 +563,11 @@ const streamVideo = mediaHandler(async (req, res, file, media, next) => {
     }
     const tracks = pickTracks(media, req.query);
     const quality = pickQuality(req.query.quality);
-    if (media.directPlay && start === 0 && !tracks.subtitle && quality === standardQuality) {
+    const prepared = !media.directPlay && media.audioStreams.length <= 1 && start === 0 && !tracks.subtitle &&
+        quality === standardQuality && await preparation.prepared(file);
+    if ((media.directPlay || prepared) && start === 0 && !tracks.subtitle && quality === standardQuality) {
         diagnostics.record(req, 'direct', started);
-        res.type('video/mp4').sendFile(file.filename, error => {
+        res.type('video/mp4').sendFile(prepared ? prepared.filename : file.filename, error => {
             if (error && !res.destroyed) next(error);
         });
         return;
@@ -516,4 +582,4 @@ const streamVideo = mediaHandler(async (req, res, file, media, next) => {
     if (!res.destroyed) res.end();
 });
 
-module.exports = { streamVideo, getVideoMetadata, getSubtitle, getVideoDuration, getPlaylist, getSegment };
+module.exports = { streamVideo, getVideoMetadata, getSubtitle, getVideoDuration, getPreview, getPlaylist, getSegment, preparationInput };

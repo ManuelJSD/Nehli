@@ -640,14 +640,14 @@ router.post('/youtube/jobs/:id/:action', async (req, res, next) => {
 const serverHealth = require('../utils/serverHealth');
 router.get('/health', session, admin, async (req, res, next) => {
     try {
-        const storage = await serverHealth.storage();
+        const [storage, hardware] = await Promise.all([serverHealth.storage(), serverHealth.hardware()]);
         const recent = [...youtubeJobs.values()].reverse().filter(job => job.message || job.failures.length || job.playlistMessage)
             .slice(0, 8).map(job => ({
                 job: job.id, url: job.url, failures: job.failures.length,
                 message: job.message || job.playlistMessage || job.failures.at(-1)?.message
             }));
         res.set('Cache-Control', 'private, no-store').json({
-            ...storage, videoConversions: serverHealth.videoConversions(), musicConversions: music.conversionCount(),
+            ...storage, hardware, videoConversions: serverHealth.videoConversions(), musicConversions: music.conversionCount(),
             youtubeConversions: [...youtubeJobs.values()].filter(job => job.progress?.phase === 'converting').length +
                 [...youtubeProgress.values()].filter(progress => progress.phase === 'converting').length,
             recent

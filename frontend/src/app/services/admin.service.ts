@@ -25,6 +25,11 @@ export interface CatalogReview {
 }
 
 export interface ServerHealth {
+  hardware?: {
+    cpu: { cores: number; percent: number | null };
+    ram: { total: number; available: number; used: number; percent: number | null };
+    temperature: number | null;
+  };
   disks: Record<'video' | 'music', { total: number; free: number } | null>;
   caches: Record<'segments' | 'metadata' | 'index', number | null>;
   videoConversions: number;

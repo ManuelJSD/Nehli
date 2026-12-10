@@ -1,0 +1,16 @@
+:host { display: block; margin-block: 1rem; }
+details { border: 1px solid #2c405d; border-radius: .75rem; background: #111d2f; color: #eef4ff; }
+summary { padding: .85rem 1rem; cursor: pointer; font-weight: 650; }
+summary i { color: #a9cbff; margin-inline-end: .3rem; }
+.content { padding: 0 1rem 1rem; }
+p, small { color: #bfd0e9; }
+form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); align-items: end; gap: .55rem; }
+label { display: grid; gap: .25rem; min-width: 0; font-size: .85rem; }
+select, button { min-width: 0; min-height: 2.5rem; border: 1px solid #405474; border-radius: .45rem; background: #17273e; color: inherit; font: inherit; padding: .4rem; }
+button:not(:disabled) { cursor: pointer; background: #c6dcff; color: #142037; }
+button:disabled, select:disabled { opacity: .6; }
+.jobs { list-style: none; padding: 0; margin: .75rem 0 0; max-height: 24rem; overflow: auto; }
+.jobs li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem .8rem; padding: .6rem 0; border-top: 1px solid #2c405d; }
+.jobs li div { display: grid; min-width: 0; gap: .15rem; overflow-wrap: anywhere; }
+progress { accent-color: #a9cbff; width: min(100%, 12rem); }
+.queue-notice { color: #ffda9d; }
