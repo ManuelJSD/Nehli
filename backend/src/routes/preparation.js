@@ -21,6 +21,10 @@ router.post('/playback', (req, res) => {
 
 router.get('/', admin, (_req, res) => res.json(queue.state()));
 
+router.delete(['/', '/:id'], admin, (req, res) => {
+    res.json({ cancelled: queue.cancel(req.params.id) });
+});
+
 function files(entry) {
     return [...(entry.videos || []), ...Object.values(entry.folders || {}).flatMap(files)];
 }

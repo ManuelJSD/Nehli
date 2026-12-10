@@ -21,7 +21,7 @@
           @for (episode of episodes; track episode.relPath) { <option [value]="episode.relPath">{{ episode.name }}</option> }
         </select>
       </label>
-      <button type="submit" [disabled]="!title || saving">Añadir a la cola</button>
+      <button type="submit" [disabled]="!title || saving || cancelling">Añadir a la cola</button>
     </form>
     @if (message) { <p role="status">{{ message }}</p> }
     @if (error) {
@@ -29,15 +29,32 @@
       @if (!categories.length) { <button type="button" [disabled]="loading" (click)="loadCatalog()">Reintentar</button> }
     }
     @if (queueError) { <p role="alert">{{ queueError }}</p> }
-    @if (pausedForPlayback && jobs.length) { <p class="queue-notice" role="status">Cola en pausa por reproducción.</p> }
+    @if (cancelError) { <p role="alert">{{ cancelError }}</p> }
+    @if (pausedForPlayback && hasPendingJobs) { <p class="queue-notice" role="status">Cola en pausa por reproducción.</p> }
+    @if (hasPendingJobs) {
+      <div class="queue-actions">
+        @if (confirmCancelAll) {
+          <span>¿Cancelar todos los vídeos pendientes y en curso?</span>
+          <button type="button" class="cancel" [disabled]="saving || cancelling" (click)="cancel()">Sí, cancelar la cola</button>
+          <button type="button" class="secondary" [disabled]="cancelling" (click)="confirmCancelAll = false">Volver</button>
+        } @else {
+          <button type="button" class="cancel" [disabled]="saving || cancelling" (click)="confirmCancelAll = true">Cancelar toda la cola</button>
+        }
+      </div>
+    }
     <ul class="jobs">
       @for (job of jobs; track job.id) {
         <li>
           <div><strong>{{ job.name }}</strong><small>{{ job.category }} · {{ job.title }}</small></div>
-          <div>
-            <span>{{ states[job.state] }} @if (job.state === 'running' || job.state === 'paused') { · {{ job.progress }} % }</span>
-            @if (job.state === 'running' || job.state === 'paused') {
-              <progress [value]="job.progress" max="100" [attr.aria-label]="'Preparación de ' + job.name"></progress>
+          <div class="job-actions">
+            <div>
+              <span>{{ states[job.state] }} @if (job.state === 'running' || job.state === 'paused') { · {{ job.progress }} % }</span>
+              @if (job.state === 'running' || job.state === 'paused') {
+                <progress [value]="job.progress" max="100" [attr.aria-label]="'Preparación de ' + job.name"></progress>
+              }
+            </div>
+            @if (canCancel(job)) {
+              <button type="button" class="cancel" [disabled]="saving || cancelling" [attr.aria-label]="'Cancelar ' + job.name" (click)="cancel(job.id)">Cancelar</button>
             }
           </div>
         </li>

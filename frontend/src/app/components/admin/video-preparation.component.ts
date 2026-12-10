@@ -26,11 +26,14 @@ export class VideoPreparationComponent implements OnDestroy {
   pausedForPlayback = false;
   loading = false;
   saving = false;
+  cancelling = false;
+  confirmCancelAll = false;
   error = '';
   queueError = '';
+  cancelError = '';
   message = '';
   readonly states: Record<PreparationState, string> = {
-    queued: 'En cola', running: 'Preparando', paused: 'En pausa', ready: 'Listo', failed: 'Falló'
+    queued: 'En cola', running: 'Preparando', paused: 'En pausa', ready: 'Listo', failed: 'Falló', cancelled: 'Cancelado'
   };
 
   get categories(): string[] { return Object.keys(this.catalog); }
@@ -40,15 +43,25 @@ export class VideoPreparationComponent implements OnDestroy {
     return entry ? videoFiles(entry).sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true })) : [];
   }
 
+  get hasPendingJobs(): boolean { return this.jobs.some(job => this.canCancel(job)); }
+
+  canCancel(job: PreparationJob): boolean {
+    return job.state === 'queued' || job.state === 'running' || job.state === 'paused';
+  }
+
   toggle(open: boolean): void {
     this.polling?.unsubscribe();
-    if (!open) return;
+    if (!open) {
+      this.confirmCancelAll = false;
+      return;
+    }
     if (!this.categories.length && !this.loading) this.loadCatalog();
     this.polling = timer(0, 2500).pipe(exhaustMap(() => this.preparation.status().pipe(catchError(() => {
       this.queueError = 'No se pudo consultar la cola.';
       return EMPTY;
     })))).subscribe(result => {
       this.jobs = result.jobs;
+      if (!this.hasPendingJobs) this.confirmCancelAll = false;
       this.pausedForPlayback = result.pausedForPlayback;
       this.queueError = '';
     });
@@ -64,7 +77,7 @@ export class VideoPreparationComponent implements OnDestroy {
   }
 
   enqueue(): void {
-    if (!this.title || this.saving) return;
+    if (!this.title || this.saving || this.cancelling) return;
     this.saving = true;
     this.message = '';
     this.error = '';
@@ -73,6 +86,22 @@ export class VideoPreparationComponent implements OnDestroy {
         next: ({ added }) => this.message = added ? (added === 1 ? '1 vídeo añadido a la cola.' : added + ' vídeos añadidos a la cola.') : 'La selección ya está en la cola.',
         error: () => this.error = 'No se pudo añadir la selección a la cola.'
       }));
+  }
+
+  cancel(id?: string): void {
+    if (this.saving || this.cancelling || (id === undefined && !this.confirmCancelAll)) return;
+    this.cancelling = true;
+    this.message = '';
+    this.cancelError = '';
+    this.requests.add(this.preparation.cancel(id).pipe(finalize(() => this.cancelling = false)).subscribe({
+      next: ({ cancelled }) => {
+        this.confirmCancelAll = false;
+        this.message = cancelled === 1 ? '1 vídeo cancelado.' :
+          cancelled ? cancelled + ' vídeos cancelados.' : 'La selección ya no estaba pendiente.';
+        if (this.polling && !this.polling.closed) this.toggle(true);
+      },
+      error: () => this.cancelError = 'No se pudo completar la cancelación.'
+    }));
   }
 
   ngOnDestroy(): void {
