@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { displayName } from '../../interfaces/display-name';
 import { videoFiles, videoLink } from '../../interfaces/catalog-navigation';
 import { Video } from '../../interfaces/video.interface';
-import { TraktService, TraktTrackingItem, TraktTrackingSection, exactTraktMatch, traktEpisode, traktKind } from '../../services/trakt.service';
+import { TraktService, TraktTrackingItem, TraktTrackingSection, traktEpisode } from '../../services/trakt.service';
 import { VideoService } from '../../services/video.service';
+import { findTraktLibraryTitle, traktLibrary } from './trakt-library';
 
 @Component({
   selector: 'app-trakt-tracking',
@@ -103,23 +103,12 @@ export class TraktTrackingComponent implements OnInit, OnDestroy {
   private updateLinks(): void {
     this.links.clear();
     if (!this.catalog || this.section !== 'shows') return;
-    const series = Object.entries(this.catalog).flatMap(([category, entries]) =>
-      traktKind(category) === 'show' ? Object.entries(entries).map(([title, entry]) => ({
-        category, title, entry, match: this.trakt.matches.get(title),
-        display: displayName(title).replace(/\s+(?:temporada|season|s)\s*\d{1,2}$/i, '')
-      })) : []);
+    const library = traktLibrary(this.catalog, this.trakt.matches);
     for (const item of this.items) {
       const next = item.nextEpisode;
       if (!next) continue;
-      const pinned = series.filter(candidate => candidate.match?.type === 'show' && candidate.match.id === item.id);
-      const candidates = pinned.length ? pinned : series.filter(candidate => {
-        if (candidate.match) return false;
-        const year = Number(candidate.display.match(/\((\d{4})\)\s*$/)?.[1]);
-        const title = { ...item, overview: '', runtime: null };
-        return !!exactTraktMatch([title], candidate.display, year || undefined);
-      });
-      if (candidates.length !== 1) continue;
-      const [candidate] = candidates;
+      const candidate = findTraktLibraryTitle(library, { ...item, overview: '', runtime: null });
+      if (!candidate) continue;
       const matching = videoFiles(candidate.entry).filter(file => {
         const number = traktEpisode(file.name, file.relPath);
         return number?.season === next.season && number.episode === next.episode;

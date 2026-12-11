@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { rateLimit } = require('express-rate-limit');
 const session = require('../middleware/session');
-const { searchTitles } = require('../utils/trakt');
+const { searchTitles, discoverTitles } = require('../utils/trakt');
 const oauth = require('../utils/traktOAuth');
 const Connection = require('../models/traktConnection');
 
@@ -92,6 +92,23 @@ async function traktRequest(config, token, path, body) {
     if (!response.ok) throw Object.assign(new Error('Falló la solicitud a Trakt.'), { status: response.status });
     return response;
 }
+
+router.get('/discover', writes, async (req, res) => {
+    const { type, chart, page = '1' } = req.query;
+    if (!['movie', 'show'].includes(type) || !['popular', 'trending'].includes(chart) ||
+        typeof page !== 'string' || !/^\d{1,6}$/.test(page) || !positiveInteger(+page)) return res.sendStatus(400);
+    const clientId = process.env.TRAKT_CLIENT_ID?.trim();
+    if (!clientId) return res.status(503).json({ message: 'Trakt aún no está configurado.' });
+    try {
+        res.json(await discoverTitles({ type, chart, page: +page, clientId }));
+    } catch (error) {
+        if (error.status === 429) {
+            if (/^\d+$/.test(error.retryAfter)) res.set('Retry-After', error.retryAfter);
+            return res.status(429).json({ message: 'Trakt ha limitado las solicitudes. Inténtalo más tarde.' });
+        }
+        res.status(502).json({ message: 'No se pudo cargar el catálogo de Trakt.' });
+    }
+});
 
 router.get('/tracking/:section', writes, async (req, res) => {
     const { section } = req.params;
