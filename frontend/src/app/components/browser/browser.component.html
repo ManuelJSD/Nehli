@@ -184,7 +184,11 @@
             </button>
             <ul [id]="'season-episodes-' + index" [hidden]="!group.expanded">
               <li *ngFor="let episode of group.episodes">
-                <span [title]="episode.name">{{ episodeDisplay(episode.name) }}</span>
+                @let link = episodeLink(entry.category, entry.title, episode);
+                <a class="episode-link" [routerLink]="link.url" [queryParams]="link.params" [title]="episode.name"
+                   (click)="!$event.ctrlKey && !$event.metaKey && !$event.shiftKey && !$event.altKey && closeTitle()">
+                  {{ episodeDisplay(episode.name) }}
+                </a>
                 <button class="episode-watched" type="button" [disabled]="trackingBusy"
                         [attr.aria-label]="'Visto: ' + episodeDisplay(episode.name)"
                         [attr.aria-pressed]="watched.has(episode.relPath)"

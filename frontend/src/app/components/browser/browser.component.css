@@ -527,7 +527,15 @@ button:focus-visible {
 .season-toggle span, .season-toggle i { color: #bdd0eb; }
 .series-progress ul { list-style: none; padding: .3rem .75rem; margin: 0; }
 .series-progress li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding-block: .3rem; }
-.series-progress li span { overflow-wrap: anywhere; }
+.episode-link {
+  flex: 1;
+  min-width: 0;
+  padding-block: .4rem;
+  color: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.episode-link:hover, .episode-link:focus-visible { color: #a9cbff; text-decoration: underline; }
 .episode-watched {
   display: grid;
   place-items: center;
