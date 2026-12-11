@@ -74,6 +74,13 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: .85rem; hei
 input[type="range"]::-moz-range-thumb { width: .85rem; height: .85rem; border: 0; border-radius: 50%; background: #e4efff; }
 input[type="range"]:disabled { cursor: default; opacity: .65; }
 .volume { max-width: 5rem; }
+.volume-percent {
+  min-width: 4ch;
+  color: #bfd0e9;
+  font-size: .75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
 .player-error { grid-column: 1 / -1; margin: 0; color: #fecaca; }
 .player-spacer { height: calc(5.5rem + env(safe-area-inset-bottom)); }
 @media (max-width: 760px) {

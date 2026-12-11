@@ -39,7 +39,8 @@
       <button type="button" class="icon-button" (click)="player.skip(-1)" [disabled]="queue.index === 0" aria-label="Pista anterior">
         <i class="pi pi-step-backward" aria-hidden="true"></i>
       </button>
-      <button type="button" class="icon-button play-toggle" [disabled]="!!youtubeTrack && !youtubeReady" (click)="togglePlayback()" [attr.aria-label]="playing ? 'Pausar' : 'Reproducir'">
+      <button type="button" class="icon-button play-toggle" [disabled]="!!youtubeTrack && !youtubeReady" (click)="togglePlayback()"
+              [attr.aria-label]="playing ? 'Pausar' : queue.resumeAt !== undefined ? 'Continuar reproducción' : 'Reproducir'">
         <i class="pi" [ngClass]="playing ? 'pi-pause' : 'pi-play'" aria-hidden="true"></i>
       </button>
       <button type="button" class="icon-button" (click)="player.skip(1)" [disabled]="queue.index + 1 === queue.tracks.length && player.repeat !== 'all'" aria-label="Pista siguiente">
@@ -66,7 +67,8 @@
       <i class="pi" [ngClass]="muted || !volume ? 'pi-volume-off' : 'pi-volume-up'" aria-hidden="true"></i>
     </button>
     <input class="volume" *ngIf="!youtubeTrack" type="range" aria-label="Volumen" min="0" max="1" step="0.01" [value]="muted ? 0 : volume"
-           [style.--fill]="(muted ? 0 : volume * 100) + '%'" #volumeInput (input)="changeVolume(volumeInput.value)">
+           [attr.aria-valuetext]="volumePercent + '%'" [style.--fill]="volumePercent + '%'" #volumeInput (input)="changeVolume(volumeInput.value)">
+    <span class="volume-percent" *ngIf="!youtubeTrack || youtubeReady" title="Volumen">{{ volumePercent }}%</span>
     <button type="button" class="icon-button" aria-label="Cola de reproducción" aria-controls="music-queue"
             [attr.aria-expanded]="showQueue" (click)="showQueue = !showQueue">
       <i class="pi pi-list" aria-hidden="true"></i>
@@ -103,8 +105,8 @@
     </form>
   </section>
   <audio #audio hidden preload="none" crossorigin="use-credentials"
-         (play)="syncAudio()" (pause)="syncAudio()" (timeupdate)="syncAudio()"
-         (loadedmetadata)="syncAudio()" (progress)="syncAudio()" (volumechange)="syncAudio()"
+         (playing)="onAudioPlaying()" (pause)="syncAudio(true)" (timeupdate)="syncAudio()" (seeked)="syncAudio(true)"
+         (loadedmetadata)="onAudioMetadata()" (progress)="syncAudio()" (volumechange)="onAudioVolume()"
          (ended)="onLocalEnded()" (error)="onMediaError()"></audio>
   <p *ngIf="unavailableTrack as unavailable" class="player-error" role="status">
     YouTube no pudo reproducir «{{ unavailable.title }}».

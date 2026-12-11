@@ -2,6 +2,13 @@ export interface YoutubePlayer {
   destroy(): void;
   playVideo(): void;
   pauseVideo(): void;
+  getCurrentTime(): number;
+  getVolume(): number;
+  setVolume(volume: number): void;
+  isMuted(): boolean;
+  mute(): void;
+  unMute(): void;
+  seekTo(seconds: number, allowSeekAhead: boolean): void;
 }
 
 interface YoutubeApi {
