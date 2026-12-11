@@ -11,8 +11,8 @@
           <span>{{ category }}</span>
         </ng-container>
       </nav>
-      <h1>{{ subcategory || category }}</h1>
-      <p *ngIf="episodeLabel && episodeLabel !== subcategory" class="episode-title" [attr.title]="video">{{ episodeLabel }}</p>
+      <h1>{{ titleLabel }}</h1>
+      <p *ngIf="episodeLabel && episodeLabel !== titleLabel" class="episode-title" [attr.title]="video">{{ episodeLabel }}</p>
     </header>
 
     <div class="watch-layout">
