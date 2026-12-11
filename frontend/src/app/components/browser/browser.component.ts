@@ -94,6 +94,7 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   episodeDisplay(name: string): string { return displayName(name); }
+  readonly episodeLink = videoLink;
 
   titleDisplay(entry: CatalogTitle, resolved?: string): string {
     return resolved && resolved !== entry.title ? resolved : entry.displayTitle;
