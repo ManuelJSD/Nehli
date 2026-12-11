@@ -1,9 +1,10 @@
 import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
 import { shiftWebVtt } from 'src/app/interfaces/subtitle-timing';
 import { LoginService } from 'src/app/services/login.service';
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
+import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
 import { ActivatedRoute } from '@angular/router';
-import { catchError, finalize, forkJoin, of, Subscription, timeout } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of, Subscription, switchMap, timeout } from 'rxjs';
 import videojs from 'video.js';
 import { VideoMetadata, VideoQuality, VideoTrack, WatchProgress } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
@@ -127,6 +128,8 @@ export class VideoComponent implements OnInit, OnDestroy {
   private readonly malWrites = new Subscription();
   private countdownTimer?: ReturnType<typeof setInterval>;
   private viewingRequest?: Subscription;
+  private readonly playbackFocus = inject(PlaybackFocusService);
+  private focusRequest?: Subscription;
   loadingVideo = true;
   selectedNode: TreeNode | null = null;
   audios: VideoTrack[] = [];
@@ -422,6 +425,9 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.focusRequest = this.playbackFocus.started$.subscribe(source => {
+      if (source === 'music' && this.player && !this.player.paused()) this.player.pause();
+    });
     this.seriesRequest = this.progress.series(this.category, this.subcategory).subscribe({
       next: rows => this.seriesProgress = new Map([...rows.map(row => [row.path, row] as const), ...this.seriesProgress]),
       error: () => {}
@@ -454,6 +460,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.focusRequest?.unsubscribe();
     this.stopPlaybackReport();
     this.cancelCountdown();
     this.hideSeekPreview();
@@ -876,6 +883,7 @@ export class VideoComponent implements OnInit, OnDestroy {
           : 'No se pudo cargar esta calidad. Prueba la opción automática.';
       });
       this.player.on('playing', () => {
+        if (this.player && !this.player.paused() && !this.player.ended()) this.playbackFocus.notifyStarted('video');
         if (this.diagnosticId && this.startupMs === undefined) {
           this.startupMs = Math.round(performance.now() - this.diagnosticStarted);
           if (this.diagnosticOpen) this.refreshDiagnostic();
