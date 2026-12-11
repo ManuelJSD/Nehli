@@ -169,7 +169,7 @@
         <p *ngIf="selectedInfo?.genres?.length" class="genre-list">{{ selectedInfo?.genres?.join(' · ') }}</p>
         </div>
         <p *ngIf="watchlistError" role="alert">{{ watchlistError }}</p>
-        <app-trakt *ngIf="!isAnime" [settings]="false" [category]="entry.category" [title]="titleDisplay(entry, selectedInfo?.title)"
+        <app-trakt #trakt [settings]="false" [category]="entry.category" [libraryTitle]="entry.title" [title]="titleDisplay(entry, selectedInfo?.title)"
                    [year]="selectedInfo?.year" [hasSynopsis]="!!selectedInfo?.synopsis"></app-trakt>
         <section class="series-progress" *ngIf="seriesGroups.length">
           <a *ngIf="!trackingBusy && !trackingError && nextUnwatched as next" class="quiet-button"
@@ -189,8 +189,16 @@
                    (click)="!$event.ctrlKey && !$event.metaKey && !$event.shiftKey && !$event.altKey && closeTitle()">
                   {{ episodeDisplay(episode.name) }}
                 </a>
+                @if (trakt.connected && trakt.selected && trakt.episodeNumber(episode.name, episode.relPath); as number) {
+                  <button class="episode-trakt" type="button"
+                          [disabled]="trakt.busy || trakt.personalLoading || trakt.episodeWatched(number)"
+                          [attr.aria-label]="(trakt.episodeWatched(number) ? 'Visto en Trakt: ' : 'Marcar en Trakt: ') + episodeDisplay(episode.name)"
+                          (click)="trakt.sync('history', number)">
+                    {{ trakt.episodeWatched(number) ? 'Visto en Trakt' : 'Marcar en Trakt' }}
+                  </button>
+                }
                 <button class="episode-watched" type="button" [disabled]="trackingBusy"
-                        [attr.aria-label]="'Visto: ' + episodeDisplay(episode.name)"
+                        [attr.aria-label]="'Visto en Nehli: ' + episodeDisplay(episode.name)"
                         [attr.aria-pressed]="watched.has(episode.relPath)"
                         [title]="watched.has(episode.relPath) ? 'Marcar pendiente' : 'Marcar visto'"
                         (click)="markEpisode(episode.relPath)">

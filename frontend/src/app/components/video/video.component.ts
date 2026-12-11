@@ -15,6 +15,7 @@ import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
 import { VideoPreparationService } from 'src/app/services/video-preparation.service';
 import { AnimePlaybackEpisode, MalService } from 'src/app/services/mal.service';
+import { exactTraktMatch, traktEpisode, traktKind, traktQuery, watchedOnTrakt, TraktEpisode, TraktService, TraktTitle } from 'src/app/services/trakt.service';
 import { environments } from 'src/environments/environments';
 
 interface TreeNode {
@@ -125,6 +126,11 @@ export class VideoComponent implements OnInit, OnDestroy {
   malSaving = false;
   private malPath = '';
   private malLookup?: Subscription;
+  private traktRequest?: Subscription;
+  traktPrompt?: { title: TraktTitle; episode: TraktEpisode };
+  traktSaving = false;
+  traktError = '';
+  traktMessage = '';
   private readonly malWrites = new Subscription();
   private countdownTimer?: ReturnType<typeof setInterval>;
   private viewingRequest?: Subscription;
@@ -418,7 +424,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   private pendingPlayback?: { time: number; paused: boolean };
   private onSourceReady?: () => void;
 
-  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, private preparation: VideoPreparationService) {
+  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, private preparation: VideoPreparationService, private trakt: TraktService) {
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
     this.video = this.route.snapshot.params['video'];
@@ -467,6 +473,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     clearTimeout(this.gestureTimer);
     this.seriesRequest?.unsubscribe();
     this.malLookup?.unsubscribe();
+    this.traktRequest?.unsubscribe();
     this.malWrites.unsubscribe();
     this.viewingRequest?.unsubscribe();
     this.diagnosticRequest?.unsubscribe();
@@ -572,6 +579,15 @@ export class VideoComponent implements OnInit, OnDestroy {
   private episodeEnded(): void {
     this.saveProgress();
     if (this.category.normalize('NFC').toLowerCase() === 'anime') this.checkMalProgress();
+    const episode = traktKind(this.category) === 'show' && traktEpisode(this.video, this.videoRelPath);
+    if (episode && !this.traktPrompt && !this.traktSaving) {
+      this.checkTraktEpisode(episode);
+      return;
+    }
+    if (!this.traktPrompt) this.offerNextEpisode();
+  }
+
+  private offerNextEpisode(): void {
     this.showNextEpisode = Boolean(this.nextEpisode);
     if (!this.autoplay || !this.nextEpisode || this.countdownTimer) return;
     this.countdown = 8;
@@ -579,6 +595,46 @@ export class VideoComponent implements OnInit, OnDestroy {
       if (!this.player?.ended()) return this.cancelCountdown();
       if (--this.countdown === 0) this.playNextEpisode();
     }, 1000);
+  }
+
+  private checkTraktEpisode(episode: TraktEpisode): void {
+    this.traktRequest?.unsubscribe();
+    this.dismissNextEpisode();
+    const name = displayName(this.subcategory).replace(/\s+S\d{1,2}$/i, '');
+    const selected = this.trakt.matches.get(this.subcategory);
+    this.traktRequest = this.trakt.status().pipe(
+      switchMap(({ connected }) => !connected ? of(undefined) : selected?.type === 'show' ? of(selected) :
+        this.trakt.search('show', traktQuery(name)).pipe(map(results => exactTraktMatch(results, name)))),
+      switchMap(title => title ? this.trakt.personal(title, true).pipe(
+        map(personal => watchedOnTrakt(personal, episode) ? undefined : { title, episode })) : of(undefined)),
+      timeout({ first: 8000 }),
+      catchError(() => of(undefined))
+    ).subscribe(prompt => {
+      if (!this.player?.ended()) return;
+      this.traktPrompt = prompt;
+      if (!prompt) this.offerNextEpisode();
+    });
+  }
+
+  dismissTraktPrompt(): void {
+    this.traktPrompt = undefined;
+    this.traktError = '';
+    this.offerNextEpisode();
+  }
+
+  markTraktEpisode(): void {
+    const prompt = this.traktPrompt;
+    if (!prompt || this.traktSaving) return;
+    this.traktSaving = true;
+    this.traktError = '';
+    this.traktRequest = this.trakt.sync('history', prompt.title, prompt.episode)
+      .pipe(finalize(() => this.traktSaving = false)).subscribe({
+        next: () => {
+          this.traktMessage = 'Episodio marcado como visto en Trakt.';
+          this.dismissTraktPrompt();
+        },
+        error: error => this.traktError = error.error?.message || 'No se pudo marcar el episodio en Trakt.'
+      });
   }
 
   private checkMalProgress(): void {
@@ -682,6 +738,9 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   seleccionarCapitulo({ node }: { node: TreeNode }): void {
     if (!node.data || node.data.relPath === this.videoRelPath) return;
+    this.traktRequest?.unsubscribe();
+    this.traktPrompt = undefined;
+    this.traktError = this.traktMessage = '';
     this.dismissNextEpisode();
     this.saveProgress();
     this.resumePosition = undefined;

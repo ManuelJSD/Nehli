@@ -381,7 +381,7 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     this.seriesGroups = [];
     const catalogEntry = this.catalog?.[entry.category]?.[entry.title];
     const episodes = catalogEntry ? videoFiles(catalogEntry) : [];
-    if (episodes.length > 1) {
+    if (episodes.length > 1 || (episodes.length === 1 && traktKind(entry.category) === 'show')) {
       const groups = new Map<number, typeof episodes>();
       const order = new Intl.Collator('es', { numeric: true });
       for (const episode of episodes.sort((a, b) => order.compare(a.name, b.name))) {

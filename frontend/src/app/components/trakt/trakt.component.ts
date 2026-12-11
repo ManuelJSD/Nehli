@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, Input, OnChanges, OnDestroy, Simple
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
-import { exactTraktMatch, traktKind, traktQuery, TraktKind, TraktService, TraktTitle } from '../../services/trakt.service';
+import { exactTraktMatch, traktEpisode, traktKind, traktQuery, watchedOnTrakt, TraktEpisode, TraktKind, TraktPersonal, TraktService, TraktTitle } from '../../services/trakt.service';
 
 @Component({
   selector: 'app-trakt',
@@ -15,12 +15,17 @@ import { exactTraktMatch, traktKind, traktQuery, TraktKind, TraktService, TraktT
 export class TraktComponent implements OnChanges, OnDestroy {
   @Input() category = '';
   @Input() title = '';
+  @Input() libraryTitle = '';
   @Input() year?: string | number | null;
   @Input() hasSynopsis = false;
   @Input() settings = true;
   private readonly trakt = inject(TraktService);
   private request?: Subscription;
   private statusRequest?: Subscription;
+  private personalRequest?: Subscription;
+  personal?: TraktPersonal;
+  personalLoading = false;
+  readonly episodeNumber = traktEpisode;
   private initialized = false;
   showSearch = false;
   available = false;
@@ -31,8 +36,6 @@ export class TraktComponent implements OnChanges, OnDestroy {
   query = '';
   results: TraktTitle[] | null = null;
   selected?: TraktTitle;
-  season: number | null = null;
-  episode: number | null = null;
   rating: number | null = null;
   message = '';
   error = '';
@@ -50,16 +53,18 @@ export class TraktComponent implements OnChanges, OnDestroy {
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['title'] && !changes['year'] && !changes['category']) return;
     this.request?.unsubscribe();
+    this.personalRequest?.unsubscribe();
     this.showSearch = false;
     this.query = traktQuery(this.title);
     this.results = null;
     this.selected = undefined;
-    this.rating = this.season = this.episode = null;
+    this.personal = undefined;
+    this.rating = null;
     this.message = this.error = '';
     if (this.initialized && !this.settings && this.available) this.search(true);
   }
 
-  ngOnDestroy(): void { this.request?.unsubscribe(); this.statusRequest?.unsubscribe(); }
+  ngOnDestroy(): void { this.request?.unsubscribe(); this.statusRequest?.unsubscribe(); this.personalRequest?.unsubscribe(); }
 
   loadStatus(): void {
     this.statusRequest?.unsubscribe();
@@ -107,6 +112,10 @@ export class TraktComponent implements OnChanges, OnDestroy {
   search(automatic = false): void {
     const type = this.type;
     if (!type || !this.query.trim()) return;
+    const saved = this.trakt.matches.get(this.libraryTitle);
+    if (automatic && saved?.type === type) return this.select(saved);
+    this.personalRequest?.unsubscribe();
+    this.personal = undefined;
     this.selected = undefined;
     this.results = null;
     this.run(() => this.trakt.search(type, this.query.trim()).subscribe({
@@ -123,16 +132,35 @@ export class TraktComponent implements OnChanges, OnDestroy {
   select(title: TraktTitle): void {
     this.selected = title;
     this.showSearch = false;
-    this.rating = this.season = this.episode = null;
+    this.rating = null;
     this.message = this.error = '';
+    if (this.libraryTitle) this.trakt.matches.set(this.libraryTitle, title);
+    if (this.connected) this.loadPersonal(title);
   }
 
-  sync(action: 'history' | 'ratings'): void {
+  private loadPersonal(title: TraktTitle): void {
+    this.personalRequest?.unsubscribe();
+    this.personal = undefined;
+    this.personalLoading = true;
+    this.personalRequest = this.trakt.personal(title).pipe(finalize(() => this.personalLoading = false)).subscribe({
+      next: personal => { this.personal = personal; this.rating = personal.rating; },
+      error: error => this.fail(error)
+    });
+  }
+
+  episodeWatched(episode: TraktEpisode): boolean {
+    return !!this.personal && watchedOnTrakt(this.personal, episode);
+  }
+
+  sync(action: 'history' | 'ratings', episode?: TraktEpisode): void {
     const title = this.selected;
     if (!title) return;
-    const details = { rating: this.rating ?? undefined, season: this.season ?? undefined, episode: this.episode ?? undefined };
+    const details = action === 'ratings' ? { rating: this.rating ?? undefined } : episode ?? {};
     this.run(() => this.trakt.sync(action, title, details).subscribe({
-      next: () => this.message = action === 'ratings' ? 'Puntuación guardada en Trakt.' : 'Registrado como visto en Trakt.',
+      next: () => {
+        this.message = action === 'ratings' ? 'Puntuación guardada en Trakt.' : 'Registrado como visto en Trakt.';
+        this.loadPersonal(title);
+      },
       error: error => { this.fail(error); if (error.status === 409) this.loadStatus(); }
     }));
   }
