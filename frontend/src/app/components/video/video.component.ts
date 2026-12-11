@@ -498,14 +498,15 @@ export class VideoComponent implements OnInit, OnDestroy {
     return false;
   }
 
-  private buildTreeNodes(data: any, parentKey = ''): TreeNode[] {
+  private buildTreeNodes(data: any, parentKey = '', parentSeason?: number): TreeNode[] {
     const compare = (a: string, b: string) => a.localeCompare(b, 'es', { numeric: true });
     const folders: TreeNode[] = Object.entries(data?.folders || {}).sort(([a], [b]) => compare(a, b)).map(([label, contents]) => {
       const key = parentKey + encodeURIComponent(label) + '/';
+      const season = label.trim().match(/^(?:temporada|season|s)[ ._-]*(\d{1,2})$/i);
       return {
         key: 'folder:' + key,
         label,
-        children: this.buildTreeNodes(contents, key)
+        children: this.buildTreeNodes(contents, key, season ? Number(season[1]) : parentSeason)
       };
     });
     const videos: TreeNode[] = (data?.videos || []).map((video: { name: string; relPath: string }) => ({
@@ -516,7 +517,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     const seasons = new Map<number, TreeNode>();
     for (const item of videos.sort((a, b) => compare(a.data!.name, b.data!.name))) {
       const number = seasonNumber(item.data!.name);
-      if (number === undefined) {
+      if (number === undefined || number === parentSeason) {
         folders.push(item);
         continue;
       }
