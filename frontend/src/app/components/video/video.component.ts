@@ -471,6 +471,10 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.player?.dispose();
   }
 
+  get titleLabel(): string {
+    return displayName(this.subcategory || this.category || '');
+  }
+
   get episodeLabel(): string {
     return this.episodeName(this.video);
   }
