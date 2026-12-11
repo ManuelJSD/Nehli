@@ -49,6 +49,15 @@
                 <button type="button" (click)="dismissNextEpisode()">{{ countdown ? 'Cancelar' : 'Cerrar' }}</button>
               </div>
             </div>
+            <div class="player-next" *ngIf="traktPrompt as prompt" role="region" aria-label="Marcar episodio en Trakt">
+              <strong>¿Marcar como visto en Trakt?</strong>
+              <small>Temporada {{ prompt.episode.season }} · Episodio {{ prompt.episode.episode }}</small>
+              <span *ngIf="traktError" role="alert">{{ traktError }}</span>
+              <div>
+                <button type="button" class="player-next-play" [disabled]="traktSaving" (click)="markTraktEpisode()">Marcar como visto</button>
+                <button type="button" [disabled]="traktSaving" (click)="dismissTraktPrompt()">Ahora no</button>
+              </div>
+            </div>
             <div class="player-settings">
               <button #settingsButton type="button" class="player-settings-button" (click)="toggleSettings()"
                       [attr.aria-expanded]="settingsOpen" aria-controls="player-settings-menu" aria-label="Ajustes de reproducción">
@@ -181,6 +190,7 @@
           </div>
         </div>
 
+        <p *ngIf="traktMessage" role="status">{{ traktMessage }}</p>
         <div *ngIf="malEpisode || malFeedback || malError" class="episode-actions">
           <button *ngIf="malEpisode as episode" type="button" [disabled]="malSaving" (click)="markMalEpisode()">
             <i class="pi pi-check" aria-hidden="true"></i> Marcar episodio {{ episode.number }} como visto en MyAnimeList

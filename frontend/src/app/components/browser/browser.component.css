@@ -536,6 +536,19 @@ button:focus-visible {
   text-decoration: none;
 }
 .episode-link:hover, .episode-link:focus-visible { color: #a9cbff; text-decoration: underline; }
+.episode-trakt {
+  min-height: 2.75rem;
+  padding: .3rem .55rem;
+  border: 1px solid #405474;
+  border-radius: .45rem;
+  background: #17273e;
+  color: #c6dcff;
+  font: inherit;
+  font-size: .75rem;
+  cursor: pointer;
+}
+.episode-trakt:disabled { opacity: .7; cursor: default; }
+.episode-trakt:hover:not(:disabled) { background: #243650; }
 .episode-watched {
   display: grid;
   place-items: center;

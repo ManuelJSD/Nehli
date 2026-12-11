@@ -63,16 +63,18 @@
     </ul>
   </div>
   <ng-container *ngIf="connected && selected">
-      <div class="trakt-actions" *ngIf="type === 'show'">
-        <label>Temporada <input type="number" min="0" step="1" [(ngModel)]="season"></label>
-        <label>Episodio <input type="number" min="1" step="1" [(ngModel)]="episode"></label>
+      <p *ngIf="personalLoading" role="status">Cargando tu actividad en Trakt…</p>
+      <div class="trakt-facts" *ngIf="personal as activity">
+        <span>{{ activity.rating === null ? 'Sin puntuación personal' : 'Tu nota: ' + activity.rating + '/10' }}</span>
+        <span *ngIf="type === 'show'">{{ activity.completed ?? activity.episodes.length }}{{ activity.aired ? '/' + activity.aired : '' }} episodios vistos en Trakt</span>
+        <span *ngIf="type === 'movie' && activity.watched">Vista en Trakt</span>
       </div>
-      <button type="button" (click)="sync('history')" [disabled]="busy || (type === 'show' && (season === null || season < 0 || episode === null || episode < 1))">
-        {{ type === 'show' ? 'Marcar episodio visto en Trakt' : 'Marcar película vista en Trakt' }}
+      <button *ngIf="type === 'movie' && !personal?.watched" type="button" (click)="sync('history')" [disabled]="busy || personalLoading">
+        Marcar película vista en Trakt
       </button>
       <div class="trakt-actions">
         <label>Puntuación (1–10) <input type="number" min="1" max="10" step="1" [(ngModel)]="rating"></label>
-        <button type="button" (click)="sync('ratings')" [disabled]="busy || rating === null || rating < 1 || rating > 10">Guardar puntuación</button>
+        <button type="button" (click)="sync('ratings')" [disabled]="busy || personalLoading || rating === null || rating < 1 || rating > 10">Guardar puntuación</button>
       </div>
   </ng-container>
   <p *ngIf="message" role="status">{{ message }}</p>

@@ -1,0 +1,74 @@
+<section class="tracking" aria-labelledby="trakt-tracking-heading">
+  <header>
+    <div>
+      <h1 id="trakt-tracking-heading">Cine y series</h1>
+      <p>Seguimiento de Trakt</p>
+    </div>
+    <a class="action" routerLink="/trakt">
+      <i class="pi pi-link" aria-hidden="true"></i> {{ connected ? 'Cuenta de Trakt' : 'Vincular Trakt' }}
+    </a>
+  </header>
+
+  @if (checking) {
+    <p role="status">Comprobando la conexión con Trakt…</p>
+  } @else if (!connected) {
+    @if (error) {
+      <p role="alert">{{ error }}</p>
+      <button class="action" type="button" (click)="checkConnection()">Reintentar</button>
+    } @else {
+      <p>{{ available ? 'Vincula tu cuenta para consultar tus series, películas pendientes y puntuaciones.' : 'Trakt aún no está configurado en Nehli.' }}</p>
+    }
+  } @else {
+    <div class="filters" role="group" aria-label="Listados de seguimiento">
+      @for (option of sections; track option.id) {
+        <button class="action" type="button" (click)="select(option.id)" [attr.aria-pressed]="section === option.id">{{ option.label }}</button>
+      }
+    </div>
+    @if (catalogError && section === 'shows') {
+      <div class="notice" role="status">
+        <span>No se pudo consultar la biblioteca local.</span>
+        <button class="action" type="button" (click)="loadCatalog()">Reintentar biblioteca</button>
+      </div>
+    }
+    @if (loading) {
+      <p role="status">Cargando seguimiento…</p>
+    } @else if (error) {
+      <p role="alert">{{ error }}</p>
+      <button class="action" type="button" (click)="load()">Reintentar</button>
+    } @else {
+      <ul class="tracking-grid">
+        @for (item of items; track item.id) {
+          <li>
+            <div class="card-title">
+              <h2>{{ item.title }}</h2>
+              @if (item.year) { <span>{{ item.year }}</span> }
+            </div>
+            @if (item.aired && item.completed !== undefined) {
+              <div class="progress-label">{{ item.completed }} de {{ item.aired }} episodios vistos</div>
+              <progress [value]="item.completed" [max]="item.aired" [attr.aria-label]="'Progreso de ' + item.title"></progress>
+            }
+            @if (item.nextEpisode; as next) {
+              <p class="episode"><strong>{{ episodeLabel(next.season, next.episode) }}</strong> {{ next.title }}</p>
+            }
+            @if (item.rating !== null) {
+              <p class="rating"><i class="pi pi-star-fill" aria-hidden="true"></i> Tu nota {{ item.rating }}/10</p>
+            }
+            @if (links.get(item.id); as link) {
+              <a class="action play" [routerLink]="link.url" [queryParams]="link.params"
+                 [attr.aria-label]="'Reproducir siguiente episodio de ' + item.title"><i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli</a>
+            }
+          </li>
+        } @empty {
+          <li class="empty">{{ section === 'shows' ? 'No hay series en curso en esta página.' : 'No hay títulos en esta lista.' }}</li>
+        }
+      </ul>
+      @if (page > 1 || pages > 1) {
+        <nav class="pagination" aria-label="Páginas de seguimiento">
+          <button class="action" type="button" [disabled]="page <= 1" (click)="load(page - 1)">Anterior</button>
+          <span>Página {{ page }} de {{ pages }}</span>
+          <button class="action" type="button" [disabled]="page >= pages" (click)="load(page + 1)">Siguiente</button>
+        </nav>
+      }
+    }
+  }
+</section>

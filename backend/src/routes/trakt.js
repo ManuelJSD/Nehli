@@ -80,6 +80,108 @@ router.delete('/connection', writes, async (req, res, next) => {
 
 function positiveInteger(value) { return Number.isSafeInteger(value) && value > 0; }
 
+async function traktRequest(config, token, path, body) {
+    const response = await fetch('https://api.trakt.tv' + path, {
+        headers: {
+            'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'Nehli/1.0',
+            'trakt-api-version': '2', 'trakt-api-key': config.clientId, Authorization: `Bearer ${token}`
+        },
+        redirect: 'error', signal: AbortSignal.timeout(5000),
+        ...(body && { method: 'POST', body: JSON.stringify(body) })
+    });
+    if (!response.ok) throw Object.assign(new Error('Falló la solicitud a Trakt.'), { status: response.status });
+    return response;
+}
+
+router.get('/tracking/:section', writes, async (req, res) => {
+    const { section } = req.params;
+    const page = Number(req.query.page ?? 1);
+    const lists = {
+        shows: '/sync/watched/shows',
+        watchlist: '/sync/watchlist/movies',
+        movieRatings: '/sync/ratings/movies',
+        showRatings: '/sync/ratings/shows'
+    };
+    if (!Object.hasOwn(lists, section) || !positiveInteger(page)) return res.sendStatus(400);
+    const config = oauth.config();
+    if (!config) return res.status(503).json({ message: 'Trakt aún no está configurado.' });
+    try {
+        const token = await oauth.accessToken(config, req.user.id);
+        if (!token) return res.status(409).json({ message: 'Vincula tu cuenta de Trakt para continuar.' });
+        const type = section === 'shows' || section === 'showRatings' ? 'show' : 'movie';
+        const response = await traktRequest(config, token, `${lists[section]}?page=${page}&limit=${section === 'shows' ? 8 : 24}`);
+        const rows = await response.json();
+        const entries = rows.flatMap(row => {
+            const title = row[type];
+            const id = title?.ids?.trakt;
+            if (!positiveInteger(id) || typeof title.title !== 'string') return [];
+            return [{
+                id, type, title: title.title, year: Number.isInteger(title.year) ? title.year : null,
+                rating: positiveInteger(row.rating) && row.rating <= 10 ? row.rating : null
+            }];
+        });
+        const withProgress = section === 'shows' ? await Promise.all(entries.map(async entry => {
+            try {
+                const progress = await (await traktRequest(config, token, `/shows/${entry.id}/progress/watched`)).json();
+                if (!positiveInteger(progress.aired) || !Number.isSafeInteger(progress.completed) ||
+                    progress.completed < 0 || progress.completed >= progress.aired) return null;
+                const next = progress.next_episode;
+                const nextEpisode = Number.isSafeInteger(next?.season) && next.season >= 0 && positiveInteger(next.number)
+                    ? { season: next.season, episode: next.number, title: typeof next.title === 'string' ? next.title : '' }
+                    : null;
+                return { ...entry, completed: progress.completed, aired: progress.aired, nextEpisode };
+            } catch (error) {
+                if (error.status === 404) return null;
+                throw error;
+            }
+        })) : entries;
+        const pages = Math.max(1, Number(response.headers.get('x-pagination-page-count')) || 1);
+        res.json({ items: withProgress.filter(Boolean), pages });
+    } catch (error) {
+        if (error.status === 401) return res.status(409).json({ message: 'Desvincula y vuelve a vincular tu cuenta de Trakt.' });
+        if (error.status === 429) return res.status(429).json({ message: 'Trakt ha limitado las solicitudes. Inténtalo más tarde.' });
+        res.status(502).json({ message: 'No se pudo consultar tu seguimiento de Trakt.' });
+    }
+});
+
+router.get('/personal/:type/:id', writes, async (req, res) => {
+    const { type } = req.params;
+    const id = Number(req.params.id);
+    if (!['show', 'movie'].includes(type) || !positiveInteger(id)) return res.sendStatus(400);
+    const config = oauth.config();
+    if (!config) return res.sendStatus(503);
+    try {
+        const token = await oauth.accessToken(config, req.user.id);
+        if (!token) return res.status(409).json({ message: 'Vincula tu cuenta de Trakt para continuar.' });
+        const call = (path) => traktRequest(config, token, path);
+        const watching = (type === 'show'
+            ? call(`/shows/${id}/progress/watched?hidden=true&specials=true&count_specials=true`)
+            : call(`/sync/history/movies/${id}?limit=1`)).then(response => response.json());
+        const rating = async () => {
+            let page = 1;
+            let pages;
+            do {
+                const response = await call(`/sync/ratings/${type}s?page=${page}&limit=100`);
+                const entries = await response.json();
+                const match = entries.find(entry => entry[type]?.ids?.trakt === id);
+                if (match) return match.rating;
+                pages = Number(response.headers.get('x-pagination-page-count'));
+            } while (++page <= pages);
+            return null;
+        };
+        const [progress, score] = await Promise.all([watching, req.query.progressOnly === '1' ? null : rating()]);
+        if (type === 'movie') return res.json({ rating: score, watched: progress.length > 0, episodes: [] });
+        const episodes = (progress.seasons || []).flatMap(season => (season.episodes || [])
+            .filter(episode => episode.completed)
+            .map(episode => ({ season: season.number, episode: episode.number })));
+        res.json({ rating: score, episodes, completed: progress.completed, aired: progress.aired });
+    } catch (error) {
+        if (error.status === 401) return res.status(409).json({ message: 'Desvincula y vuelve a vincular tu cuenta de Trakt.' });
+        if (error.status === 429) return res.status(429).json({ message: 'Trakt ha limitado las solicitudes. Inténtalo más tarde.' });
+        res.status(502).json({ message: 'No se pudo consultar tu progreso en Trakt.' });
+    }
+});
+
 router.post('/sync/:action', writes, async (req, res) => {
     const { action } = req.params;
     const { id, type, rating, season, episode } = req.body || {};
@@ -95,22 +197,7 @@ router.post('/sync/:action', writes, async (req, res) => {
     try {
         const token = await oauth.accessToken(config, req.user.id);
         if (!token) return res.status(409).json({ message: 'Vincula tu cuenta de Trakt para continuar.' });
-        const headers = {
-            'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'Nehli/1.0', 'trakt-api-version': '2',
-            'trakt-api-key': config.clientId, Authorization: `Bearer ${token}`
-        };
-        async function call(path, body) {
-            const response = await fetch('https://api.trakt.tv' + path, {
-                headers, redirect: 'error', signal: AbortSignal.timeout(5000),
-                ...(body && { method: 'POST', body: JSON.stringify(body) })
-            });
-            if (!response.ok) {
-                const error = new Error('Falló la solicitud a Trakt.');
-                error.status = response.status;
-                throw error;
-            }
-            return response.json();
-        }
+        const call = async (path, body) => (await traktRequest(config, token, path, body)).json();
 
         let collection = type === 'movie' ? 'movies' : 'shows';
         let traktId = id;

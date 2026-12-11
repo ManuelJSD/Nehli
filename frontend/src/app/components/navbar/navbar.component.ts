@@ -68,6 +68,11 @@ export class NavbarComponent implements OnDestroy {
       },
       musicItem,
       {
+        label: 'Cine y series',
+        icon: 'pi pi-video',
+        routerLink: '/cine-y-series/seguimiento'
+      },
+      {
         label: 'Anime',
         icon: 'pi pi-desktop',
         items: [
