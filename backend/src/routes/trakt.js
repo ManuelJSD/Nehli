@@ -84,7 +84,8 @@ async function traktRequest(config, token, path, body) {
     const response = await fetch('https://api.trakt.tv' + path, {
         headers: {
             'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'Nehli/1.0',
-            'trakt-api-version': '2', 'trakt-api-key': config.clientId, Authorization: `Bearer ${token}`
+            'trakt-api-version': '2', 'trakt-api-key': config.clientId,
+            ...(token && { Authorization: `Bearer ${token}` })
         },
         redirect: 'error', signal: AbortSignal.timeout(5000),
         ...(body && { method: 'POST', body: JSON.stringify(body) })
@@ -107,6 +108,54 @@ router.get('/discover', writes, async (req, res) => {
             return res.status(429).json({ message: 'Trakt ha limitado las solicitudes. Inténtalo más tarde.' });
         }
         res.status(502).json({ message: 'No se pudo cargar el catálogo de Trakt.' });
+    }
+});
+
+router.get('/calendar/:type', writes, async (req, res) => {
+    const { type } = req.params;
+    const { start } = req.query;
+    const date = typeof start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(start) ? new Date(start + 'T00:00:00Z') : null;
+    if (!['show', 'movie'].includes(type) || !date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== start) {
+        return res.sendStatus(400);
+    }
+
+    const config = type === 'show' ? oauth.config() : { clientId: process.env.TRAKT_CLIENT_ID?.trim() };
+    if (!config?.clientId) return res.status(503).json({ message: 'Trakt aún no está configurado.' });
+    try {
+        let token;
+        if (type === 'show') {
+            token = await oauth.accessToken(config, req.user.id);
+            if (!token) return res.status(409).json({ message: 'Vincula tu cuenta de Trakt para ver los próximos episodios de tus series.' });
+        }
+        // Include both adjacent UTC dates so clients can filter the seven days in their own time zone.
+        date.setUTCDate(date.getUTCDate() - 1);
+        const path = type === 'show' ? '/calendars/my/shows/' + date.toISOString().slice(0, 10) + '/9' :
+            '/calendars/all/movies/' + start + '/7';
+        const rows = await (await traktRequest(config, token, path)).json();
+        const items = new Map();
+        for (const row of rows) {
+            const title = row[type];
+            const id = title?.ids?.trakt;
+            if (!positiveInteger(id) || typeof title.title !== 'string') continue;
+            const item = { id, title: title.title, year: Number.isInteger(title.year) ? title.year : null };
+            if (type === 'show') {
+                const episode = row.episode;
+                if (!Number.isSafeInteger(episode?.season) || episode.season < 0 || !positiveInteger(episode.number) ||
+                    typeof row.first_aired !== 'string' || !Number.isFinite(Date.parse(row.first_aired))) continue;
+                const startsAt = new Date(row.first_aired).toISOString();
+                items.set(`${id}:${episode.season}:${episode.number}`, {
+                    ...item, date: startsAt, episode: { season: episode.season, episode: episode.number,
+                        title: typeof episode.title === 'string' ? episode.title : '' }
+                });
+            } else if (typeof row.released === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.released)) {
+                items.set(`${id}:${row.released}`, { ...item, date: row.released });
+            }
+        }
+        res.json({ items: [...items.values()].sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title)) });
+    } catch (error) {
+        if (error.status === 401 && type === 'show') return res.status(409).json({ message: 'Desvincula y vuelve a vincular tu cuenta de Trakt.' });
+        if (error.status === 429) return res.status(429).json({ message: 'Trakt ha limitado las solicitudes. Inténtalo más tarde.' });
+        res.status(502).json({ message: 'No se pudo consultar el calendario de Trakt.' });
     }
 });
 

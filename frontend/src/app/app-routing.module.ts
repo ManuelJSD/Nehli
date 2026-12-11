@@ -83,6 +83,11 @@ const routes: Routes = [
     canActivate: [AuthGuard]
   },
   {
+    path: 'cine-y-series/calendario',
+    loadComponent: () => import('./components/trakt/trakt-calendar.component').then(m => m.TraktCalendarComponent),
+    canActivate: [AuthGuard]
+  },
+  {
     path: 'cine-y-series/descubrir',
     loadComponent: () => import('./components/trakt/trakt-discovery.component').then(m => m.TraktDiscoveryComponent),
     canActivate: [AuthGuard]

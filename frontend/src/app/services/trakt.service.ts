@@ -6,6 +6,13 @@ import { seasonNumber } from '../interfaces/display-name';
 export type TraktKind = 'movie' | 'show';
 export type TraktChart = 'popular' | 'trending';
 export interface TraktDiscoveryTitle extends TraktTitle { poster: string | null; }
+export interface TraktCalendarItem {
+  id: number;
+  title: string;
+  year: number | null;
+  date: string;
+  episode?: TraktEpisode & { title: string };
+}
 export type TraktTrackingSection = 'shows' | 'watchlist' | 'movieRatings' | 'showRatings';
 export interface TraktTrackingItem {
   id: number;
@@ -89,6 +96,9 @@ export class TraktService {
   readonly matches = new Map<string, TraktTitle>();
 
   status() { return this.http.get<{ available: boolean; connected: boolean }>(this.url + '/status'); }
+  calendar(type: TraktKind, start: string) {
+    return this.http.get<{ items: TraktCalendarItem[] }>(this.url + '/calendar/' + type, { params: { start } });
+  }
   discover(type: TraktKind, chart: TraktChart, page: number) {
     return this.http.get<{ items: TraktDiscoveryTitle[]; more: boolean }>(this.url + '/discover',
       { params: { type, chart, page } });

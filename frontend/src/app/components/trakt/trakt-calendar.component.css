@@ -1,0 +1,29 @@
+.calendar-controls, .date-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.calendar-controls { justify-content: space-between; margin-block-end: 1.6rem; }
+.calendar-controls .filters { margin: 0; }
+.date-range { color: #dce9ff; font-variant-numeric: tabular-nums; }
+.date-arrow { padding-inline: .7rem; }
+.calendar-day { margin-block: 1.25rem; }
+.calendar-day h2 { margin: 0 0 .4rem; color: #b7c8e3; font-size: .95rem; text-transform: capitalize; }
+.calendar-entries { list-style: none; padding: 0; margin: 0; }
+.calendar-entries li {
+  display: flex;
+  align-items: baseline;
+  gap: .8rem;
+  padding: .8rem .9rem;
+  border: 1px solid #2c405d;
+  border-radius: .65rem;
+  background: #131e30;
+}
+.calendar-entries li + li { margin-block-start: .4rem; }
+.airing-time { color: #a9cbff; min-width: 3.2rem; font-variant-numeric: tabular-nums; }
+.calendar-entries .pi { color: #a9cbff; }
+.calendar-copy { min-width: 0; overflow-wrap: anywhere; }
+.calendar-copy h3 { margin: 0; font-size: 1rem; }
+.calendar-copy p { margin: .2rem 0 0; color: #b7c8e3; font-size: .88rem; }
+.calendar-copy strong { margin-inline-end: .3rem; color: #dce9ff; }

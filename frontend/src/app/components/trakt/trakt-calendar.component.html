@@ -1,0 +1,64 @@
+<section class="tracking" aria-labelledby="trakt-calendar-heading">
+  <header>
+    <div>
+      <h1 id="trakt-calendar-heading">Calendario</h1>
+      <p>Cine y series en Trakt</p>
+    </div>
+    <a class="action" routerLink="/cine-y-series/seguimiento"><i class="pi pi-list-check" aria-hidden="true"></i> Seguimiento</a>
+  </header>
+
+  <div class="calendar-controls">
+    <div class="filters" role="group" aria-label="Tipo de estreno">
+      <button class="action" type="button" [attr.aria-pressed]="type === 'show'" (click)="select('show')">Mis series</button>
+      <button class="action" type="button" [attr.aria-pressed]="type === 'movie'" (click)="select('movie')">Estrenos de películas</button>
+    </div>
+    <nav class="date-controls" aria-label="Semana del calendario">
+      <button class="action date-arrow" type="button" aria-label="Semana anterior" (click)="moveWeek(-1)">
+        <i class="pi pi-chevron-left" aria-hidden="true"></i>
+      </button>
+      <span class="date-range">{{ rangeLabel }}</span>
+      <button class="action date-arrow" type="button" aria-label="Semana siguiente" (click)="moveWeek(1)">
+        <i class="pi pi-chevron-right" aria-hidden="true"></i>
+      </button>
+      <button class="action" type="button" (click)="goToToday()">Hoy</button>
+    </nav>
+  </div>
+
+  @if (loading) {
+    <p role="status">Cargando calendario…</p>
+  } @else if (error) {
+    <p role="alert">{{ error }}</p>
+    @if (needsConnection) {
+      <a class="action" routerLink="/trakt"><i class="pi pi-link" aria-hidden="true"></i> Gestionar vínculo con Trakt</a>
+    } @else {
+      <button class="action" type="button" (click)="load()">Reintentar</button>
+    }
+  } @else {
+    @for (day of days; track day.key) {
+      <section class="calendar-day" [attr.aria-labelledby]="'trakt-day-' + day.key">
+        <h2 [id]="'trakt-day-' + day.key"><time [attr.datetime]="day.key">{{ day.label }}</time></h2>
+        <ul class="calendar-entries">
+          @for (entry of day.entries; track entry.key) {
+            <li>
+              @if (entry.time) {
+                <time class="airing-time" [attr.datetime]="entry.item.date">{{ entry.time }}</time>
+              } @else {
+                <i class="pi pi-video" aria-hidden="true"></i>
+              }
+              <div class="calendar-copy">
+                <h3>{{ entry.item.title }}</h3>
+                @if (entry.item.episode; as episode) {
+                  <p><strong>{{ episodeLabel(episode.season, episode.episode) }}</strong> {{ episode.title }}</p>
+                } @else if (entry.item.year) {
+                  <p>{{ entry.item.year }}</p>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+      </section>
+    } @empty {
+      <p>{{ type === 'show' ? 'No hay episodios de tus series programados en estos días.' : 'Trakt no muestra estrenos de películas en estos días.' }}</p>
+    }
+  }
+</section>

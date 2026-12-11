@@ -72,7 +72,8 @@ export class NavbarComponent implements OnDestroy {
         icon: 'pi pi-video',
         items: [
           { label: 'Seguimiento', icon: 'pi pi-list-check', routerLink: '/cine-y-series/seguimiento' },
-          { label: 'Descubrir', icon: 'pi pi-compass', routerLink: '/cine-y-series/descubrir' }
+          { label: 'Descubrir', icon: 'pi pi-compass', routerLink: '/cine-y-series/descubrir' },
+          { label: 'Calendario', icon: 'pi pi-calendar', routerLink: '/cine-y-series/calendario' }
         ]
       },
       {
