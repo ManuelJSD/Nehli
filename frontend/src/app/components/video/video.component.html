@@ -205,11 +205,11 @@
         </section>
 
         <div class="episode-actions" *ngIf="nextEpisode">
-          <label>
-            <input type="checkbox" #autoplayToggle [checked]="autoplay" [disabled]="!autoplayReady"
-                   (change)="setAutoplay(autoplayToggle.checked); autoplayToggle.checked = autoplay">
-            Reproducir siguiente automáticamente
-          </label>
+          <button type="button" class="autoplay-switch" role="switch" [attr.aria-checked]="autoplay"
+                  [disabled]="!autoplayReady" (click)="setAutoplay(!autoplay)">
+            <span class="autoplay-track" aria-hidden="true"></span>
+            <span>Reproducción automática</span>
+          </button>
           <button type="button" (click)="playNextEpisode()" [attr.title]="nextEpisode.label">
             Siguiente episodio <i class="pi pi-step-forward" aria-hidden="true"></i>
           </button>
