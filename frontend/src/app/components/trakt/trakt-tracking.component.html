@@ -4,9 +4,12 @@
       <h1 id="trakt-tracking-heading">Cine y series</h1>
       <p>Seguimiento de Trakt</p>
     </div>
-    <a class="action" routerLink="/trakt">
-      <i class="pi pi-link" aria-hidden="true"></i> {{ connected ? 'Cuenta de Trakt' : 'Vincular Trakt' }}
-    </a>
+    <div class="filters">
+      <a class="action" routerLink="/cine-y-series/descubrir">Descubrir</a>
+      <a class="action" routerLink="/trakt">
+        <i class="pi pi-link" aria-hidden="true"></i> {{ connected ? 'Cuenta de Trakt' : 'Vincular Trakt' }}
+      </a>
+    </div>
   </header>
 
   @if (checking) {

@@ -1,0 +1,73 @@
+<section class="tracking" aria-labelledby="trakt-discovery-heading">
+  <header>
+    <div>
+      <h1 id="trakt-discovery-heading">Descubrir</h1>
+      <p>Cine y series en Trakt</p>
+    </div>
+    <a class="action" routerLink="/cine-y-series/seguimiento"><i class="pi pi-list-check" aria-hidden="true"></i> Seguimiento</a>
+  </header>
+
+  <div class="discovery-controls">
+    <div class="filters" role="group" aria-label="Tipo de título">
+      <button class="action" type="button" [attr.aria-pressed]="type === 'movie'" (click)="select('movie', chart)">Películas</button>
+      <button class="action" type="button" [attr.aria-pressed]="type === 'show'" (click)="select('show', chart)">Series</button>
+    </div>
+    <div class="filters" role="group" aria-label="Ranking de Trakt">
+      <button class="action" type="button" [attr.aria-pressed]="chart === 'popular'" (click)="select(type, 'popular')">Populares</button>
+      <button class="action" type="button" [attr.aria-pressed]="chart === 'trending'" (click)="select(type, 'trending')">En tendencia</button>
+    </div>
+  </div>
+
+  @if (catalogError) {
+    <div class="notice" role="status">
+      <span>No se pudo consultar la biblioteca local.</span>
+      <button class="action" type="button" (click)="loadCatalog()">Reintentar biblioteca</button>
+    </div>
+  }
+  @if (loading) {
+    <p role="status">Cargando títulos de Trakt…</p>
+  } @else if (error) {
+    <p role="alert">{{ error }}</p>
+    <button class="action" type="button" (click)="load()">Reintentar</button>
+  } @else {
+    @if (items.length) {
+      <ul class="discovery-grid">
+        @for (item of items; track item.id) {
+          <li>
+            <div class="poster">
+              @if (item.poster && !failedPosters.has(item.id)) {
+                <img [src]="item.poster" alt="" loading="lazy" decoding="async" (error)="failedPosters.add(item.id)">
+              } @else {
+                <i class="pi pi-video" aria-hidden="true"></i>
+              }
+            </div>
+            <div class="card-copy">
+              <h2>{{ item.title }}</h2>
+              <p class="facts">
+                @if (item.year) { <span>{{ item.year }}</span> }
+                @if (item.rating !== null) {
+                  <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}/10</span>
+                }
+              </p>
+              @if (links.get(item.id); as link) {
+                <a class="action play" [routerLink]="link.url" [queryParams]="link.params"
+                   [attr.aria-label]="'Reproducir ' + item.title + ' en Nehli'">
+                  <i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli
+                </a>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>No hay títulos para esta selección.</p>
+    }
+    @if (page > 1 || more) {
+      <nav class="pagination" aria-label="Páginas de Descubrir">
+        <button class="action" type="button" [disabled]="page <= 1" (click)="load(page - 1)">Anterior</button>
+        <span>Página {{ page }}</span>
+        <button class="action" type="button" [disabled]="!more" (click)="load(page + 1)">Siguiente</button>
+      </nav>
+    }
+  }
+</section>

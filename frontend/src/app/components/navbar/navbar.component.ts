@@ -70,7 +70,10 @@ export class NavbarComponent implements OnDestroy {
       {
         label: 'Cine y series',
         icon: 'pi pi-video',
-        routerLink: '/cine-y-series/seguimiento'
+        items: [
+          { label: 'Seguimiento', icon: 'pi pi-list-check', routerLink: '/cine-y-series/seguimiento' },
+          { label: 'Descubrir', icon: 'pi pi-compass', routerLink: '/cine-y-series/descubrir' }
+        ]
       },
       {
         label: 'Anime',
