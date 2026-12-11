@@ -564,6 +564,39 @@
   background: #334155;
 }
 
+.episode-actions .autoplay-switch {
+  min-height: 2.75rem;
+  background: #121b2b;
+  color: #dce9ff;
+  text-align: start;
+}
+.episode-actions .autoplay-switch:hover:not(:disabled) { background: #24354e; }
+.episode-actions .autoplay-switch:focus-visible { outline: 2px solid #a9cbff; outline-offset: 3px; }
+.episode-actions .autoplay-switch:disabled { opacity: .65; cursor: default; }
+.autoplay-track {
+  display: inline-flex;
+  flex: 0 0 2rem;
+  height: 1.15rem;
+  align-items: center;
+  padding-inline: .16rem;
+  border: 1px solid #7184a1;
+  border-radius: 999px;
+  background: #2b3a51;
+}
+.autoplay-track::before {
+  content: '';
+  width: .72rem;
+  height: .72rem;
+  border-radius: 50%;
+  background: #dce9ff;
+}
+.autoplay-switch[aria-checked="true"] .autoplay-track {
+  justify-content: flex-end;
+  border-color: #a9cbff;
+  background: #a9cbff;
+}
+.autoplay-switch[aria-checked="true"] .autoplay-track::before { background: #172337; }
+
 .playback-diagnostic { margin-top: .65rem; }
 .diagnostic-details { display: grid; gap: .35rem; padding: .65rem; background: #172337; color: #dce9ff; }
 .diagnostic-button { justify-self: start; color: inherit; background: #243652; border: 1px solid #405270; border-radius: .45rem; padding: .45rem .65rem; cursor: pointer; }
