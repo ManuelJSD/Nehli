@@ -141,6 +141,7 @@ function animeResults(payload) {
                 mean: Number.isFinite(node.mean) && node.mean > 0 ? node.mean : null,
                 year: typeof node.start_date === 'string' ? node.start_date.slice(0, 4) : '',
                 format: node.media_type || '',
+                airingStatus: typeof node.status === 'string' ? node.status : '',
                 tracking: listStatus(list_status ?? node.my_list_status)
             }];
         }),
@@ -173,7 +174,7 @@ async function list(status, offset, token, sort = 'list_updated_at') {
 
 async function suggestions(offset, token) {
     const page = animeResults(await request('anime/suggestions', {
-        query: { offset, limit: pageSize, fields: fields + ',my_list_status' }, token
+        query: { offset, limit: pageSize, fields: fields + ',my_list_status,status' }, token
     }));
     return { ...page, items: page.items.filter(item => !item.tracking) };
 }
@@ -183,7 +184,9 @@ function relations(id, token) {
     const cached = relationsCache.get(id);
     if (cached?.expires > Date.now()) return cached.result;
     if (relationsCache.size >= 300) relationsCache.delete(relationsCache.keys().next().value);
-    const result = request('anime/' + id, { query: { fields: 'related_anime,recommendations' }, token });
+    const nodeFields = fields + ',status';
+    const selection = 'related_anime{node{' + nodeFields + '}},recommendations{node{' + nodeFields + '}}';
+    const result = request('anime/' + id, { query: { fields: selection }, token });
     relationsCache.set(id, { expires: Date.now() + 6 * 60 * 60_000, result });
     void result.catch(() => {
         if (relationsCache.get(id)?.result === result) relationsCache.delete(id);
@@ -196,7 +199,7 @@ async function forYou(token) {
     const fallback = suggestions(0, token).catch(() => null);
     for (let offset = 0; ; offset += 1000) {
         const page = await request('users/@me/animelist', {
-            token, query: { offset, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status', nsfw: true }
+            token, query: { offset, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status,status', nsfw: true }
         });
         const listPage = animeResults(page);
         for (const item of listPage.items) library.set(item.id, item);

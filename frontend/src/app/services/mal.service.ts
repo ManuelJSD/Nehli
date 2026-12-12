@@ -32,6 +32,7 @@ export interface MalAnime {
   mean: number | null;
   year: string;
   format: string;
+  airingStatus?: string;
   tracking: AnimeTracking | null;
 }
 export interface LocalAnimeEpisode { category: string; title: string; name: string; relPath: string; number: number; }
@@ -45,6 +46,7 @@ export interface AnimeForYou {
   recommendations: AnimeRecommendation[];
   incomplete: boolean;
 }
+export type HiddenAnime = Pick<MalAnime, 'id' | 'title' | 'cover'>;
 export interface MalCalendarEntry extends MalAnime {
   broadcast: { day: string; time: string } | null;
   localEpisode?: LocalAnimeEpisode;
@@ -114,6 +116,14 @@ export class MalService {
   }
   calendar() { return this.http.get<MalCalendarEntry[]>(this.url + '/calendar'); }
   forYou() { return this.http.get<AnimeForYou>(this.url + '/for-you'); }
+  hiddenAnime(after?: number) {
+    return this.http.get<{ items: HiddenAnime[]; next: number | null }>(this.url + '/for-you/dismissals',
+      { params: after === undefined ? {} : { after } });
+  }
+  dismissAnime(id: number, dismissed: boolean) {
+    const url = this.url + '/for-you/dismissals/' + id;
+    return dismissed ? this.http.put<void>(url, {}) : this.http.delete<void>(url);
+  }
   statistics() { return this.http.get<AnimeStatistics>(this.url + '/statistics'); }
   playbackEpisode({ category, title, path }: AnimePlaybackPath) {
     return this.http.get<AnimePlaybackEpisode | null>(this.url + '/playback', { params: { category, title, path } });

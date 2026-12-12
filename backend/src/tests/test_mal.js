@@ -55,10 +55,16 @@ test('Para ti explains recommendations and only shows unwatched sequels', async 
                 });
             }
             if (url.pathname.endsWith('/suggestions')) return Response.json({ data: [anime(2), anime(7), anime(8)] });
-            if (url.pathname.endsWith('/1')) return Response.json({
-                related_anime: [sequel(2), sequel(3), sequel(4), sequel(6), { ...anime(11), relation_type: 'prequel' }],
-                recommendations: [anime(3), { ...anime(7), num_recommendations: 8 }]
-            });
+            if (url.pathname.endsWith('/1')) {
+                assert.match(url.searchParams.get('fields'), /recommendations\{node\{[^}]*num_episodes[^}]*status/);
+                return Response.json({
+                    related_anime: [sequel(2), sequel(3), sequel(4), sequel(6), { ...anime(11), relation_type: 'prequel' }],
+                    recommendations: [anime(3), {
+                        node: { ...anime(7).node, num_episodes: 12, media_type: 'tv', status: 'finished_airing' },
+                        num_recommendations: 8
+                    }]
+                });
+            }
             if (url.pathname.endsWith('/4')) return Response.json({ recommendations: [anime(9)] });
             throw new Error('Unexpected MAL request');
         }
@@ -69,6 +75,9 @@ test('Para ti explains recommendations and only shows unwatched sequels', async 
     assert.deepEqual(Array.from(result.recommendations, entry => entry.id), [7, 8]);
     assert.equal(result.recommendations[0].reason.title, 'Anime 1');
     assert.equal(result.recommendations[0].reason.score, 9);
+    assert.equal(result.recommendations[0].episodes, 12);
+    assert.equal(result.recommendations[0].format, 'tv');
+    assert.equal(result.recommendations[0].airingStatus, 'finished_airing');
     assert.equal(result.recommendations[1].reason, null);
 });
 

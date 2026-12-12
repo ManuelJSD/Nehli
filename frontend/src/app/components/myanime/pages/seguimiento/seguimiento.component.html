@@ -88,12 +88,36 @@
     </p>
     <app-anime-statistics *ngIf="statistics as data" [data]="data"></app-anime-statistics>
     @if (mode === 'suggestions') {
-      <button type="button" class="library-toggle" [attr.aria-pressed]="onlyInLibrary"
-              (click)="onlyInLibrary = !onlyInLibrary">
-        <i class="pi pi-book" aria-hidden="true"></i>
-        En mi biblioteca
-        <i class="pi pi-check library-toggle-check" aria-hidden="true"></i>
-      </button>
+      <div class="recommendation-filters" role="group" aria-label="Filtros y opciones de recomendaciones">
+        <button type="button" class="library-toggle" [attr.aria-pressed]="onlyInLibrary"
+                (click)="toggleRecommendationFilter('onlyInLibrary')">
+          <i class="pi pi-book" aria-hidden="true"></i>
+          En mi biblioteca
+          <i class="pi pi-check library-toggle-check" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="library-toggle" [attr.aria-pressed]="onlyShort"
+                title="Series de hasta 13 episodios" (click)="toggleRecommendationFilter('onlyShort')">
+          <i class="pi pi-clock" aria-hidden="true"></i>
+          Series cortas
+          <i class="pi pi-check library-toggle-check" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="library-toggle" [attr.aria-pressed]="onlyFinishedAiring"
+                (click)="toggleRecommendationFilter('onlyFinishedAiring')">
+          <i class="pi pi-calendar" aria-hidden="true"></i>
+          Ya terminados de emitir
+          <i class="pi pi-check library-toggle-check" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="view-hidden" aria-haspopup="dialog" (click)="openHidden(hiddenDialog)">
+          <i class="pi pi-eye-slash" aria-hidden="true"></i> Ver títulos ocultos
+        </button>
+      </div>
+      @if (lastDismissed; as item) {
+        <div class="notice dismissal-feedback">
+          <span role="status">Ocultado: {{ item.title }}</span>
+          <button type="button" [disabled]="dismissing || saving" (click)="setDismissed(item, false)">Deshacer</button>
+        </div>
+      }
+      @if (dismissalError) { <p class="notice" role="alert">{{ dismissalError }}</p> }
       @if (forYou?.incomplete) {
         <p class="notice" role="status">MyAnimeList no ha devuelto todos los datos. Algunas recomendaciones o secuelas pueden faltar.</p>
       }
@@ -105,12 +129,22 @@
       }
       @if (visibleRecommendations.length) {
         <section class="recommendation-group" aria-labelledby="recommendations-heading">
-          <h3 id="recommendations-heading">Descubre algo nuevo</h3>
-          <ng-container *ngTemplateOutlet="animeCards; context: { $implicit: visibleRecommendations, recommendation: true }"></ng-container>
+          <div class="recommendation-heading">
+            <h3 id="recommendations-heading">Descubre algo nuevo</h3>
+            @if (recommendationCount > recommendationPageSize) {
+              <button type="button" class="view-hidden" aria-controls="recommendation-results"
+                      [disabled]="saving || dismissing" (click)="showOtherRecommendations()">
+                <i class="pi pi-refresh" aria-hidden="true"></i> Ver otras recomendaciones
+              </button>
+            }
+          </div>
+          <div id="recommendation-results">
+            <ng-container *ngTemplateOutlet="animeCards; context: { $implicit: visibleRecommendations, recommendation: true }"></ng-container>
+          </div>
         </section>
       }
       @if (forYou && !visibleSequels.length && !visibleRecommendations.length) {
-        <p class="notice">{{ onlyInLibrary ? 'No hay coincidencias con los títulos de tu biblioteca.' : 'Por ahora no hay recomendaciones nuevas para ti.' }}</p>
+        <p class="notice">{{ onlyInLibrary || onlyShort || onlyFinishedAiring ? 'No hay títulos que coincidan con los filtros seleccionados.' : 'Por ahora no hay recomendaciones nuevas para ti.' }}</p>
       }
     }
     <p *ngIf="!loading && !pageError && !items.length && (mode === 'list' || (mode === 'search' && searched))" class="notice">
@@ -289,6 +323,12 @@
               {{ item.tracking ? 'Editar' : 'Añadir a mi lista' }}
             </button>
           </div>
+          @if (recommendation) {
+            <button type="button" class="dismiss-recommendation" [disabled]="dismissing || saving"
+                    [attr.aria-label]="'No me interesa ' + item.title" (click)="setDismissed(item, true)">
+              <i class="pi pi-eye-slash" aria-hidden="true"></i> No me interesa
+            </button>
+          }
         </div>
 
         <form *ngIf="editing === item" class="editor" (ngSubmit)="save(item, draft)">
@@ -320,3 +360,37 @@
 </section>
 </app-anime-section>
 <app-anime-detail #details></app-anime-detail>
+<dialog #hiddenDialog class="hidden-dialog" aria-labelledby="hidden-anime-title" (close)="closeHidden()">
+  <header>
+    <h2 id="hidden-anime-title">Títulos ocultos</h2>
+    <form method="dialog">
+      <button type="submit" autofocus aria-label="Cerrar títulos ocultos"><i class="pi pi-times" aria-hidden="true"></i></button>
+    </form>
+  </header>
+  <p class="hidden-feedback" role="status">{{ hiddenFeedback }}</p>
+  @if (dismissalError) { <p class="notice" role="alert">{{ dismissalError }}</p> }
+  @if (hiddenLoading) { <p role="status">Cargando títulos ocultos…</p> }
+  @if (hiddenError) {
+    <p class="notice" role="alert">{{ hiddenError }}</p>
+    <button type="button" (click)="loadHidden(hiddenNext ?? undefined)">Reintentar</button>
+  }
+  @if (!hiddenLoading && !hiddenError && !hiddenItems.length && hiddenNext === null) {
+    <p>Todavía no has ocultado ningún título.</p>
+  }
+  <ul class="hidden-titles">
+    @for (item of hiddenItems; track item.id) {
+      <li>
+        <span class="hidden-cover">
+          @if (item.cover) { <img [src]="item.cover" alt="" loading="lazy"> }
+          @else { <i class="pi pi-image" aria-hidden="true"></i> }
+        </span>
+        <strong>{{ item.title }}</strong>
+        <button type="button" [disabled]="dismissing" [attr.aria-label]="'Volver a mostrar ' + item.title"
+                (click)="setDismissed(item, false)">Volver a mostrar</button>
+      </li>
+    }
+  </ul>
+  @if (hiddenNext !== null && !hiddenError) {
+    <button type="button" [disabled]="hiddenLoading || dismissing" (click)="loadHidden(hiddenNext)">Cargar más</button>
+  }
+</dialog>
