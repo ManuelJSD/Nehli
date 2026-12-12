@@ -47,6 +47,9 @@ export interface AnimeForYou {
   incomplete: boolean;
 }
 export type HiddenAnime = Pick<MalAnime, 'id' | 'title' | 'cover'>;
+export interface AnimeChatFilters { library: boolean; short: boolean; finished: boolean; }
+export interface AnimeChatItem extends AnimeRecommendation { chatReason: string; }
+export interface AnimeChatReply { reply: string; items: AnimeChatItem[]; }
 export interface MalCalendarEntry extends MalAnime {
   broadcast: { day: string; time: string } | null;
   localEpisode?: LocalAnimeEpisode;
@@ -116,6 +119,10 @@ export class MalService {
   }
   calendar() { return this.http.get<MalCalendarEntry[]>(this.url + '/calendar'); }
   forYou() { return this.http.get<AnimeForYou>(this.url + '/for-you'); }
+  chatStatus() { return this.http.get<{ available: boolean }>(this.url + '/for-you/chat/status'); }
+  askAnime(prompts: string[], filters: AnimeChatFilters, shown: number[], recent: Pick<MalAnime, 'id' | 'title'>[], previousReply?: string) {
+    return this.http.post<AnimeChatReply>(this.url + '/for-you/chat', { prompts, filters, shown, recent, previousReply });
+  }
   hiddenAnime(after?: number) {
     return this.http.get<{ items: HiddenAnime[]; next: number | null }>(this.url + '/for-you/dismissals',
       { params: after === undefined ? {} : { after } });

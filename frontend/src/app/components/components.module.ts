@@ -1,4 +1,5 @@
 import { MalSettingsComponent } from './admin/mal-settings.component';
+import { LocalModelSettingsComponent } from './admin/local-model-settings.component';
 import { YouTubeMusicComponent } from './music/youtube-music.component';
 import { TraktComponent } from './trakt/trakt.component';
 import { NgModule } from '@angular/core';
@@ -50,6 +51,7 @@ import { VideoPreparationComponent } from './admin/video-preparation.component';
     CommonModule,
     TraktComponent,
     MalSettingsComponent,
+    LocalModelSettingsComponent,
     YouTubeMusicComponent,
     Menu,
     MenuContent,

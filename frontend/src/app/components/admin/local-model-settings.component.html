@@ -1,0 +1,42 @@
+<section class="integration" aria-labelledby="local-model-heading">
+  <header>
+    <div>
+      <h2 id="local-model-heading">Modelo local</h2>
+      <p>Conecta LM Studio, Ollama o un servidor compatible en tu red.</p>
+    </div>
+  </header>
+
+  @if (loading()) { <p role="status">Cargando configuración…</p> }
+  @if (settings(); as config) {
+    <form (ngSubmit)="submit('save')">
+      <label>Dirección del servidor
+        <input type="url" name="modelUrl" [(ngModel)]="url" required maxlength="300"
+               placeholder="http://192.168.1.50:11434" aria-describedby="model-address-help" [disabled]="!!busy()">
+        <small id="model-address-help">Usa la IP y el puerto accesibles desde la Raspberry.</small>
+      </label>
+      <label>Nombre del modelo
+        <input name="modelName" [(ngModel)]="model" required maxlength="200" [disabled]="!!busy()">
+      </label>
+      <label>Clave de API (opcional)
+        <input type="password" name="modelApiKey" autocomplete="new-password" [(ngModel)]="apiKey" maxlength="512"
+               [disabled]="!!busy() || removeKey" [placeholder]="config.keyConfigured ? 'Clave guardada' : ''">
+      </label>
+      @if (config.keyConfigured) {
+        <label class="checkbox">
+          <input type="checkbox" name="removeModelKey" [(ngModel)]="removeKey" [disabled]="!!busy()"> Quitar la clave guardada
+        </label>
+      }
+      <div class="actions">
+        <button type="button" [disabled]="!valid || !!busy()" (click)="submit('test')">
+          {{ busy() === 'test' ? 'Probando conexión…' : 'Probar conexión' }}
+        </button>
+        <button class="primary" type="submit" [disabled]="!valid || !!busy()">
+          {{ busy() === 'save' ? 'Guardando…' : 'Guardar configuración' }}
+        </button>
+      </div>
+    </form>
+  }
+  @if (feedback()) { <p role="status">{{ feedback() }}</p> }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+  @if (!settings() && !loading()) { <button type="button" (click)="load()">Reintentar</button> }
+</section>

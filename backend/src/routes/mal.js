@@ -6,6 +6,8 @@ const admin = require('../middleware/rol')(['admin']);
 const settings = require('../utils/malSettings');
 const mal = require('../utils/mal');
 const { translateSynopsis } = require('../utils/animeTranslation');
+const localModel = require('../utils/localModel');
+const animeChat = require('../utils/animeChat');
 const Connection = require('../models/malConnection');
 const AnimeDismissal = require('../models/animeDismissal');
 
@@ -259,7 +261,7 @@ router.get('/suggestions', limit, (req, res) => {
     return withToken(req, res, token => mal.suggestions(offset, token));
 });
 
-router.get('/for-you', limit, (req, res) => withToken(req, res, async token => {
+async function recommendationsFor(req, token) {
     const { recommendationLibrary } = require('../controllers/thumbnail');
     const { canAccessCategory } = require('../utils/accessPolicy');
     const [result, dismissals] = await Promise.all([
@@ -272,7 +274,88 @@ router.get('/for-you', limit, (req, res) => withToken(req, res, async token => {
     const local = await recommendationLibrary([...sequels, ...recommendations], category => canAccessCategory(req, category));
     const addLibraryMatch = item => ({ ...item, inLibrary: false, ...local.get(item.id) });
     return { sequels: sequels.map(addLibraryMatch), recommendations: recommendations.map(addLibraryMatch), incomplete: result.incomplete };
+}
+
+router.get('/for-you', limit, (req, res) => withToken(req, res, async token => {
+    const { sequels, recommendations, incomplete } = await recommendationsFor(req, token);
+    return { sequels, recommendations, incomplete };
 }));
+
+router.get('/for-you/chat/status', async (_req, res, next) => {
+    try { res.json({ available: Boolean(await localModel.read()) }); }
+    catch (error) { next(error); }
+});
+
+const chatLimit = rateLimit({ windowMs: 60_000, limit: 6, keyGenerator: req => String(req.user.id),
+    message: { message: 'Demasiadas consultas al chat. Inténtalo en un minuto.' } });
+
+async function askLocalModel(settings, messages) {
+    try { return await localModel.complete(settings, messages, { reasoningEffort: 'none' }); }
+    catch (error) {
+        if (error.status !== 400 && error.status !== 422) throw error;
+        return localModel.complete(settings, messages);
+    }
+}
+
+async function chatResponse(res, run) {
+    try { return await run(); }
+    catch (error) {
+        const timeout = error.name === 'TimeoutError';
+        res.status(timeout ? 504 : 502);
+        return { message: timeout ? 'El modelo local tardó demasiado en responder. Prueba con una consulta más breve.' :
+            'El modelo local no dio una respuesta válida. Comprueba que esté disponible y vuelve a intentarlo.' };
+    }
+}
+
+let chatBusy = false;
+router.post('/for-you/chat', chatLimit, async (req, res, next) => {
+    const input = animeChat.parseChat(req.body);
+    if (!input) return res.status(400).json({ message: 'Escribe una consulta de hasta 600 caracteres.' });
+    if (chatBusy) return res.status(429).json({ message: 'El modelo local está respondiendo a otra consulta. Inténtalo en unos instantes.' });
+    chatBusy = true;
+    try {
+        const settings = await localModel.read();
+        if (!settings) return res.status(503).json({ message: 'El administrador debe configurar un modelo local en Integraciones.' });
+        if (!animeChat.wantsRecommendations(input)) {
+            return res.json(await chatResponse(res, async () => {
+                const id = animeChat.referencedAnime(input);
+                const record = id ? await mal.catalogDetail(id).catch(() => undefined) : undefined;
+                const detail = record && { titles: record.titles, year: record.year, genres: record.genres, synopsis: record.synopsis?.slice(0, 2000) };
+                const content = await askLocalModel(settings, animeChat.generalMessages(input, detail));
+                const reply = typeof content === 'string' ? content.replace(/^\s*<think>[\s\S]*?<\/think>/i, '').trim().slice(0, 3600) : '';
+                if (!reply) throw new Error('Respuesta vacía.');
+                return { items: [], reply };
+            }));
+        }
+        const criteria = animeChat.criteriaForChat(input);
+        if (criteria.author) {
+            return res.json({ items: [], reply: 'El catálogo de anime de MyAnimeList no ofrece créditos de autor o director para filtrar con fiabilidad. Puedo buscar por estudio, género o año, o responder una pregunta sobre la obra del autor.' });
+        }
+        await withToken(req, res, async token => {
+            const { recommendationLibrary } = require('../controllers/thumbnail');
+            const { canAccessCategory } = require('../utils/accessPolicy');
+            const [userList, pages, dismissals] = await Promise.all([
+                mal.userAnimeList(token),
+                Promise.all((criteria.years.length ? criteria.years : [undefined]).map(year => mal.chatCatalogue(year))),
+                AnimeDismissal.findAll({ where: { accountId: req.user.id }, attributes: ['animeId'], raw: true })
+            ]);
+            const excluded = new Set([...input.shown, ...dismissals.map(row => row.animeId)]);
+            const catalog = [...new Map(pages.flat().map(item => [item.id, item])).values()];
+            const ranked = animeChat.candidatesForChat(catalog, userList, excluded, criteria);
+            const pool = criteria.library ? ranked : ranked.slice(0, 36);
+            const local = await recommendationLibrary(pool, category => canAccessCategory(req, category));
+            const candidates = pool.filter(item => !criteria.library || local.has(item.id)).slice(0, 36)
+                .map(item => ({ ...item, inLibrary: false, ...local.get(item.id) }));
+            if (!candidates.length) return { items: [], reply: 'No encontré más títulos en el catálogo consultado que cumplan esos criterios.' };
+            return chatResponse(res, async () => {
+                const profile = animeChat.profileForChat(userList, criteria);
+                const content = await askLocalModel(settings, animeChat.messagesForChat(candidates, profile, input.prompts));
+                return animeChat.chatResult(content, candidates, criteria);
+            });
+        });
+    } catch (error) { next(error); }
+    finally { chatBusy = false; }
+});
 
 function dismissalId(value) {
     const id = Number(value);
