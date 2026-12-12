@@ -210,14 +210,14 @@ async function userAnimeList(token) {
 }
 
 const chatCatalogues = new Map();
-function chatCatalogue(year) {
-    const key = year ?? 'all';
+function chatCatalogue(year, season) {
+    const key = season ? year + ':' + season : year ?? 'all';
     const id = clientId();
     const current = chatCatalogues.get(key);
     if (current?.id === id && current.expires > Date.now()) return current.result;
     if (chatCatalogues.size >= 24) chatCatalogues.delete(chatCatalogues.keys().next().value);
     const metadata = fields + ',genres,studios,status';
-    const requests = year ? ['winter', 'spring', 'summer', 'fall'].map(season => request('anime/season/' + year + '/' + season, {
+    const requests = year ? (season ? [season] : ['winter', 'spring', 'summer', 'fall']).map(season => request('anime/season/' + year + '/' + season, {
         id, query: { fields: metadata, limit: 500, sort: 'anime_num_list_users' }
     })) : [0, 500, 1000].map(offset => request('anime/ranking', {
         id, query: { ranking_type: 'bypopularity', fields: metadata, limit: 500, offset }

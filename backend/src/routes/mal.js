@@ -314,6 +314,11 @@ router.post('/for-you/chat', chatLimit, async (req, res, next) => {
     if (chatBusy) return res.status(429).json({ message: 'El modelo local está respondiendo a otra consulta. Inténtalo en unos instantes.' });
     chatBusy = true;
     try {
+        const season = animeChat.seasonalStatusQuestion(input.prompts.at(-1));
+        if (season) {
+            try { return res.json(animeChat.seasonalStatusReply(season, await mal.chatCatalogue(season.year, season.season))); }
+            catch { return res.status(502).json({ message: 'No pude verificar el estado de esa temporada en MyAnimeList. Inténtalo de nuevo.' }); }
+        }
         const settings = await localModel.read();
         if (!settings) return res.status(503).json({ message: 'El administrador debe configurar un modelo local en Integraciones.' });
         if (!animeChat.wantsRecommendations(input)) {
@@ -349,8 +354,8 @@ router.post('/for-you/chat', chatLimit, async (req, res, next) => {
             if (!candidates.length) return { items: [], reply: 'No encontré más títulos en el catálogo consultado que cumplan esos criterios.' };
             return chatResponse(res, async () => {
                 const profile = animeChat.profileForChat(userList, criteria);
-                const content = await askLocalModel(settings, animeChat.messagesForChat(candidates, profile, input.prompts));
-                return animeChat.chatResult(content, candidates, criteria);
+                const content = await askLocalModel(settings, animeChat.messagesForChat(candidates, profile, input.prompts, input.variety));
+                return animeChat.chatResult(content, candidates, criteria, profile);
             });
         });
     } catch (error) { next(error); }

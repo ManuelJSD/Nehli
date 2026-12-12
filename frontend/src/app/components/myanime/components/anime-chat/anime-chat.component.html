@@ -1,15 +1,20 @@
-@if (!window.isOpen()) {
+@if (inAnime() && !window.isOpen()) {
   <button #launcher class="chat-launcher chat-button" [class.over-music]="music()" type="button" aria-controls="anime-chat-window"
           (click)="window.open()">
     <i class="pi pi-comments" aria-hidden="true"></i> Chat de anime
   </button>
 }
 @if (window.isOpen()) {
-<section class="chat" [class.over-music]="music()" id="anime-chat-window" aria-labelledby="anime-chat-heading"
+<section class="chat" [class.over-music]="music()" [class.expanded]="expanded()" id="anime-chat-window" aria-labelledby="anime-chat-heading"
          (keydown.escape)="minimize($event)">
   <header class="chat-header">
     <h2 #heading id="anime-chat-heading" tabindex="-1"><i class="pi pi-comments" aria-hidden="true"></i> Chat de anime</h2>
     <div class="chat-header-actions">
+      <button class="chat-button minimize" type="button" (click)="expanded.set(!expanded())"
+              [attr.aria-label]="expanded() ? 'Reducir ventana del chat' : 'Ampliar ventana del chat'"
+              [title]="expanded() ? 'Reducir ventana' : 'Ampliar ventana'">
+        <i class="pi" [class.pi-window-maximize]="!expanded()" [class.pi-window-minimize]="expanded()" aria-hidden="true"></i>
+      </button>
       <button class="chat-button minimize" type="button" (click)="resetConversation()" aria-label="Nueva conversación"
               title="Nueva conversación" [disabled]="busy() || saving() !== null || (!turns().length && !prompt && !error())">
         <i class="pi pi-refresh" aria-hidden="true"></i>
@@ -79,7 +84,13 @@
   </div>
   @if (available()) {
     <form class="chat-form" (ngSubmit)="send()">
-      <label for="anime-chat-prompt">Pregunta sobre anime</label>
+      <div class="composer-options">
+        <label for="anime-chat-prompt">Pregunta sobre anime</label>
+        <select name="recommendationStyle" aria-label="Estilo de las recomendaciones" [(ngModel)]="recommendationStyle" [disabled]="busy()">
+          <option value="affinity">Según mis gustos</option>
+          <option value="variety">Sorpréndeme</option>
+        </select>
+      </div>
       <textarea id="anime-chat-prompt" name="prompt" [(ngModel)]="prompt" maxlength="600" rows="2"
                 placeholder="Por ejemplo, isekai de 2021 o anime del estudio MAPPA"
                 (keydown.enter)="sendOnEnter($event)" [disabled]="busy()"></textarea>

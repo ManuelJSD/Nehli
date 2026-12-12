@@ -12,6 +12,10 @@
   box-shadow: 0 .85rem 2.4rem #030711b3;
 }
 .chat-header { display: flex; align-items: center; justify-content: space-between; gap: .65rem; padding: .55rem .8rem; border-bottom: 1px solid #354969; }
+.chat.expanded {
+  width: min(46rem, calc(100vw - 1.7rem));
+  height: min(50rem, calc(100dvh - var(--chat-bottom) - max(.75rem, env(safe-area-inset-top))));
+}
 .chat-header h2 { display: flex; align-items: center; gap: .55rem; margin: 0; font-size: 1rem; line-height: 1.25; }
 .chat-header h2 i { color: #a9cbff; }
 .chat-header-actions { display: flex; flex: 0 0 auto; gap: .35rem; }
@@ -24,6 +28,8 @@
   padding: .65rem .8rem; border-top: 1px solid #354969;
 }
 .chat-form label { grid-column: 1 / -1; color: #c4d6ee; }
+.composer-options { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem; }
+.composer-options select { min-height: 2rem; background: #15253b; color: #dce8f8; border: 1px solid #486282; border-radius: .4rem; font: inherit; font-size: .79rem; }
 textarea {
   box-sizing: border-box; width: 100%; min-width: 0; padding: .55rem;
   background: #0c1525; color: inherit; border: 1px solid #486282; border-radius: .5rem;
@@ -54,4 +60,5 @@ textarea {
   .over-music { --chat-bottom: calc(8.6rem + env(safe-area-inset-bottom)); }
   .chat, .chat-launcher { inset-inline-end: max(.5rem, env(safe-area-inset-right)); }
   .chat { width: min(27rem, calc(100vw - 1rem)); }
+  .chat.expanded { width: calc(100vw - 1rem); }
 }
