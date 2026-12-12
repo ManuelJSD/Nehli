@@ -6,6 +6,52 @@ const anime = (id, title, genres, year = '2021', studios = []) => ({
     id, title, genres, year, studios, mean: 8, format: 'tv', episodes: 12, airingStatus: 'finished_airing'
 });
 
+test('looking for about 12 episodes uses the catalogue and rejects a 64-episode series', () => {
+    const input = chat.parseChat({ prompts: ['Estoy buscando algún anime corto para ver en una noche, tal vez unos 12 episodios más o menos.'] });
+    assert.ok(chat.wantsRecommendations(input));
+    const criteria = chat.criteriaForChat(input);
+    assert.equal(criteria.maxEpisodes, 13);
+    const titles = [anime(1, 'Serie corta', []), { ...anime(2, 'Serie larga', []), episodes: 64 }];
+    assert.deepEqual(chat.candidatesForChat(titles, new Map(), input.shown, criteria).map(item => item.id), [1]);
+});
+
+test('one-evening picks from my pending list exclude new, longer and unknown-duration titles', () => {
+    const titles = [1, 2, 3, 4].map(id => ({
+        ...anime(id, 'Título ' + id, []), episodes: id === 3 ? 12 : 1,
+        episodeDuration: id === 3 ? 24 * 60 : id === 4 ? 0 : 90 * 60
+    }));
+    const list = new Map(titles.slice(1).map(item => [item.id, {
+        ...item, tracking: { status: 'plan_to_watch', episodes: 0, score: 0 }
+    }]));
+    const input = chat.parseChat({ prompts: ['De mis animes pendientes, ¿cuál me recomendarías para ver en una noche?'] });
+    const criteria = chat.criteriaForChat(input);
+    assert.ok(chat.wantsRecommendations(input));
+    const picks = chat.candidatesForChat(titles, list, input.shown, criteria);
+    assert.deepEqual(picks.map(item => item.id), [2]);
+    assert.match(chat.chatResult('{"suggestions":[{"id":2}]}', picks, criteria).items[0].chatReason, /pendientes.*90 min/);
+    const followup = chat.parseChat({ prompts: [...input.prompts, 'Pero no quiero películas'] });
+    assert.ok(chat.wantsRecommendations(followup));
+    const updated = chat.criteriaForChat(followup);
+    assert.ok(updated.pending && updated.evening && updated.seriesOnly);
+    assert.deepEqual(chat.candidatesForChat([{ ...titles[1], format: 'movie' }], list, followup.shown, updated), []);
+    assert.equal(JSON.parse(chat.generalMessages(followup, undefined, 'UsuarioFixture')[1].content).username, 'UsuarioFixture');
+    const request = chat.parseChat({ prompts: [...input.prompts,
+        'No quiero películas, tampoco segundas temporadas. Puedo ver hasta 12/13 episodios.'] });
+    const refined = chat.criteriaForChat(request);
+    assert.ok(refined.pending && refined.firstOnly && refined.seriesOnly);
+    assert.equal(refined.maxEpisodes, 13);
+    assert.equal(refined.evening, false);
+    const pending = { status: 'plan_to_watch', episodes: 0, score: 0 };
+    const options = [
+        { ...anime(11, 'Shiguang Dailiren II', []), tracking: pending },
+        { ...anime(12, 'Vinland Saga Season 2', []), tracking: pending },
+        { ...anime(13, '91 Days', []), tracking: pending },
+        { ...anime(14, 'Serie larga', []), episodes: 14, tracking: pending }
+    ];
+    assert.deepEqual(chat.candidatesForChat(options, new Map(options.map(item => [item.id, item])), request.shown, refined)
+        .map(item => item.id), [13]);
+});
+
 test('season questions report only the requested airing status from MAL', () => {
     const query = chat.seasonalStatusQuestion('¿De la temporada Otoño 2026 ha terminado algún anime?');
     assert.deepEqual(query, { year: 2026, season: 'fall', status: 'finished_airing' });

@@ -221,5 +221,6 @@ a { color: #c6dcff; }
   .account-options { position: static; margin-top: .4rem; }
   .list-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); width: 100%; }
   .list-filters label { display: grid; }
+  .list-filters > button { grid-column: 1 / -1; justify-self: start; }
   .anime-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

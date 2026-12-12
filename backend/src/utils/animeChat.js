@@ -50,7 +50,9 @@ function referencedAnime(input) {
 function wantsRecommendations({ prompts }) {
     const latest = normalize(prompts.at(-1));
     if (detailsQuestion(latest)) return false;
-    const request = /\b(?:recom[a-z]+|suger[a-z]*|sugier[a-z]*|busco|mejores|que (?:animes?|series) (?:ver|me))\b/;
+    if (prompts.length > 1 && (excludesMovies(latest) || excludesSequels(latest) || episodeLimit(latest)) &&
+        wantsRecommendations({ prompts: prompts.slice(0, -1) })) return true;
+    const request = /\b(?:recom[a-z]+|suger[a-z]*|sugier[a-z]*|busco|(?:estoy |ando )?buscando|mejores|que (?:animes?|series) (?:ver|me))\b/;
     return request.test(latest) || (/\b(?:algun[oa]s?|quiero|dame)\b/.test(latest) &&
         Object.values(genresByName).some(pattern => pattern.test(latest))) ||
         (/\b(?:mas|otr[oa]s?|siguientes?|mismo genero)\b/.test(latest) &&
@@ -58,17 +60,43 @@ function wantsRecommendations({ prompts }) {
             Object.values(genresByName).some(pattern => pattern.test(latest))));
 }
 
-function generalMessages({ prompts, previousReply, recent }, detail) {
+function excludesMovies(text) {
+    return /\b(?:sin|no quiero|no incluyas|excepto)\s+(?:las\s+)?peliculas?\b/.test(text);
+}
+
+function excludesSequels(text) {
+    return /\b(?:sin|no quiero|tampoco|excepto|no incluyas)\s+(?:las\s+)?(?:segundas temporadas|secuelas|continuaciones)\b|\bsolo(?: las)? primeras temporadas\b/.test(text);
+}
+
+function episodeLimit(text) {
+    const match = /\b(?:hasta|maximo(?: de)?|como mucho|no mas de)\s+(\d{1,3})(?:\s*[/–-]\s*(\d{1,3}))?\s*(?:episodios|capitulos)\b/.exec(text);
+    if (match) return Math.max(Number(match[1]), Number(match[2] || 0));
+    const approximate = /\b(?:unos?|unas?|aproximadamente|alrededor de)\s+(\d{1,3})\s*(?:episodios|capitulos)\b|\b(\d{1,3})\s*(?:episodios|capitulos)\s+mas o menos\b/.exec(text);
+    return approximate ? Number(approximate[1] || approximate[2]) + 1 : 0;
+}
+
+function restrictsRecommendations(text) {
+    return excludesMovies(text) || excludesSequels(text) || episodeLimit(text);
+}
+
+function hasSequelTitle(item) {
+    const marker = /\b(?:season|temporada|part|parte|cour)\s*(?:[2-9]|[1-9]\d+)\b|\b(?:[2-9](?:nd|rd|th)|[1-9]\d+th)\s+(?:season|temporada)\b|\s(?:II|III|IV|VI|VII|VIII|IX|XI|XII)$/;
+    return [item.title, item.alternativeTitle].some(title => title &&
+        (marker.test(title) || marker.test(title.toLowerCase())));
+}
+
+function generalMessages({ prompts, previousReply, recent }, detail, username) {
     return [{
         role: 'system',
         content: 'Eres el asistente de anime de Nehli. Responde en español sobre anime, manga relacionado, historias, personajes, producción y autores. ' +
             'Evita spoilers salvo que el usuario los pida. Si no sabes un dato, dilo. Responde brevemente en texto plano. ' +
             'Si te piden detalles sobre un título, céntrate en ese título y usa su ficha si está incluida. ' +
-            'Para temas ajenos al anime, orienta la conversación de vuelta al anime. Usa la fecha indicada y no afirmes estados de emisión actuales sin datos del catálogo.'
+            'Para temas ajenos al anime, orienta la conversación de vuelta al anime. Usa la fecha indicada y no afirmes estados de emisión actuales sin datos del catálogo. ' +
+            'Nehli es la aplicación. Si te diriges al usuario por su nombre, usa el campo username.'
     }, {
         role: 'user',
         content: JSON.stringify({ today: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date()),
-            previousQuestions: prompts.slice(0, -1), previousReply,
+            username, previousQuestions: prompts.slice(0, -1), previousReply,
             recentTitles: recent.map(item => item.title), detail, question: prompts.at(-1) })
     }];
 }
@@ -102,8 +130,25 @@ function seasonalStatusReply(query, catalog) {
 
 function criteriaForChat({ prompts, filters }) {
     let text = normalize(prompts.at(-1));
+    const explicitLimit = episodeLimit(text);
+    if (restrictsRecommendations(text) && prompts.length > 1) {
+        for (const prompt of prompts.slice(0, -1).reverse()) {
+            const previous = normalize(prompt);
+            text += ' ' + previous;
+            if (!restrictsRecommendations(previous)) break;
+        }
+    }
+    const firstOnly = excludesSequels(text);
+    const seriesOnly = firstOnly || excludesMovies(text);
+    const maxEpisodes = explicitLimit || episodeLimit(text);
+    const pendingRequest = /\b(?:mis\s+(?:(?:animes?|titulos|series)\s+)?pendientes|mi lista (?:de pendientes|por ver)|en mi lista (?:de) por ver|(?:los|las) que tengo pendientes)\b/;
+    const oneEvening = /\b(?:en|para) (?:una|esta|la misma) noche\b|\bde una sentada\b/;
+    let pending = pendingRequest.test(text);
+    let evening = oneEvening.test(text);
     if (/\b(?:mas|otr[oa]s?|siguiente[s]?|mismo genero)\b/.test(text)) {
         const earlier = prompts.slice(0, -1).reverse().map(normalize);
+        pending ||= pendingRequest.test(earlier[0] || '');
+        evening ||= oneEvening.test(earlier[0] || '');
         const hasGenre = Object.values(genresByName).some(pattern => pattern.test(text));
         if (!hasGenre) {
             const previous = earlier.find(value => Object.values(genresByName).some(pattern => pattern.test(value)));
@@ -131,7 +176,8 @@ function criteriaForChat({ prompts, filters }) {
     const catalogueYears = range ? (range[1] - range[0] < 5
         ? Array.from({ length: range[1] - range[0] + 1 }, (_, index) => range[0] + index) : []) : [...new Set(years)].slice(0, 5);
     const similarTo = /\b(?:parecid[oa]s? a|similar(?:es)? a|del estilo de)\s+([^?!,]+?)(?:\s+pero\b|[?!,]|$)/.exec(latest)?.[1]?.trim();
-    return { library, short, finished, years: catalogueYears, range, genres, excludedGenres, studio, author, similarTo };
+    return { library, short, finished, pending, evening: evening && !explicitLimit, seriesOnly, firstOnly, maxEpisodes,
+        years: catalogueYears, range, genres, excludedGenres, studio, author, similarTo };
 }
 
 function matchesGenre(item, genre) {
@@ -144,6 +190,10 @@ function matchesCriteria(item, criteria) {
         criteria.genres.every(genre => matchesGenre(item, genre)) &&
         !criteria.excludedGenres.some(genre => matchesGenre(item, genre)) &&
         (!criteria.studio || item.studios?.some(name => studioName(name) === criteria.studio)) &&
+        (!criteria.seriesOnly || ['tv', 'ona', 'ova'].includes(item.format)) &&
+        (!criteria.firstOnly || !hasSequelTitle(item)) &&
+        (!criteria.maxEpisodes || (item.episodes > 0 && item.episodes <= criteria.maxEpisodes)) &&
+        (!criteria.evening || (item.episodes > 0 && item.episodeDuration > 0 && item.episodes * item.episodeDuration <= 3 * 3600)) &&
         (!criteria.short || (item.episodes > 0 && item.episodes <= 13 && ['tv', 'ona', 'ova'].includes(item.format))) &&
         (!criteria.finished || item.airingStatus === 'finished_airing');
 }
@@ -166,6 +216,7 @@ function candidatesForChat(items, userList, excluded, criteria) {
         (anchor ? item.genres.filter(genre => anchor.genres.includes(genre)).length * 5 : 0) +
         (userList.get(item.id)?.tracking?.status === 'plan_to_watch' ? 1 : 0);
     return items.filter(item => item.id !== anchor?.id && !excluded.has(item.id) && matchesCriteria(item, criteria) &&
+        (!criteria.pending || userList.get(item.id)?.tracking?.status === 'plan_to_watch') &&
         (!userList.has(item.id) || userList.get(item.id).tracking?.status === 'plan_to_watch'))
         .map(item => ({ ...item, tracking: userList.get(item.id)?.tracking ?? null, weight: weight(item) }))
         .sort((a, b) => b.weight - a.weight);
@@ -178,14 +229,16 @@ function profileForChat(userList, criteria) {
         .map(item => ({ title: item.title, score: item.tracking.score, genres: item.genres }));
 }
 
-function messagesForChat(candidates, profile, prompts, variety = false) {
+function messagesForChat(candidates, profile, prompts, variety = false, username) {
     const brief = candidates.map(item => ({
         id: item.id, title: item.title.slice(0, 140), genres: item.genres?.slice(0, 6), episodes: item.episodes || null,
-        format: item.format, airing: item.airingStatus, local: item.inLibrary, year: item.year, studios: item.studios?.slice(0, 3)
+        format: item.format, airing: item.airingStatus, local: item.inLibrary, year: item.year, studios: item.studios?.slice(0, 3),
+        minutes: item.episodes && item.episodeDuration ? Math.round(item.episodes * item.episodeDuration / 60) : undefined
     }));
     return [{
         role: 'system',
         content: 'Eres el asistente de recomendaciones de Anime de Nehli. Contesta en español al último mensaje. ' +
+            'Nehli es la aplicación. Si te diriges al usuario por su nombre, usa el campo username. ' +
             'Usa las preferencias del usuario y los datos aportados. Recomienda de cero a cinco candidatos. ' +
             'Usa exclusivamente IDs de candidatos. Aplica las preferencias de la consulta y no inventes datos. ' +
             'Cada motivo debe ser breve y explicar el vínculo con la petición. Si ningún candidato encaja, deja suggestions vacío. ' +
@@ -194,7 +247,7 @@ function messagesForChat(candidates, profile, prompts, variety = false) {
             'Devuelve solo JSON con este esquema: {"reply":"resumen breve sin enumerar títulos","suggestions":[{"id":123,"reason":"motivo"}]}.'
     }, {
         role: 'user',
-        content: JSON.stringify({ favoriteAnime: profile, candidates: brief, conversation: prompts })
+        content: JSON.stringify({ username, favoriteAnime: profile, candidates: brief, conversation: prompts })
     }];
 }
 
@@ -215,7 +268,10 @@ function chatResult(content, candidates, criteria, profile = []) {
         const verified = [
             ...(criteria?.genres.length ? record.genres.filter(genre => criteria.genres.includes(normalize(genre))) : []),
             ...(criteria?.years.length || criteria?.range ? [record.year] : []),
-            ...(criteria?.studio ? record.studios.filter(studio => studioName(studio) === criteria.studio) : [])
+            ...(criteria?.studio ? record.studios.filter(studio => studioName(studio) === criteria.studio) : []),
+            ...(criteria?.pending ? ['En tus pendientes'] : []),
+            ...(criteria?.maxEpisodes ? [record.episodes + ' episodios'] : []),
+            ...(criteria?.evening ? ['Duración estimada: ' + Math.round(record.episodes * record.episodeDuration / 60) + ' min'] : [])
         ];
         const generated = typeof suggestion.reason === 'string' ? suggestion.reason.trim().slice(0, 260) : '';
         const favorite = profile.find(source => source.genres.some(genre => record.genres.includes(genre)));
@@ -226,7 +282,8 @@ function chatResult(content, candidates, criteria, profile = []) {
         if (items.length >= 5) break;
     }
     const reply = typeof result.reply === 'string' ? result.reply.trim().slice(0, 450) : '';
-    const specific = criteria?.genres.length || criteria?.years.length || criteria?.range || criteria?.studio;
+    const specific = criteria?.genres.length || criteria?.years.length || criteria?.range || criteria?.studio ||
+        criteria?.pending || criteria?.evening || criteria?.firstOnly || criteria?.maxEpisodes;
     return { items, reply: items.length ? (specific ? 'Estos títulos del catálogo cumplen los criterios que pediste.' :
         reply || 'He encontrado estas opciones para ti.') :
         'No he encontrado títulos que encajen con esa petición. Prueba con otros criterios.' };

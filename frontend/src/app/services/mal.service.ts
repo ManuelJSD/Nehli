@@ -113,8 +113,8 @@ export class MalService {
   connect(code: string, state: string) { return this.http.post<{ username: string }>(this.url + '/connection', { code, state }); }
   disconnect() { return this.http.delete<void>(this.url + '/connection'); }
   search(q: string, offset: number) { return this.http.get<AnimePage>(this.url + '/search', { params: { q, offset } }); }
-  list(status: AnimeStatus | '', offset: number, sort: AnimeSort) {
-    const params = { offset, sort, ...(status && { status }) };
+  list(status: AnimeStatus | '', offset: number, sort: AnimeSort, finishedOnly = false) {
+    const params = { offset, sort, ...(status && { status }), ...(finishedOnly && { finished: true }) };
     return this.http.get<AnimePage>(this.url + '/list', { params });
   }
   calendar() { return this.http.get<MalCalendarEntry[]>(this.url + '/calendar'); }
