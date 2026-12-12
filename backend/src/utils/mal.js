@@ -142,6 +142,8 @@ function animeResults(payload) {
                 year: typeof node.start_date === 'string' ? node.start_date.slice(0, 4) : '',
                 format: node.media_type || '',
                 airingStatus: typeof node.status === 'string' ? node.status : '',
+                genres: Array.isArray(node.genres) ? node.genres.map(genre => genre?.name).filter(name => typeof name === 'string') : [],
+                studios: Array.isArray(node.studios) ? node.studios.map(studio => studio?.name).filter(name => typeof name === 'string') : [],
                 tracking: listStatus(list_status ?? node.my_list_status)
             }];
         }),
@@ -174,7 +176,7 @@ async function list(status, offset, token, sort = 'list_updated_at') {
 
 async function suggestions(offset, token) {
     const page = animeResults(await request('anime/suggestions', {
-        query: { offset, limit: pageSize, fields: fields + ',my_list_status,status' }, token
+        query: { offset, limit: pageSize, fields: fields + ',my_list_status,status,genres' }, token
     }));
     return { ...page, items: page.items.filter(item => !item.tracking) };
 }
@@ -184,7 +186,7 @@ function relations(id, token) {
     const cached = relationsCache.get(id);
     if (cached?.expires > Date.now()) return cached.result;
     if (relationsCache.size >= 300) relationsCache.delete(relationsCache.keys().next().value);
-    const nodeFields = fields + ',status';
+    const nodeFields = fields + ',status,genres';
     const selection = 'related_anime{node{' + nodeFields + '}},recommendations{node{' + nodeFields + '}}';
     const result = request('anime/' + id, { query: { fields: selection }, token });
     relationsCache.set(id, { expires: Date.now() + 6 * 60 * 60_000, result });
@@ -194,17 +196,45 @@ function relations(id, token) {
     return result;
 }
 
-async function forYou(token) {
+async function userAnimeList(token) {
     const library = new Map();
-    const fallback = suggestions(0, token).catch(() => null);
     for (let offset = 0; ; offset += 1000) {
         const page = await request('users/@me/animelist', {
-            token, query: { offset, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status,status', nsfw: true }
+            token, query: { offset, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status,status,genres', nsfw: true }
         });
         const listPage = animeResults(page);
         for (const item of listPage.items) library.set(item.id, item);
         if (!listPage.more || !page.data.length) break;
     }
+    return library;
+}
+
+const chatCatalogues = new Map();
+function chatCatalogue(year) {
+    const key = year ?? 'all';
+    const id = clientId();
+    const current = chatCatalogues.get(key);
+    if (current?.id === id && current.expires > Date.now()) return current.result;
+    if (chatCatalogues.size >= 24) chatCatalogues.delete(chatCatalogues.keys().next().value);
+    const metadata = fields + ',genres,studios,status';
+    const requests = year ? ['winter', 'spring', 'summer', 'fall'].map(season => request('anime/season/' + year + '/' + season, {
+        id, query: { fields: metadata, limit: 500, sort: 'anime_num_list_users' }
+    })) : [0, 500, 1000].map(offset => request('anime/ranking', {
+        id, query: { ranking_type: 'bypopularity', fields: metadata, limit: 500, offset }
+    }));
+    const result = Promise.all(requests).then(pages => [...new Map(
+        pages.flatMap(page => animeResults(page).items).map(item => [item.id, item])
+    ).values()]);
+    chatCatalogues.set(key, { id, expires: Date.now() + 6 * 60 * 60_000, result });
+    void result.catch(() => {
+        if (chatCatalogues.get(key)?.result === result) chatCatalogues.delete(key);
+    });
+    return result;
+}
+
+async function forYou(token) {
+    const fallback = suggestions(0, token).catch(() => null);
+    const library = await userAnimeList(token);
 
     const completed = [...library.values()].filter(item => item.tracking?.status === 'completed');
     const favorites = completed.filter(item => item.tracking.score >= 7)
@@ -485,4 +515,4 @@ async function discover({ kind, year, season, genre, page }) {
     }));
 }
 
-module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, forYou, statistics, calendar, update, episodeProgress, MalError };
+module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, forYou, userAnimeList, chatCatalogue, statistics, calendar, update, episodeProgress, MalError };

@@ -10,6 +10,7 @@ import { broadcastMonth, broadcastWeek, upcomingBroadcasts } from './broadcast-w
 import { AnimeStatisticsComponent } from './anime-statistics.component';
 import { AnimeSectionComponent } from '../../components/anime-section/anime-section.component';
 import { AnimeDetailComponent } from '../../components/anime-detail/anime-detail.component';
+import { AnimeChatWindowService } from 'src/app/services/anime-chat-window.service';
 
 type TrackingView = 'list' | 'search' | 'calendar' | 'suggestions' | 'statistics';
 
@@ -22,6 +23,7 @@ type TrackingView = 'list' | 'search' | 'calendar' | 'suggestions' | 'statistics
 })
 export class SeguimientoComponent implements OnInit, OnDestroy {
   private readonly mal = inject(MalService);
+  private readonly chatWindow = inject(AnimeChatWindowService);
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);
   private readonly requests = new Subscription();
@@ -117,6 +119,15 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   toggleRecommendationFilter(filter: 'onlyInLibrary' | 'onlyShort' | 'onlyFinishedAiring'): void {
     this[filter] = !this[filter];
     this.recommendationPage = 0;
+    this.chatWindow.setFilters(this.chatFilters());
+  }
+
+  private chatFilters() {
+    return { library: this.onlyInLibrary, short: this.onlyShort, finished: this.onlyFinishedAiring };
+  }
+
+  private removeSavedRecommendation(id: number): void {
+    if (this.forYou) this.forYou.recommendations = this.forYou.recommendations.filter(item => item.id !== id);
   }
 
   private filterRecommendations(items: AnimeRecommendation[]) {
@@ -205,6 +216,11 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    const filters = this.chatWindow.filters();
+    this.onlyInLibrary = filters.library;
+    this.onlyShort = filters.short;
+    this.onlyFinishedAiring = filters.finished;
+    this.requests.add(this.chatWindow.added$.subscribe(id => this.removeSavedRecommendation(id)));
     const params = this.route.snapshot.queryParamMap;
     this.query = this.searched = (params.get('q') || '').trim().slice(0, 100);
     if (this.searched.length >= 2) this.mode = 'search';

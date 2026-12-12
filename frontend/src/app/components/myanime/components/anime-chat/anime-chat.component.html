@@ -1,0 +1,91 @@
+@if (!window.isOpen()) {
+  <button #launcher class="chat-launcher chat-button" [class.over-music]="music()" type="button" aria-controls="anime-chat-window"
+          (click)="window.open()">
+    <i class="pi pi-comments" aria-hidden="true"></i> Chat de anime
+  </button>
+}
+@if (window.isOpen()) {
+<section class="chat" [class.over-music]="music()" id="anime-chat-window" aria-labelledby="anime-chat-heading"
+         (keydown.escape)="minimize($event)">
+  <header class="chat-header">
+    <h2 #heading id="anime-chat-heading" tabindex="-1"><i class="pi pi-comments" aria-hidden="true"></i> Chat de anime</h2>
+    <div class="chat-header-actions">
+      <button class="chat-button minimize" type="button" (click)="resetConversation()" aria-label="Nueva conversación"
+              title="Nueva conversación" [disabled]="busy() || saving() !== null || (!turns().length && !prompt && !error())">
+        <i class="pi pi-refresh" aria-hidden="true"></i>
+      </button>
+    <button class="chat-button minimize" type="button" (click)="minimize()" aria-label="Minimizar chat">
+      <i class="pi pi-minus" aria-hidden="true"></i>
+    </button>
+    </div>
+  </header>
+  <div class="chat-body">
+    @if (checking()) { <p role="status">Comprobando el modelo local…</p> }
+    @if (available() === false) {
+      <p>El administrador puede activar el chat en Integraciones conectando un modelo local.</p>
+      <button type="button" class="chat-button" (click)="check()">Comprobar de nuevo</button>
+    }
+    @if (available()) {
+      @if (!turns().length) {
+        <p>Pregunta por una serie, un personaje o pide recomendaciones basadas en tu lista de MyAnimeList.</p>
+      }
+      @if (turns().length) {
+        <div class="conversation" role="log" aria-label="Conversación de recomendaciones">
+          @for (turn of turns(); track $index) {
+            <p class="user-message">{{ turn.prompt }}</p>
+            <p class="model-message">{{ turn.reply }}</p>
+          }
+        </div>
+      }
+      @if (busy()) { <p role="status">Consultando al modelo local…</p> }
+      @if (items().length) {
+        <ul class="chat-picks" aria-label="Títulos sugeridos por el chat">
+          @for (item of items(); track item.id) {
+            <li>
+              <button type="button" class="chat-cover" [attr.aria-label]="'Ampliar portada de ' + item.title"
+                      (click)="details.open(item, true)">
+                @if (item.cover) { <img [src]="item.cover" alt="" loading="lazy"> }
+                @else { <i class="pi pi-image" aria-hidden="true"></i> }
+              </button>
+              <div>
+                <button type="button" class="chat-title" (click)="details.open(item)">{{ item.title }}</button>
+                @if (item.chatReason) { <p>{{ item.chatReason }}</p> }
+                <div class="chat-actions">
+                  @if (item.localEpisode; as episode) {
+                    @if (videoLink(episode.category, episode.title, episode); as link) {
+                      <a class="chat-button" [routerLink]="link.url" [queryParams]="link.params"><i class="pi pi-play" aria-hidden="true"></i> Reproducir</a>
+                    }
+                  } @else if (item.inLibrary) {
+                    <span>En tu biblioteca</span>
+                  }
+                  @if (item.tracking) {
+                    <span>En mi lista</span>
+                  } @else {
+                    <button class="chat-button" type="button" [disabled]="saving() !== null"
+                            (click)="add(item)">Añadir a pendientes</button>
+                  }
+                </div>
+              </div>
+            </li>
+          }
+        </ul>
+      }
+      @if (saveError()) { <p role="alert">{{ saveError() }}</p> }
+    }
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+      @if (available() === null) { <button type="button" class="chat-button" (click)="check()">Reintentar</button> }
+    }
+  </div>
+  @if (available()) {
+    <form class="chat-form" (ngSubmit)="send()">
+      <label for="anime-chat-prompt">Pregunta sobre anime</label>
+      <textarea id="anime-chat-prompt" name="prompt" [(ngModel)]="prompt" maxlength="600" rows="2"
+                placeholder="Por ejemplo, isekai de 2021 o anime del estudio MAPPA"
+                (keydown.enter)="sendOnEnter($event)" [disabled]="busy()"></textarea>
+      <button type="submit" class="chat-button primary" [disabled]="!prompt.trim() || busy()">Enviar</button>
+    </form>
+  }
+</section>
+}
+<app-anime-detail #details></app-anime-detail>
