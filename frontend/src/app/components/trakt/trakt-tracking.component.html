@@ -41,7 +41,16 @@
     } @else {
       <ul class="tracking-grid">
         @for (item of items; track item.id) {
-          <li>
+          <li class="tracking-card">
+            <div class="tracking-poster">
+              <i class="pi pi-video" aria-hidden="true"></i>
+              @if (item.poster; as poster) {
+                @if (!failedPosters.has(poster)) {
+                  <img [src]="trakt.poster(poster)" alt="" loading="lazy" decoding="async" (error)="failedPosters.add(poster)">
+                }
+              }
+            </div>
+            <div class="tracking-copy">
             <div class="card-title">
               <h2>{{ item.title }}</h2>
               @if (item.year) { <span>{{ item.year }}</span> }
@@ -60,6 +69,7 @@
               <a class="action play" [routerLink]="link.url" [queryParams]="link.params"
                  [attr.aria-label]="'Reproducir siguiente episodio de ' + item.title"><i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli</a>
             }
+            </div>
           </li>
         } @empty {
           <li class="empty">{{ section === 'shows' ? 'No hay series en curso en esta página.' : 'No hay títulos en esta lista.' }}</li>

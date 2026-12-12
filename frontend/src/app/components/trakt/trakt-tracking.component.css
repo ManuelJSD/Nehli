@@ -48,6 +48,25 @@ header p { margin: .25rem 0 0; color: #b7c8e3; }
   border-radius: .75rem;
   background: #131e30;
 }
+.tracking-grid .tracking-card {
+  display: grid;
+  grid-template-columns: clamp(3rem, 11vw, 4.5rem) minmax(0, 1fr);
+  align-items: start;
+  gap: .75rem;
+}
+.tracking-poster {
+  display: grid;
+  aspect-ratio: 2 / 3;
+  place-items: center;
+  overflow: hidden;
+  border-radius: .4rem;
+  background: #1d2c43;
+  color: #b7c8e3;
+}
+.tracking-poster > * { grid-area: 1 / 1; }
+.tracking-poster img { width: 100%; height: 100%; object-fit: cover; }
+.tracking-copy { display: flex; flex-direction: column; align-items: flex-start; gap: .55rem; min-width: 0; }
+.tracking-copy .action { max-width: 100%; }
 .card-title { align-items: baseline; }
 .card-title h2 { margin: 0; font-size: 1.1rem; overflow-wrap: anywhere; }
 .card-title span, .progress-label, .episode, .pagination span { color: #b7c8e3; font-size: .9rem; }

@@ -15,7 +15,7 @@ import { findTraktLibraryTitle, traktLibrary } from './trakt-library';
   styleUrls: ['./trakt-tracking.component.css', './trakt-discovery.component.css']
 })
 export class TraktDiscoveryComponent implements OnInit, OnDestroy {
-  private readonly trakt = inject(TraktService);
+  readonly trakt = inject(TraktService);
   private readonly video = inject(VideoService);
   private request?: Subscription;
   private catalogRequest?: Subscription;
@@ -25,6 +25,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   type: TraktKind = 'movie';
   chart: TraktChart = 'popular';
   items: TraktDiscoveryTitle[] = [];
+  selected?: TraktDiscoveryTitle;
   page = 1;
   more = false;
   loading = false;
@@ -46,6 +47,10 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
     this.type = type;
     this.chart = chart;
     this.load(1);
+  }
+
+  traktPage(title: TraktDiscoveryTitle): string {
+    return 'https://trakt.tv/' + (title.type === 'movie' ? 'movies/' : 'shows/') + title.id;
   }
 
   load(page = this.page): void {

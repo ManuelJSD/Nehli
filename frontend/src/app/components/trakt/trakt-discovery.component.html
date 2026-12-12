@@ -34,15 +34,18 @@
       <ul class="discovery-grid">
         @for (item of items; track item.id) {
           <li>
-            <div class="poster">
-              @if (item.poster && !failedPosters.has(item.id)) {
-                <img [src]="item.poster" alt="" loading="lazy" decoding="async" (error)="failedPosters.add(item.id)">
-              } @else {
-                <i class="pi pi-video" aria-hidden="true"></i>
-              }
-            </div>
+            <button type="button" class="card-details" aria-haspopup="dialog"
+                    [attr.aria-label]="'Ver ficha de ' + item.title" (click)="selected = item; detail.showModal()">
+              <span class="poster">
+                @if (item.poster && !failedPosters.has(item.id)) {
+                  <img [src]="trakt.poster(item.poster)" alt="" loading="lazy" decoding="async" (error)="failedPosters.add(item.id)">
+                } @else {
+                  <i class="pi pi-video" aria-hidden="true"></i>
+                }
+              </span>
+              <span class="card-title">{{ item.title }}</span>
+            </button>
             <div class="card-copy">
-              <h2>{{ item.title }}</h2>
               <p class="facts">
                 @if (item.year) { <span>{{ item.year }}</span> }
                 @if (item.rating !== null) {
@@ -71,3 +74,39 @@
     }
   }
 </section>
+
+<dialog #detail class="discovery-detail" aria-labelledby="trakt-detail-title" (close)="selected = undefined"
+        (click)="$event.target === detail && detail.close()">
+  <div class="detail-body">
+    <button class="action detail-close" type="button" aria-label="Cerrar ficha" autofocus (click)="detail.close()">
+      <i class="pi pi-times" aria-hidden="true"></i>
+    </button>
+    @if (selected; as item) {
+      @if (item.poster && !failedPosters.has(item.id)) {
+        <img class="detail-poster" [src]="trakt.poster(item.poster)" alt="" (error)="failedPosters.add(item.id)">
+      }
+      <div class="detail-copy">
+        <h2 id="trakt-detail-title">{{ item.title }}</h2>
+        <p class="facts">
+          <span>{{ item.type === 'movie' ? 'Película' : 'Serie' }}</span>
+          @if (item.year) { <span>{{ item.year }}</span> }
+          @if (item.runtime) { <span>{{ item.runtime }} min</span> }
+          @if (item.rating !== null) {
+            <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}/10 en Trakt</span>
+          }
+        </p>
+        <p>{{ item.overview || 'Trakt no ofrece una sinopsis para este título.' }}</p>
+        <div class="detail-actions">
+          @if (links.get(item.id); as link) {
+            <a class="action play" [routerLink]="link.url" [queryParams]="link.params">
+              <i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli
+            </a>
+          }
+          <a class="action" [href]="traktPage(item)" target="_blank" rel="noopener noreferrer">
+            Ver en Trakt <i class="pi pi-external-link" aria-hidden="true"></i>
+          </a>
+        </div>
+      </div>
+    }
+  </div>
+</dialog>

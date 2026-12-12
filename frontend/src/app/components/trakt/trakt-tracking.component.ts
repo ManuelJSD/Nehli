@@ -15,12 +15,13 @@ import { findTraktLibraryTitle, traktLibrary } from './trakt-library';
   styleUrl: './trakt-tracking.component.css'
 })
 export class TraktTrackingComponent implements OnInit, OnDestroy {
-  private readonly trakt = inject(TraktService);
+  readonly trakt = inject(TraktService);
   private readonly video = inject(VideoService);
   private readonly requests = new Subscription();
   private request?: Subscription;
   private catalog?: Video;
   readonly links = new Map<number, ReturnType<typeof videoLink>>();
+  readonly failedPosters = new Set<string>();
   readonly sections: { id: TraktTrackingSection; label: string }[] = [
     { id: 'shows', label: 'Series en curso' },
     { id: 'watchlist', label: 'Películas por ver' },
@@ -77,6 +78,7 @@ export class TraktTrackingComponent implements OnInit, OnDestroy {
     this.request = this.trakt.tracking(this.section, page).subscribe({
       next: ({ items, pages }) => {
         this.items = items;
+        this.failedPosters.clear();
         this.pages = pages;
         this.updateLinks();
         this.loading = false;

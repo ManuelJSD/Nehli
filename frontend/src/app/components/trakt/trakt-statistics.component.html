@@ -1,0 +1,77 @@
+<section class="tracking" aria-labelledby="trakt-stats-heading">
+  <header>
+    <div>
+      <h1 id="trakt-stats-heading">Estadísticas</h1>
+      <p>Tu actividad en Trakt</p>
+    </div>
+    <a class="action" routerLink="/cine-y-series/seguimiento"><i class="pi pi-list-check" aria-hidden="true"></i> Seguimiento</a>
+  </header>
+
+  @if (loading) {
+    <p role="status">Calculando estadísticas de Trakt…</p>
+  } @else if (error) {
+    <p role="alert">{{ error }}</p>
+    @if (needsConnection) {
+      <a class="action" routerLink="/trakt"><i class="pi pi-link" aria-hidden="true"></i> Gestionar vínculo con Trakt</a>
+    } @else {
+      <button class="action" type="button" (click)="load()">Reintentar</button>
+    }
+  } @else if (data; as stats) {
+    <dl class="time-summary" aria-label="Tiempo visto en todo el historial">
+      <div class="stat-panel total-time">
+        <dt>Tiempo total visto</dt>
+        <dd>{{ duration(stats.minutes.movies + stats.minutes.episodes) }}</dd>
+      </div>
+      <div class="stat-panel">
+        <dt>Tiempo en películas</dt>
+        <dd>{{ duration(stats.minutes.movies) }}</dd>
+      </div>
+      <div class="stat-panel">
+        <dt>Tiempo en episodios</dt>
+        <dd>{{ duration(stats.minutes.episodes) }}</dd>
+      </div>
+    </dl>
+
+    <div class="stats-grid">
+      <section class="stat-panel" aria-labelledby="monthly-history">
+        <h2 id="monthly-history">Reproducciones por mes</h2>
+        <p>Últimos 12 meses · Incluye los títulos que has vuelto a ver</p>
+        <table class="monthly-table">
+          <thead>
+            <tr>
+              <th scope="col">Mes</th>
+              <th scope="col" class="movies-key">Películas</th>
+              <th scope="col" class="episodes-key">Episodios</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (month of stats.months; track month.month) {
+              <tr>
+                <th scope="row">{{ monthLabel(month.month) }}</th>
+                <td><span class="bar movies-key" [style.--value]="month.movies / maxViews" aria-hidden="true"></span>{{ month.movies | number }}</td>
+                <td><span class="bar episodes-key" [style.--value]="month.episodes / maxViews" aria-hidden="true"></span>{{ month.episodes | number }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+
+      <section class="stat-panel" aria-labelledby="rating-distribution">
+        <h2 id="rating-distribution">Tus puntuaciones</h2>
+        @if (totalRatings) {
+          <p>{{ totalRatings | number }} puntuaciones en Trakt</p>
+          <dl class="rating-bars">
+            @for (rating of stats.ratings; track rating.score) {
+              <div>
+                <dt>{{ rating.score }}/10</dt>
+                <dd><span class="bar rating-key" [style.--value]="rating.count / maxRatings" aria-hidden="true"></span>{{ rating.count | number }}</dd>
+              </div>
+            }
+          </dl>
+        } @else {
+          <p>Aún no has puntuado títulos en Trakt.</p>
+        }
+      </section>
+    </div>
+  }
+</section>
