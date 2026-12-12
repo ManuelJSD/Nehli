@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
-import { AnimeForYou, AnimeSort, AnimeStatistics, AnimeStatus, AnimeTracking, MalAnime, MalCalendarEntry, MalService, MalStatus, animeStatuses } from 'src/app/services/mal.service';
+import { AnimeForYou, AnimeRecommendation, AnimeSort, AnimeStatistics, AnimeStatus, AnimeTracking, HiddenAnime, MalAnime, MalCalendarEntry, MalService, MalStatus, animeStatuses } from 'src/app/services/mal.service';
 import { broadcastMonth, broadcastWeek, upcomingBroadcasts } from './broadcast-week';
 import { AnimeStatisticsComponent } from './anime-statistics.component';
 import { AnimeSectionComponent } from '../../components/anime-section/anime-section.component';
@@ -26,6 +26,7 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   private readonly location = inject(Location);
   private readonly requests = new Subscription();
   private pageRequest?: Subscription;
+  private hiddenRequest?: Subscription;
   private offset = 0;
   readonly statuses = animeStatuses;
   readonly scores = Array.from({ length: 11 }, (_, i) => i);
@@ -45,6 +46,18 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   items: MalAnime[] = [];
   forYou?: AnimeForYou;
   onlyInLibrary = false;
+  onlyShort = false;
+  onlyFinishedAiring = false;
+  readonly recommendationPageSize = 12;
+  private recommendationPage = 0;
+  dismissing = false;
+  lastDismissed?: Pick<MalAnime, 'id' | 'title'>;
+  dismissalError = '';
+  hiddenItems: HiddenAnime[] = [];
+  hiddenNext: number | null = null;
+  hiddenLoading = false;
+  hiddenError = '';
+  hiddenFeedback = '';
   week?: ReturnType<typeof broadcastWeek>;
   statistics?: AnimeStatistics;
   upcoming: ReturnType<typeof upcomingBroadcasts> = [];
@@ -73,13 +86,92 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   }
 
   get visibleSequels() {
-    const items = this.forYou?.sequels ?? [];
-    return this.onlyInLibrary ? items.filter(item => item.inLibrary) : items;
+    return this.filterRecommendations(this.forYou?.sequels ?? []);
   }
 
   get visibleRecommendations() {
-    const items = this.forYou?.recommendations ?? [];
-    return this.onlyInLibrary ? items.filter(item => item.inLibrary) : items;
+    const items = this.filteredRecommendations;
+    const start = this.recommendationStart(items.length);
+    return items.slice(start, start + this.recommendationPageSize);
+  }
+
+  get recommendationCount(): number {
+    return this.filteredRecommendations.length;
+  }
+
+  private get filteredRecommendations(): AnimeRecommendation[] {
+    return this.filterRecommendations(this.forYou?.recommendations ?? []);
+  }
+
+  private recommendationStart(count: number): number {
+    const lastPage = Math.max(0, Math.ceil(count / this.recommendationPageSize) - 1);
+    return Math.min(this.recommendationPage, lastPage) * this.recommendationPageSize;
+  }
+
+  showOtherRecommendations(): void {
+    const count = this.recommendationCount;
+    const next = this.recommendationStart(count) + this.recommendationPageSize;
+    this.recommendationPage = next < count ? next / this.recommendationPageSize : 0;
+  }
+
+  toggleRecommendationFilter(filter: 'onlyInLibrary' | 'onlyShort' | 'onlyFinishedAiring'): void {
+    this[filter] = !this[filter];
+    this.recommendationPage = 0;
+  }
+
+  private filterRecommendations(items: AnimeRecommendation[]) {
+    return items.filter(item =>
+      (!this.onlyInLibrary || item.inLibrary) &&
+      (!this.onlyShort || (item.episodes > 0 && item.episodes <= 13 && ['tv', 'ona', 'ova'].includes(item.format))) &&
+      (!this.onlyFinishedAiring || item.airingStatus === 'finished_airing'));
+  }
+
+  openHidden(dialog: HTMLDialogElement): void {
+    this.hiddenItems = [];
+    this.hiddenNext = null;
+    this.hiddenFeedback = '';
+    this.dismissalError = '';
+    dialog.showModal();
+    this.loadHidden();
+  }
+
+  loadHidden(after?: number): void {
+    if (this.hiddenLoading) return;
+    this.hiddenLoading = true;
+    this.hiddenError = '';
+    this.hiddenRequest = this.mal.hiddenAnime(after).pipe(finalize(() => this.hiddenLoading = false)).subscribe({
+      next: ({ items, next }) => {
+        this.hiddenItems = after === undefined ? items : this.hiddenItems.concat(items);
+        this.hiddenNext = next;
+      },
+      error: () => this.hiddenError = 'No se pudieron cargar los títulos ocultos.'
+    });
+  }
+
+  closeHidden(): void {
+    this.hiddenRequest?.unsubscribe();
+  }
+
+  setDismissed(item: Pick<MalAnime, 'id' | 'title'>, dismissed: boolean): void {
+    if (this.dismissing || this.saving) return;
+    this.dismissing = true;
+    this.dismissalError = '';
+    this.requests.add(this.mal.dismissAnime(item.id, dismissed).pipe(finalize(() => this.dismissing = false)).subscribe({
+      next: () => {
+        if (dismissed) this.lastDismissed = item;
+        else if (this.lastDismissed?.id === item.id) this.lastDismissed = undefined;
+        if (dismissed && this.forYou) {
+          this.forYou.sequels = this.forYou.sequels.filter(result => result.id !== item.id);
+          this.forYou.recommendations = this.forYou.recommendations.filter(result => result.id !== item.id);
+          if (this.editing?.id === item.id) this.editing = undefined;
+        } else if (!dismissed) {
+          this.hiddenItems = this.hiddenItems.filter(hidden => hidden.id !== item.id);
+          this.hiddenFeedback = 'Título recuperado: ' + item.title;
+          if (this.mode === 'suggestions') this.loadPage();
+        }
+      },
+      error: () => this.dismissalError = dismissed ? 'No se pudo ocultar el título.' : 'No se pudo recuperar el título.'
+    }));
   }
 
   setCalendarView(view: 'agenda' | 'month'): void {
@@ -135,6 +227,7 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.pageRequest?.unsubscribe();
+    this.closeHidden();
     this.requests.unsubscribe();
   }
 
@@ -168,6 +261,8 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
       next: () => {
         if (this.config) this.config = { ...this.config, username: undefined };
         this.editing = undefined;
+        this.lastDismissed = undefined;
+        this.dismissalError = '';
         this.feedback = 'Cuenta de MyAnimeList desvinculada.';
         this.searched = '';
         this.changeMode('search');
@@ -198,6 +293,7 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
     if (!append) {
       this.items = [];
       this.forYou = undefined;
+      this.recommendationPage = 0;
       this.statistics = undefined;
       this.week = undefined;
       this.upcoming = [];

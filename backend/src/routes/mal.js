@@ -1,11 +1,13 @@
 const router = require('express').Router();
 const { rateLimit } = require('express-rate-limit');
+const { Op } = require('sequelize');
 const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const settings = require('../utils/malSettings');
 const mal = require('../utils/mal');
 const { translateSynopsis } = require('../utils/animeTranslation');
 const Connection = require('../models/malConnection');
+const AnimeDismissal = require('../models/animeDismissal');
 
 router.use(session, (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -260,11 +262,54 @@ router.get('/suggestions', limit, (req, res) => {
 router.get('/for-you', limit, (req, res) => withToken(req, res, async token => {
     const { recommendationLibrary } = require('../controllers/thumbnail');
     const { canAccessCategory } = require('../utils/accessPolicy');
-    const { sequels, recommendations, incomplete } = await mal.forYou(token);
+    const [result, dismissals] = await Promise.all([
+        mal.forYou(token),
+        AnimeDismissal.findAll({ where: { accountId: req.user.id }, attributes: ['animeId'], raw: true })
+    ]);
+    const dismissed = new Set(dismissals.map(row => row.animeId));
+    const sequels = result.sequels.filter(item => !dismissed.has(item.id));
+    const recommendations = result.recommendations.filter(item => !dismissed.has(item.id));
     const local = await recommendationLibrary([...sequels, ...recommendations], category => canAccessCategory(req, category));
     const addLibraryMatch = item => ({ ...item, inLibrary: false, ...local.get(item.id) });
-    return { sequels: sequels.map(addLibraryMatch), recommendations: recommendations.map(addLibraryMatch), incomplete };
+    return { sequels: sequels.map(addLibraryMatch), recommendations: recommendations.map(addLibraryMatch), incomplete: result.incomplete };
 }));
+
+function dismissalId(value) {
+    const id = Number(value);
+    return typeof value === 'string' && /^\d{1,10}$/.test(value) && id > 0 && id <= 0xffffffff ? id : null;
+}
+
+router.get('/for-you/dismissals', limit, async (req, res, next) => {
+    const after = req.query.after === undefined ? 0 : dismissalId(req.query.after);
+    if (after === null) return res.sendStatus(400);
+    try {
+        const pageSize = 12;
+        const rows = await AnimeDismissal.findAll({
+            where: { accountId: req.user.id, animeId: { [Op.gt]: after } },
+            attributes: ['animeId'], order: [['animeId', 'ASC']], limit: pageSize + 1, raw: true
+        });
+        const page = rows.slice(0, pageSize);
+        const items = await Promise.all(page.map(async ({ animeId: id }) => {
+            const detail = await mal.catalogDetail(id).catch(() => undefined);
+            return { id, title: detail?.titles[0] || 'Anime #' + id, cover: detail?.coverUrl || null };
+        }));
+        res.json({ items, next: rows.length > pageSize ? page.at(-1).animeId : null });
+    } catch (error) { next(error); }
+});
+
+async function setDismissal(req, res, next) {
+    const animeId = dismissalId(req.params.id);
+    if (animeId === null) return res.sendStatus(400);
+    const key = { accountId: req.user.id, animeId };
+    try {
+        if (req.method === 'PUT') await AnimeDismissal.upsert(key);
+        else await AnimeDismissal.destroy({ where: key });
+        res.sendStatus(204);
+    } catch (error) { next(error); }
+}
+
+router.put('/for-you/dismissals/:id', limit, setDismissal);
+router.delete('/for-you/dismissals/:id', limit, setDismissal);
 
 router.get('/statistics', limit, (req, res) => withToken(req, res, async token => {
     const { calendarEpisodes } = require('../controllers/thumbnail');
