@@ -1,8 +1,8 @@
 import { Component, ElementRef, OnDestroy, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { Subscription, finalize } from 'rxjs';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { Subscription, filter, finalize, map, startWith } from 'rxjs';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
 import { AnimeChatItem, MalService } from 'src/app/services/mal.service';
 import { AnimeChatWindowService } from 'src/app/services/anime-chat-window.service';
@@ -19,6 +19,13 @@ export class AnimeChatComponent implements OnDestroy {
   private readonly mal = inject(MalService);
   private readonly requests = new Subscription();
   readonly window = inject(AnimeChatWindowService);
+  private readonly router = inject(Router);
+  readonly inAnime = toSignal(this.router.events.pipe(
+    filter(event => event instanceof NavigationEnd),
+    map(event => event.urlAfterRedirects),
+    startWith(this.router.url),
+    map(url => /^\/(?:anime\/seguimiento|populares|temporada|generos)(?:[?#]|$)/.test(url))
+  ));
   readonly music = toSignal(inject(MusicPlayerService).current$);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly launcher = viewChild<ElementRef<HTMLButtonElement>>('launcher');
@@ -28,6 +35,7 @@ export class AnimeChatComponent implements OnDestroy {
   readonly available = signal<boolean | null>(null);
   readonly checking = signal(false);
   readonly busy = signal(false);
+  readonly expanded = signal(false);
   readonly error = signal('');
   readonly saveError = signal('');
   readonly turns = signal<{ prompt: string; reply: string }[]>([]);
@@ -35,6 +43,7 @@ export class AnimeChatComponent implements OnDestroy {
   readonly saving = signal<number | null>(null);
   readonly videoLink = videoLink;
   prompt = '';
+  recommendationStyle = 'affinity';
 
   constructor() {
     effect(() => {
@@ -67,7 +76,8 @@ export class AnimeChatComponent implements OnDestroy {
     this.busy.set(true);
     this.error.set('');
     this.saveError.set('');
-    this.requests.add(this.mal.askAnime([...history, prompt], this.window.filters(), [...this.shown], this.recent, this.turns().at(-1)?.reply)
+    this.requests.add(this.mal.askAnime([...history, prompt], this.window.filters(), [...this.shown], this.recent,
+      this.turns().at(-1)?.reply, this.recommendationStyle === 'variety')
       .pipe(finalize(() => this.busy.set(false))).subscribe({
       next: ({ reply, items }) => {
         this.turns.update(turns => [...turns.slice(-4), { prompt, reply }]);

@@ -6,6 +6,18 @@ const anime = (id, title, genres, year = '2021', studios = []) => ({
     id, title, genres, year, studios, mean: 8, format: 'tv', episodes: 12, airingStatus: 'finished_airing'
 });
 
+test('season questions report only the requested airing status from MAL', () => {
+    const query = chat.seasonalStatusQuestion('¿De la temporada Otoño 2026 ha terminado algún anime?');
+    assert.deepEqual(query, { year: 2026, season: 'fall', status: 'finished_airing' });
+    const result = chat.seasonalStatusReply(query, [
+        anime(1, 'Serie finalizada', [], '2026'),
+        { ...anime(2, 'Serie activa', [], '2026'), airingStatus: 'currently_airing' }
+    ]);
+    assert.match(result.reply, /Serie finalizada/);
+    assert.doesNotMatch(result.reply, /Serie activa/);
+    assert.equal(chat.seasonalStatusQuestion('Recomiéndame series terminadas de otoño de 2026'), null);
+});
+
 test('more details about a suggestion stays on the named title', () => {
     const title = 'Zero no Tsukaima: Princesses no Rondo';
     const input = chat.parseChat({
@@ -52,4 +64,18 @@ test('studio and year apply together and factual anime questions use the general
     const question = chat.parseChat({ prompts: ['¿Quién es el autor de Naruto?'] });
     assert.equal(chat.wantsRecommendations(question), false);
     assert.match(chat.generalMessages(question)[1].content, /Naruto/);
+});
+
+test('year ranges include intermediate years, and excluded genres stay out', () => {
+    const input = chat.parseChat({ prompts: ['Recomiéndame isekais cortos de 2020 a 2023 sin terror'], variety: true });
+    const criteria = chat.criteriaForChat(input);
+    assert.deepEqual(criteria.years, [2020, 2021, 2022, 2023]);
+    const titles = [
+        anime(1, 'A', ['Isekai'], '2022'),
+        anime(2, 'B', ['Isekai', 'Horror'], '2021'),
+        { ...anime(3, 'C', ['Isekai'], '2020'), episodes: 24 },
+        anime(4, 'D', ['Isekai'], '2024')
+    ];
+    assert.deepEqual(chat.candidatesForChat(titles, new Map(), input.shown, criteria).map(item => item.id), [1]);
+    assert.match(chat.messagesForChat(titles, [], input.prompts, input.variety)[0].content, /distintas temáticas/);
 });
