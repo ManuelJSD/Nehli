@@ -13,6 +13,11 @@ export interface TraktCalendarItem {
   date: string;
   episode?: TraktEpisode & { title: string };
 }
+export interface TraktStatistics {
+  minutes: { movies: number; episodes: number };
+  months: { month: string; movies: number; episodes: number }[];
+  ratings: { score: number; count: number }[];
+}
 export type TraktTrackingSection = 'shows' | 'watchlist' | 'movieRatings' | 'showRatings';
 export interface TraktTrackingItem {
   id: number;
@@ -20,6 +25,7 @@ export interface TraktTrackingItem {
   title: string;
   year: number | null;
   rating: number | null;
+  poster?: string | null;
   completed?: number;
   aired?: number;
   nextEpisode?: (TraktEpisode & { title: string }) | null;
@@ -96,6 +102,10 @@ export class TraktService {
   readonly matches = new Map<string, TraktTitle>();
 
   status() { return this.http.get<{ available: boolean; connected: boolean }>(this.url + '/status'); }
+  poster(key: string): string { return this.url + '/poster/' + encodeURIComponent(key); }
+  statistics(timezone: string) {
+    return this.http.get<TraktStatistics>(this.url + '/statistics', { params: { timezone } });
+  }
   calendar(type: TraktKind, start: string) {
     return this.http.get<{ items: TraktCalendarItem[] }>(this.url + '/calendar/' + type, { params: { start } });
   }

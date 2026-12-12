@@ -1,5 +1,9 @@
+const { createHash } = require('node:crypto');
+const metadataCache = require('./metadataCache');
+
 const MAX_RESULTS = 10;
 const discoveryCache = new Map();
+const posters = new Map();
 const discoveryLimit = 24;
 const discoveryTtl = 5 * 60_000;
 
@@ -46,14 +50,75 @@ async function searchTitles({ type, query, clientId }) {
     return [...matches.values()];
 }
 
-function posterUrl(value) {
+function posterSource(key, source) {
+    posters.delete(key);
+    posters.set(key, source);
+    if (posters.size > 2000) posters.delete(posters.keys().next().value);
+    return key;
+}
+
+function registerPoster(value) {
     if (typeof value !== 'string' || !value) return null;
     try {
         const url = new URL(value.startsWith('https://') ? value : 'https://' + value);
         if (url.protocol === 'https:' && !url.username && !url.password && !url.port &&
-            url.hostname.endsWith('.trakt.tv') && url.pathname.startsWith('/images/')) return url.href;
+            /^(?:media|walter-r\d+)\.trakt\.tv$/.test(url.hostname) &&
+            (/^\/images\/(?:movies|shows)\/[\d/]+\/posters\/[\w/.-]+\.webp$/.test(url.pathname) ||
+             /^\/(?:movies|shows)\/\d+\/[a-z]+\/poster\.webp$/.test(url.pathname))) {
+            const key = createHash('sha256').update(url.href).digest('hex');
+            return posterSource(key, url.href);
+        }
     } catch { /* Leave the poster empty when Trakt does not supply a valid image. */ }
     return null;
+}
+
+function mediaPoster(title, type, clientId) {
+    for (const candidate of Array.isArray(title.images?.poster) ? title.images.poster : []) {
+        const key = registerPoster(candidate);
+        if (key) return key;
+    }
+    if (!clientId) return null;
+    const id = title.ids?.trakt;
+    if (!['movie', 'show'].includes(type) || !Number.isSafeInteger(id) || id < 1) return null;
+    const key = createHash('sha256').update('trakt-title:' + type + ':' + id).digest('hex');
+    return posterSource(key, { clientId, type, id });
+}
+
+async function loadPoster(key) {
+    return metadataCache.load('cover', 'trakt-poster:' + key, 7 * 24 * 60 * 60_000, async () => {
+        const source = posters.get(key);
+        let url = source;
+        if (source && typeof source === 'object') {
+            const response = await fetch('https://api.trakt.tv/' + source.type + 's/' + source.id + '?extended=full', {
+                headers: { Accept: 'application/json', 'User-Agent': 'Nehli/1.0',
+                    'trakt-api-key': source.clientId, 'trakt-api-version': '2' },
+                redirect: 'error', signal: AbortSignal.timeout(6000)
+            });
+            if (!response.ok) {
+                await response.body?.cancel();
+                return;
+            }
+            url = posters.get(mediaPoster(await response.json(), source.type));
+        }
+        if (!url) return;
+        const response = await fetch(url, {
+            headers: { 'User-Agent': 'Nehli/1.0', Accept: 'image/webp' },
+            redirect: 'error', signal: AbortSignal.timeout(6000)
+        });
+        if (!response.ok || !response.body) {
+            await response.body?.cancel();
+            return;
+        }
+        const chunks = [];
+        let length = 0;
+        for await (const chunk of response.body) {
+            length += chunk.length;
+            if (length > metadataCache.maxBytes) return;
+            chunks.push(chunk);
+        }
+        const data = Buffer.concat(chunks, length);
+        if (data.toString('ascii', 0, 4) === 'RIFF' && data.toString('ascii', 8, 12) === 'WEBP') return data;
+    });
 }
 
 function discoverTitles({ type, chart, page, clientId }) {
@@ -81,7 +146,7 @@ function discoverTitles({ type, chart, page, clientId }) {
                 overview: typeof title.overview === 'string' ? title.overview : '',
                 rating: Number.isFinite(title.rating) && title.rating > 0 ? title.rating : null,
                 runtime: Number.isInteger(title.runtime) && title.runtime > 0 ? title.runtime : null,
-                poster: posterUrl(title.images?.poster?.[0])
+                poster: mediaPoster(title, type)
             });
         }
         const pageCount = Number(response.headers.get('x-pagination-page-count'));
@@ -97,4 +162,4 @@ function discoverTitles({ type, chart, page, clientId }) {
     return request;
 }
 
-module.exports = { searchTitles, discoverTitles };
+module.exports = { searchTitles, discoverTitles, loadPoster, mediaPoster };

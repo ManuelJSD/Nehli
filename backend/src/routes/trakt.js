@@ -1,9 +1,21 @@
 const router = require('express').Router();
 const { rateLimit } = require('express-rate-limit');
 const session = require('../middleware/session');
-const { searchTitles, discoverTitles } = require('../utils/trakt');
+const { searchTitles, discoverTitles, loadPoster, mediaPoster } = require('../utils/trakt');
+const { statistics } = require('../utils/traktStatistics');
 const oauth = require('../utils/traktOAuth');
 const Connection = require('../models/traktConnection');
+
+router.get('/poster/:key', async (req, res) => {
+    if (!/^[a-f0-9]{64}$/.test(req.params.key)) return res.sendStatus(404);
+    try {
+        const image = await loadPoster(req.params.key);
+        if (!image) return res.sendStatus(404);
+        res.set('Cache-Control', 'public, max-age=86400').type('image/webp').send(image);
+    } catch {
+        res.sendStatus(502);
+    }
+});
 
 router.use(session, (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -111,6 +123,26 @@ router.get('/discover', writes, async (req, res) => {
     }
 });
 
+router.get('/statistics', writes, async (req, res) => {
+    const { timezone = 'UTC' } = req.query;
+    let formatter;
+    try {
+        if (typeof timezone !== 'string' || timezone.length > 100) return res.sendStatus(400);
+        formatter = new Intl.DateTimeFormat('en', { timeZone: timezone, year: 'numeric', month: '2-digit' });
+    } catch { return res.sendStatus(400); }
+    const config = oauth.config();
+    if (!config) return res.status(503).json({ message: 'Trakt aún no está configurado.' });
+    try {
+        const token = await oauth.accessToken(config, req.user.id);
+        if (!token) return res.status(409).json({ message: 'Vincula tu cuenta de Trakt para ver tus estadísticas.' });
+        res.json(await statistics(path => traktRequest(config, token, path), formatter));
+    } catch (error) {
+        if (error.status === 401) return res.status(409).json({ message: 'Desvincula y vuelve a vincular tu cuenta de Trakt.' });
+        if (error.status === 429) return res.status(429).json({ message: 'Trakt ha limitado las solicitudes. Inténtalo más tarde.' });
+        res.status(502).json({ message: 'No se pudieron consultar tus estadísticas de Trakt.' });
+    }
+});
+
 router.get('/calendar/:type', writes, async (req, res) => {
     const { type } = req.params;
     const { start } = req.query;
@@ -175,7 +207,7 @@ router.get('/tracking/:section', writes, async (req, res) => {
         const token = await oauth.accessToken(config, req.user.id);
         if (!token) return res.status(409).json({ message: 'Vincula tu cuenta de Trakt para continuar.' });
         const type = section === 'shows' || section === 'showRatings' ? 'show' : 'movie';
-        const response = await traktRequest(config, token, `${lists[section]}?page=${page}&limit=${section === 'shows' ? 8 : 24}`);
+        const response = await traktRequest(config, token, `${lists[section]}?page=${page}&limit=${section === 'shows' ? 8 : 24}&extended=full`);
         const rows = await response.json();
         const entries = rows.flatMap(row => {
             const title = row[type];
@@ -183,7 +215,8 @@ router.get('/tracking/:section', writes, async (req, res) => {
             if (!positiveInteger(id) || typeof title.title !== 'string') return [];
             return [{
                 id, type, title: title.title, year: Number.isInteger(title.year) ? title.year : null,
-                rating: positiveInteger(row.rating) && row.rating <= 10 ? row.rating : null
+                rating: positiveInteger(row.rating) && row.rating <= 10 ? row.rating : null,
+                poster: mediaPoster(title, type, config.clientId)
             }];
         });
         const withProgress = section === 'shows' ? await Promise.all(entries.map(async entry => {
