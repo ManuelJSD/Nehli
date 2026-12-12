@@ -64,6 +64,12 @@
             <option value="remaining">Menos episodios pendientes</option>
           </select>
         </label>
+        @if (filter === 'plan_to_watch') {
+          <button type="button" class="view-switch-button" [attr.aria-pressed]="finishedPendingOnly" [disabled]="saving"
+                  (click)="finishedPendingOnly = !finishedPendingOnly; loadPage()">
+            <i class="pi pi-check-circle" aria-hidden="true"></i> Ya terminados de emitir
+          </button>
+        }
       </div>
       <div class="view-switch" role="group" aria-label="Presentación de mi lista">
         <button type="button" [attr.aria-pressed]="listView === 'cards'" (click)="setListView('cards')">
@@ -148,7 +154,7 @@
       }
     }
     <p *ngIf="!loading && !pageError && !items.length && (mode === 'list' || (mode === 'search' && searched))" class="notice">
-      {{ mode === 'list' ? 'No tienes anime en este estado.' : 'No se encontraron títulos.' }}
+      {{ mode === 'list' ? (filter === 'plan_to_watch' && finishedPendingOnly ? 'No tienes títulos pendientes que hayan terminado de emitirse.' : 'No tienes anime en este estado.') : 'No se encontraron títulos.' }}
     </p>
 
     <div *ngIf="week" class="views calendar-switch" role="group" aria-label="Formato del calendario">

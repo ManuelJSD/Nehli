@@ -138,6 +138,8 @@ function animeResults(payload) {
                 id: node.id, title: node.title, alternativeTitle: node.alternative_titles?.en || '',
                 cover: validCover(cover) ? cover : null,
                 episodes: Number.isSafeInteger(node.num_episodes) ? node.num_episodes : 0,
+                episodeDuration: Number.isSafeInteger(node.average_episode_duration) && node.average_episode_duration > 0
+                    ? node.average_episode_duration : 0,
                 mean: Number.isFinite(node.mean) && node.mean > 0 ? node.mean : null,
                 year: typeof node.start_date === 'string' ? node.start_date.slice(0, 4) : '',
                 format: node.media_type || '',
@@ -155,19 +157,22 @@ async function search(q, offset, token) {
     return animeResults(await request('anime', { query: { q, offset, limit: pageSize, fields: token ? fields + ',my_list_status' : fields }, token }));
 }
 
-async function list(status, offset, token, sort = 'list_updated_at') {
-    if (sort === 'remaining') {
+async function list(status, offset, token, sort = 'list_updated_at', finishedOnly = false) {
+    if (sort === 'remaining' || finishedOnly) {
         const items = [];
         for (let cursor = 0; ; cursor += 1000) {
             const page = animeResults(await request('users/@me/animelist', {
-                query: { ...(status && { status }), offset: cursor, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status' }, token
+                query: { ...(status && { status }), offset: cursor, limit: 1000,
+                    sort: sort === 'remaining' ? 'list_updated_at' : sort,
+                    fields: fields + ',list_status' + (finishedOnly ? ',status' : '') }, token
             }));
             items.push(...page.items);
             if (!page.more || !page.items.length) break;
         }
         const remaining = item => item.episodes ? Math.max(0, item.episodes - (item.tracking?.episodes ?? 0)) : Infinity;
-        items.sort((a, b) => remaining(a) - remaining(b));
-        return { items: items.slice(offset, offset + pageSize), more: offset + pageSize < items.length };
+        const visible = finishedOnly ? items.filter(item => item.airingStatus === 'finished_airing') : items;
+        if (sort === 'remaining') visible.sort((a, b) => remaining(a) - remaining(b));
+        return { items: visible.slice(offset, offset + pageSize), more: offset + pageSize < visible.length };
     }
     return animeResults(await request('users/@me/animelist', {
         query: { ...(status && { status }), offset, limit: pageSize, sort, fields: fields + ',list_status' }, token
@@ -200,13 +205,27 @@ async function userAnimeList(token) {
     const library = new Map();
     for (let offset = 0; ; offset += 1000) {
         const page = await request('users/@me/animelist', {
-            token, query: { offset, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status,status,genres', nsfw: true }
+            token, query: { offset, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status,status,genres,studios,average_episode_duration', nsfw: true }
         });
         const listPage = animeResults(page);
         for (const item of listPage.items) library.set(item.id, item);
         if (!listPage.more || !page.data.length) break;
     }
     return library;
+}
+
+async function withoutPrequels(items, token) {
+    const verified = [];
+    for (let offset = 0; offset < items.length && verified.length < 12; offset += 4) {
+        const batch = items.slice(offset, offset + 4);
+        const eligible = await Promise.all(batch.map(async item => {
+            const detail = await relations(item.id, token);
+            return Array.isArray(detail?.related_anime) &&
+                detail.related_anime.every(relation => relation.relation_type !== 'prequel');
+        }));
+        verified.push(...batch.filter((_item, index) => eligible[index]));
+    }
+    return verified;
 }
 
 const chatCatalogues = new Map();
@@ -216,7 +235,7 @@ function chatCatalogue(year, season) {
     const current = chatCatalogues.get(key);
     if (current?.id === id && current.expires > Date.now()) return current.result;
     if (chatCatalogues.size >= 24) chatCatalogues.delete(chatCatalogues.keys().next().value);
-    const metadata = fields + ',genres,studios,status';
+    const metadata = fields + ',genres,studios,status,average_episode_duration';
     const requests = year ? (season ? [season] : ['winter', 'spring', 'summer', 'fall']).map(season => request('anime/season/' + year + '/' + season, {
         id, query: { fields: metadata, limit: 500, sort: 'anime_num_list_users' }
     })) : [0, 500, 1000].map(offset => request('anime/ranking', {
@@ -515,4 +534,4 @@ async function discover({ kind, year, season, genre, page }) {
     }));
 }
 
-module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, forYou, userAnimeList, chatCatalogue, statistics, calendar, update, episodeProgress, MalError };
+module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, forYou, userAnimeList, chatCatalogue, withoutPrequels, statistics, calendar, update, episodeProgress, MalError };

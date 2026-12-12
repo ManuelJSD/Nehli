@@ -212,11 +212,12 @@ async function withToken(req, res, run) {
 }
 
 router.get('/list', limit, (req, res) => {
-    const { status, sort = 'list_updated_at' } = req.query;
+    const { status, sort = 'list_updated_at', finished } = req.query;
     const offset = offsetFrom(req.query.offset);
     if ((status !== undefined && !mal.statuses.has(status)) || offset === null ||
-        !['list_updated_at', 'list_score', 'remaining'].includes(sort)) return res.sendStatus(400);
-    return withToken(req, res, token => mal.list(status, offset, token, sort));
+        !['list_updated_at', 'list_score', 'remaining'].includes(sort) ||
+        (finished !== undefined && (finished !== 'true' || status !== 'plan_to_watch'))) return res.sendStatus(400);
+    return withToken(req, res, token => mal.list(status, offset, token, sort, finished === 'true'));
 });
 
 const progressWrites = new Map();
@@ -326,7 +327,7 @@ router.post('/for-you/chat', chatLimit, async (req, res, next) => {
                 const id = animeChat.referencedAnime(input);
                 const record = id ? await mal.catalogDetail(id).catch(() => undefined) : undefined;
                 const detail = record && { titles: record.titles, year: record.year, genres: record.genres, synopsis: record.synopsis?.slice(0, 2000) };
-                const content = await askLocalModel(settings, animeChat.generalMessages(input, detail));
+                const content = await askLocalModel(settings, animeChat.generalMessages(input, detail, req.user.username));
                 const reply = typeof content === 'string' ? content.replace(/^\s*<think>[\s\S]*?<\/think>/i, '').trim().slice(0, 3600) : '';
                 if (!reply) throw new Error('Respuesta vacía.');
                 return { items: [], reply };
@@ -341,20 +342,23 @@ router.post('/for-you/chat', chatLimit, async (req, res, next) => {
             const { canAccessCategory } = require('../utils/accessPolicy');
             const [userList, pages, dismissals] = await Promise.all([
                 mal.userAnimeList(token),
-                Promise.all((criteria.years.length ? criteria.years : [undefined]).map(year => mal.chatCatalogue(year))),
+                criteria.pending ? [] : Promise.all((criteria.years.length ? criteria.years : [undefined]).map(year => mal.chatCatalogue(year))),
                 AnimeDismissal.findAll({ where: { accountId: req.user.id }, attributes: ['animeId'], raw: true })
             ]);
             const excluded = new Set([...input.shown, ...dismissals.map(row => row.animeId)]);
-            const catalog = [...new Map(pages.flat().map(item => [item.id, item])).values()];
+            const catalog = criteria.pending ? [...userList.values()] : [...new Map(pages.flat().map(item => [item.id, item])).values()];
             const ranked = animeChat.candidatesForChat(catalog, userList, excluded, criteria);
             const pool = criteria.library ? ranked : ranked.slice(0, 36);
             const local = await recommendationLibrary(pool, category => canAccessCategory(req, category));
-            const candidates = pool.filter(item => !criteria.library || local.has(item.id)).slice(0, 36)
-                .map(item => ({ ...item, inLibrary: false, ...local.get(item.id) }));
-            if (!candidates.length) return { items: [], reply: 'No encontré más títulos en el catálogo consultado que cumplan esos criterios.' };
+            const eligible = pool.filter(item => !criteria.library || local.has(item.id)).slice(0, 36);
+            const verified = criteria.firstOnly ? await mal.withoutPrequels(eligible, token) : eligible;
+            const candidates = verified.map(item => ({ ...item, inLibrary: false, ...local.get(item.id) }));
+            if (!candidates.length) return { items: [], reply: criteria.pending
+                ? 'No encontré más títulos en tus pendientes que cumplan esos criterios.'
+                : 'No encontré más títulos en el catálogo consultado que cumplan esos criterios.' };
             return chatResponse(res, async () => {
                 const profile = animeChat.profileForChat(userList, criteria);
-                const content = await askLocalModel(settings, animeChat.messagesForChat(candidates, profile, input.prompts, input.variety));
+                const content = await askLocalModel(settings, animeChat.messagesForChat(candidates, profile, input.prompts, input.variety, req.user.username));
                 return animeChat.chatResult(content, candidates, criteria, profile);
             });
         });

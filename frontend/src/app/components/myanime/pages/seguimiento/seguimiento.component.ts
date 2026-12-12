@@ -43,6 +43,7 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   config?: MalStatus;
   mode: TrackingView = 'list';
   filter: AnimeStatus | '' = '';
+  finishedPendingOnly = false;
   query = '';
   searched = '';
   items: MalAnime[] = [];
@@ -346,7 +347,8 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
       });
       return;
     }
-    const source = this.mode === 'list' ? this.mal.list(this.filter, this.offset, this.listSort) :
+    const source = this.mode === 'list' ? this.mal.list(this.filter, this.offset, this.listSort,
+      this.filter === 'plan_to_watch' && this.finishedPendingOnly) :
       this.mal.search(this.searched, this.offset);
     this.pageRequest = source.pipe(finalize(() => this.loading = false)).subscribe({
       next: page => {
