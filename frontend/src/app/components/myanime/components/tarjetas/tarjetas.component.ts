@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, input, signal } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AnimeCard } from 'src/app/services/myanime.service';
 
@@ -12,5 +12,6 @@ import { AnimeCard } from 'src/app/services/myanime.service';
 export class TarjetasComponent {
 
   readonly data = input.required<AnimeCard>();
+  readonly preview = output<boolean>();
   readonly failedCover = signal<string | null>(null);
 }

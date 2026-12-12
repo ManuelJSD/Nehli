@@ -16,6 +16,13 @@ export type AnimeSort = 'list_updated_at' | 'list_score' | 'remaining';
 export interface AnimePlaybackEpisode { id: number; number: number; title: string; }
 interface AnimePlaybackPath { category: string; title: string; path: string; }
 export interface AnimeTracking { status: AnimeStatus; episodes: number; score: number; }
+export interface AnimeDetail {
+  synopsis?: string;
+  coverUrl?: string;
+  year?: number;
+  rating: number | null;
+  genres: string[];
+}
 export interface MalAnime {
   id: number;
   title: string;
@@ -28,6 +35,16 @@ export interface MalAnime {
   tracking: AnimeTracking | null;
 }
 export interface LocalAnimeEpisode { category: string; title: string; name: string; relPath: string; number: number; }
+export interface AnimeRecommendation extends MalAnime {
+  reason: { title: string; score: number } | null;
+  inLibrary: boolean;
+  localEpisode?: LocalAnimeEpisode;
+}
+export interface AnimeForYou {
+  sequels: AnimeRecommendation[];
+  recommendations: AnimeRecommendation[];
+  incomplete: boolean;
+}
 export interface MalCalendarEntry extends MalAnime {
   broadcast: { day: string; time: string } | null;
   localEpisode?: LocalAnimeEpisode;
@@ -85,6 +102,8 @@ export class MalService {
   private readonly login = inject(LoginService);
   private readonly url = environments.baseURL + '/api/mal';
   status() { return this.http.get<MalStatus>(this.url + '/status'); }
+  detail(id: number) { return this.http.get<AnimeDetail>(this.url + '/details/' + id); }
+  translateSynopsis(id: number) { return this.http.get<{ synopsis: string }>(this.url + '/details/' + id + '/synopsis-es'); }
   authorize() { return this.http.post<{ url: string }>(this.url + '/authorize', {}); }
   connect(code: string, state: string) { return this.http.post<{ username: string }>(this.url + '/connection', { code, state }); }
   disconnect() { return this.http.delete<void>(this.url + '/connection'); }
@@ -94,7 +113,7 @@ export class MalService {
     return this.http.get<AnimePage>(this.url + '/list', { params });
   }
   calendar() { return this.http.get<MalCalendarEntry[]>(this.url + '/calendar'); }
-  suggestions(offset: number) { return this.http.get<AnimePage>(this.url + '/suggestions', { params: { offset } }); }
+  forYou() { return this.http.get<AnimeForYou>(this.url + '/for-you'); }
   statistics() { return this.http.get<AnimeStatistics>(this.url + '/statistics'); }
   playbackEpisode({ category, title, path }: AnimePlaybackPath) {
     return this.http.get<AnimePlaybackEpisode | null>(this.url + '/playback', { params: { category, title, path } });

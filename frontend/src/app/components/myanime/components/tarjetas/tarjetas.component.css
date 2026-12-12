@@ -8,6 +8,10 @@
   border-radius: inherit; overflow: hidden; color: #eef4ff; text-decoration: none;
 }
 .catalog-card:hover { border-color: #537198; background: #192943; }
+.anime-card button { border: 0; color: inherit; font: inherit; cursor: pointer; }
+.anime-card .card-body { background: transparent; text-align: start; min-width: 0; }
+.anime-card .card-poster { padding: 0; cursor: zoom-in; min-width: 0; }
+.anime-card button:focus-visible { outline: 2px solid #a9cbff; outline-offset: -3px; }
 .card-poster {
   display: grid; place-items: center; position: relative; overflow: hidden; aspect-ratio: 2 / 3;
   background: linear-gradient(145deg, #263956, #122035);

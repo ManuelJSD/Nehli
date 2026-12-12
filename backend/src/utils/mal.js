@@ -178,6 +178,77 @@ async function suggestions(offset, token) {
     return { ...page, items: page.items.filter(item => !item.tracking) };
 }
 
+const relationsCache = new Map();
+function relations(id, token) {
+    const cached = relationsCache.get(id);
+    if (cached?.expires > Date.now()) return cached.result;
+    if (relationsCache.size >= 300) relationsCache.delete(relationsCache.keys().next().value);
+    const result = request('anime/' + id, { query: { fields: 'related_anime,recommendations' }, token });
+    relationsCache.set(id, { expires: Date.now() + 6 * 60 * 60_000, result });
+    void result.catch(() => {
+        if (relationsCache.get(id)?.result === result) relationsCache.delete(id);
+    });
+    return result;
+}
+
+async function forYou(token) {
+    const library = new Map();
+    const fallback = suggestions(0, token).catch(() => null);
+    for (let offset = 0; ; offset += 1000) {
+        const page = await request('users/@me/animelist', {
+            token, query: { offset, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status', nsfw: true }
+        });
+        const listPage = animeResults(page);
+        for (const item of listPage.items) library.set(item.id, item);
+        if (!listPage.more || !page.data.length) break;
+    }
+
+    const completed = [...library.values()].filter(item => item.tracking?.status === 'completed');
+    const favorites = completed.filter(item => item.tracking.score >= 7)
+        .sort((a, b) => b.tracking.score - a.tracking.score).slice(0, 6);
+    const bases = new Map([...favorites, ...completed.slice(0, 8)].map(item => [item.id, item]));
+    const similar = new Map(), sequels = new Map();
+    const sources = [...bases.values()];
+    let incomplete = false;
+    for (let offset = 0; offset < sources.length; offset += 4) {
+        const batch = sources.slice(offset, offset + 4);
+        const results = await Promise.allSettled(batch.map(item => relations(item.id, token)));
+        for (const [index, result] of results.entries()) {
+            if (result.status === 'rejected') { incomplete = true; continue; }
+            const source = batch[index];
+            const score = source.tracking.score;
+            const reason = { title: source.title, score };
+            const data = result.value;
+            for (const related of data.related_anime || []) {
+                if (related.relation_type !== 'sequel') continue;
+                const [anime] = animeResults({ data: [related] }).items;
+                if (!anime || anime.id === source.id || sequels.has(anime.id)) continue;
+                const tracked = library.get(anime.id);
+                if (tracked?.tracking && !['plan_to_watch', 'watching', 'on_hold'].includes(tracked.tracking.status)) continue;
+                sequels.set(anime.id, { ...(tracked || anime), reason });
+            }
+            if (score > 0 && score < 7) continue;
+            for (const recommendation of (data.recommendations || []).slice(0, 15)) {
+                const [anime] = animeResults({ data: [recommendation] }).items;
+                if (!anime || library.has(anime.id)) continue;
+                const weight = (score || 6) + Math.log1p(Math.max(0, Number(recommendation.num_recommendations) || 0));
+                const previous = similar.get(anime.id);
+                if (!previous || weight > previous.weight) similar.set(anime.id, { anime, weight, reason });
+            }
+        }
+    }
+
+    const recommendations = new Map([...similar.values()].sort((a, b) => b.weight - a.weight)
+        .filter(({ anime }) => !sequels.has(anime.id)).map(({ anime, reason }) => [anime.id, { ...anime, reason }]));
+    const suggestionsPage = await fallback;
+    for (const anime of suggestionsPage?.items || []) {
+        if (!library.has(anime.id) && !sequels.has(anime.id) && !recommendations.has(anime.id)) {
+            recommendations.set(anime.id, { ...anime, reason: null });
+        }
+    }
+    return { sequels: [...sequels.values()], recommendations: [...recommendations.values()], incomplete: incomplete || !suggestionsPage };
+}
+
 function countBy(groups, key) {
     groups.set(key, (groups.get(key) || 0) + 1);
 }
@@ -411,4 +482,4 @@ async function discover({ kind, year, season, genre, page }) {
     }));
 }
 
-module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, statistics, calendar, update, episodeProgress, MalError };
+module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, forYou, statistics, calendar, update, episodeProgress, MalError };

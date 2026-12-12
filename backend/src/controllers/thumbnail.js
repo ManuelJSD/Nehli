@@ -619,9 +619,7 @@ async function playbackMalEpisode(category, title, relativePath) {
     }
 }
 
-async function calendarEpisodes(entries, canAccess) {
-    const pending = new Map(entries.filter(item => item.tracking && item.tracking.episodes >= 0 &&
-        (!item.episodes || item.tracking.episodes < item.episodes)).map(item => [item.id, item.tracking.episodes + 1]));
+async function localAnimeLinks(pending, canAccess, includeLibrary = false) {
     const matches = new Map();
     if (!pending.size) return matches;
 
@@ -636,11 +634,26 @@ async function calendarEpisodes(entries, canAccess) {
                 if (!pending.has(id)) return;
                 const file = localEpisode(entry, pending.get(id), match?.season);
                 const link = file && { category, title, name: file.name, relPath: file.relPath, number: pending.get(id) };
-                matches.set(id, matches.has(id) ? undefined : link);
+                if (includeLibrary) {
+                    if (!link && !firstVideo(entry)) return;
+                    matches.set(id, { inLibrary: true, localEpisode: matches.has(id) ? undefined : link });
+                } else {
+                    matches.set(id, matches.has(id) ? undefined : link);
+                }
             }));
         }
     }
     return matches;
+}
+
+function calendarEpisodes(entries, canAccess) {
+    const pending = new Map(entries.filter(item => item.tracking && item.tracking.episodes >= 0 &&
+        (!item.episodes || item.tracking.episodes < item.episodes)).map(item => [item.id, item.tracking.episodes + 1]));
+    return localAnimeLinks(pending, canAccess);
+}
+
+function recommendationLibrary(entries, canAccess) {
+    return localAnimeLinks(new Map(entries.map(item => [item.id, (item.tracking?.episodes ?? 0) + 1])), canAccess, true);
 }
 
 async function reviewTitle(category, title) {
@@ -693,4 +706,4 @@ async function getReview(req, res, next) {
 }
 
 onCatalogRefresh(prewarmCatalog);
-module.exports = { getThumbnail, getInfo, getEditor, saveEditor, searchEditorAnime, getReview, calendarEpisodes, playbackMalEpisode };
+module.exports = { getThumbnail, getInfo, getEditor, saveEditor, searchEditorAnime, getReview, calendarEpisodes, playbackMalEpisode, recommendationLibrary };

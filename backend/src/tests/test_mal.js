@@ -37,6 +37,41 @@ test('discovery and catalogue lookups use MyAnimeList IDs and metadata', async (
     assert.equal(calls.filter(url => url.pathname === '/v2/anime/ranking').length, 1);
 });
 
+test('Para ti explains recommendations and only shows unwatched sequels', async () => {
+    const anime = id => ({ node: { id, title: 'Anime ' + id } });
+    const tracked = (id, status, score = 0, episodes = 0) => ({
+        ...anime(id), list_status: { status, score, num_episodes_watched: episodes }
+    });
+    const sequel = id => ({ ...anime(id), relation_type: 'sequel' });
+    const mal = loadModule('../utils/mal', { '../models/malConnection': {}, '../config/mysql': {}, './malSettings': { read: () => ({ id: 'fixture' }) } }, {
+        async fetch(url) {
+            if (url.pathname.endsWith('/animelist')) {
+                if (url.searchParams.get('offset') === '1000') {
+                    return Response.json({ data: [tracked(4, 'completed', 4), tracked(6, 'dropped')] });
+                }
+                return Response.json({
+                    data: [tracked(1, 'completed', 9), tracked(2, 'watching', 0, 3)],
+                    paging: { next: 'more' }
+                });
+            }
+            if (url.pathname.endsWith('/suggestions')) return Response.json({ data: [anime(2), anime(7), anime(8)] });
+            if (url.pathname.endsWith('/1')) return Response.json({
+                related_anime: [sequel(2), sequel(3), sequel(4), sequel(6), { ...anime(11), relation_type: 'prequel' }],
+                recommendations: [anime(3), { ...anime(7), num_recommendations: 8 }]
+            });
+            if (url.pathname.endsWith('/4')) return Response.json({ recommendations: [anime(9)] });
+            throw new Error('Unexpected MAL request');
+        }
+    });
+    const result = await mal.forYou('token');
+    assert.deepEqual(Array.from(result.sequels, entry => entry.id), [2, 3]);
+    assert.equal(result.sequels[0].tracking.episodes, 3);
+    assert.deepEqual(Array.from(result.recommendations, entry => entry.id), [7, 8]);
+    assert.equal(result.recommendations[0].reason.title, 'Anime 1');
+    assert.equal(result.recommendations[0].reason.score, 9);
+    assert.equal(result.recommendations[1].reason, null);
+});
+
 test('calendar reads airing list entries across pages and suggestions exclude tracked titles', async () => {
     const calls = [];
     const watching = { status: 'watching', num_episodes_watched: 3 };
@@ -132,6 +167,13 @@ test('calendar links only an unambiguous episode with a matching MAL ID in acces
     assert.equal(await thumbnail.playbackMalEpisode('Anime', 'Pinned season', video('Show S01E04').relPath), undefined);
     assert.equal(await thumbnail.playbackMalEpisode('Anime', 'Cached title', video('Other Show S02E04').relPath), undefined);
     for (const id of [3, 4, 5, 6, 7]) assert.equal(links.get(id), undefined);
+    assert.equal((await thumbnail.recommendationLibrary(entries, () => false)).size, 0);
+    const recommendations = await thumbnail.recommendationLibrary(entries, category => category === 'Anime');
+    assert.equal(recommendations.get(1).inLibrary, true);
+    assert.equal(recommendations.get(1).localEpisode.number, 4);
+    assert.equal(recommendations.get(6).inLibrary, true);
+    assert.equal(recommendations.get(6).localEpisode, undefined);
+    assert.equal(recommendations.has(7), false);
 });
 
 test('playback advances only the next episode and leaves the MAL score intact', async () => {

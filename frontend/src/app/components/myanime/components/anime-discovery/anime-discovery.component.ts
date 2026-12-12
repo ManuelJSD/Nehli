@@ -2,10 +2,11 @@ import { Component, computed, input, output } from '@angular/core';
 import { AnimeCard } from 'src/app/services/myanime.service';
 import { AnimeSectionComponent } from '../anime-section/anime-section.component';
 import { TarjetasComponent } from '../tarjetas/tarjetas.component';
+import { AnimeDetailComponent } from '../anime-detail/anime-detail.component';
 
 @Component({
   selector: 'app-anime-discovery',
-  imports: [AnimeSectionComponent, TarjetasComponent],
+  imports: [AnimeSectionComponent, TarjetasComponent, AnimeDetailComponent],
   templateUrl: './anime-discovery.component.html',
   styleUrl: './anime-discovery.component.css'
 })
