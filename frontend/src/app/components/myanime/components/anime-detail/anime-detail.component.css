@@ -1,0 +1,42 @@
+dialog {
+  box-sizing: border-box;
+  width: min(48rem, calc(100% - 1.5rem));
+  max-height: 90dvh;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  color: #eef4ff;
+  background: #111b2b;
+  border: 1px solid #354969;
+  border-radius: 1rem;
+}
+dialog::backdrop { background: #060c17cf; }
+.dialog-toolbar { display: flex; justify-content: flex-end; margin-bottom: .65rem; }
+.detail-layout { display: flex; align-items: flex-start; gap: clamp(1rem, 3vw, 1.75rem); }
+.detail-body { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.detail-body h2 { margin: 0 0 .65rem; font-size: clamp(1.45rem, 4vw, 2.2rem); line-height: 1.12; }
+.detail-facts, .synopsis-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem 1rem; }
+.detail-facts, .genres { color: #b7cbe5; }
+.detail-facts .pi { color: #ffd794; }
+.detail-cover {
+  position: relative; display: block; flex: 0 0 auto; width: min(32%, 12rem);
+  border: 0; border-radius: .65rem; padding: 0; overflow: hidden; background: #1b2b43; cursor: zoom-in;
+}
+.detail-cover img { display: block; max-width: 100%; max-height: 62dvh; width: auto; height: auto; margin: auto; }
+.detail-cover i { position: absolute; right: .5rem; bottom: .5rem; padding: .5rem; border-radius: .4rem; background: #08101eeb; color: white; }
+.enlarged { flex-direction: column; }
+.enlarged .detail-cover { width: auto; max-width: 100%; align-self: center; cursor: zoom-out; }
+.synopsis-heading { margin-top: 1.15rem; }
+.synopsis-heading h3 { margin: 0; }
+.synopsis { white-space: pre-line; line-height: 1.6; margin: .55rem 0 1rem; }
+.detail-button {
+  display: inline-flex; gap: .4rem; align-items: center; justify-content: center; min-height: 2.5rem;
+  padding: .4rem .7rem; border: 1px solid #496385; border-radius: .5rem;
+  background: #1b2b43; color: #eef4ff; font: inherit; text-decoration: none; cursor: pointer;
+}
+.detail-button:hover:not(:disabled) { background: #2b4363; }
+.detail-button:disabled { opacity: .7; cursor: wait; }
+.mal-link { margin-top: .5rem; }
+:is(button, a):focus-visible { outline: 2px solid #a9cbff; outline-offset: 2px; }
+@media (max-width: 480px) {
+  .detail-layout { flex-direction: column; }
+  .detail-cover { width: min(55%, 10rem); }
+}

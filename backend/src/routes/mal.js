@@ -4,6 +4,7 @@ const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const settings = require('../utils/malSettings');
 const mal = require('../utils/mal');
+const { translateSynopsis } = require('../utils/animeTranslation');
 const Connection = require('../models/malConnection');
 
 router.use(session, (_req, res, next) => {
@@ -126,6 +127,44 @@ router.delete('/connection', limit, async (req, res, next) => {
     } catch (error) { next(error); }
 });
 
+router.get('/details/:id', limit, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(400);
+    try {
+        if (!mal.clientId()) return res.status(503).json({ message: 'Configura MyAnimeList en Administración.' });
+        const anime = await mal.catalogDetail(id);
+        if (!anime) return res.sendStatus(404);
+        res.json(anime);
+    } catch (error) { providerError(res, error); }
+});
+
+const translations = new Map();
+router.get('/details/:id/synopsis-es', limit, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(400);
+    try {
+        if (!translations.has(id)) {
+            if (translations.size >= 100) translations.delete(translations.keys().next().value);
+            translations.set(id, (async () => {
+                const anime = await mal.catalogDetail(id);
+                if (!anime?.synopsis) return null;
+                return translateSynopsis(anime.synopsis);
+            })());
+        }
+        const pending = translations.get(id);
+        try {
+            const synopsis = await pending;
+            if (!synopsis) return res.sendStatus(404);
+            res.json({ synopsis });
+        } catch (error) {
+            if (translations.get(id) === pending) translations.delete(id);
+            throw error;
+        }
+    } catch {
+        res.status(502).json({ message: 'La traducción no está disponible en este momento.' });
+    }
+});
+
 router.get('/discover', limit, async (req, res) => {
     const { kind = 'popular', year, season, genre, page = '1' } = req.query;
     if (!['popular', 'season', 'genre'].includes(kind) ||
@@ -217,6 +256,15 @@ router.get('/suggestions', limit, (req, res) => {
     if (offset === null) return res.sendStatus(400);
     return withToken(req, res, token => mal.suggestions(offset, token));
 });
+
+router.get('/for-you', limit, (req, res) => withToken(req, res, async token => {
+    const { recommendationLibrary } = require('../controllers/thumbnail');
+    const { canAccessCategory } = require('../utils/accessPolicy');
+    const { sequels, recommendations, incomplete } = await mal.forYou(token);
+    const local = await recommendationLibrary([...sequels, ...recommendations], category => canAccessCategory(req, category));
+    const addLibraryMatch = item => ({ ...item, inLibrary: false, ...local.get(item.id) });
+    return { sequels: sequels.map(addLibraryMatch), recommendations: recommendations.map(addLibraryMatch), incomplete };
+}));
 
 router.get('/statistics', limit, (req, res) => withToken(req, res, async token => {
     const { calendarEpisodes } = require('../controllers/thumbnail');

@@ -5,16 +5,17 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
-import { AnimeSort, AnimeStatistics, AnimeStatus, AnimeTracking, MalAnime, MalCalendarEntry, MalService, MalStatus, animeStatuses } from 'src/app/services/mal.service';
+import { AnimeForYou, AnimeSort, AnimeStatistics, AnimeStatus, AnimeTracking, MalAnime, MalCalendarEntry, MalService, MalStatus, animeStatuses } from 'src/app/services/mal.service';
 import { broadcastMonth, broadcastWeek, upcomingBroadcasts } from './broadcast-week';
 import { AnimeStatisticsComponent } from './anime-statistics.component';
 import { AnimeSectionComponent } from '../../components/anime-section/anime-section.component';
+import { AnimeDetailComponent } from '../../components/anime-detail/anime-detail.component';
 
 type TrackingView = 'list' | 'search' | 'calendar' | 'suggestions' | 'statistics';
 
 @Component({
   selector: 'app-anime-seguimiento',
-  imports: [CommonModule, FormsModule, RouterLink, AnimeStatisticsComponent, AnimeSectionComponent],
+  imports: [CommonModule, FormsModule, RouterLink, AnimeStatisticsComponent, AnimeSectionComponent, AnimeDetailComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './seguimiento.component.html',
   styleUrls: ['./seguimiento.component.css', './tracking-calendar.css']
@@ -42,6 +43,8 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   query = '';
   searched = '';
   items: MalAnime[] = [];
+  forYou?: AnimeForYou;
+  onlyInLibrary = false;
   week?: ReturnType<typeof broadcastWeek>;
   statistics?: AnimeStatistics;
   upcoming: ReturnType<typeof upcomingBroadcasts> = [];
@@ -67,6 +70,16 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
 
   get sectionTitle(): string {
     return this.views.find(view => view.id === this.mode)?.heading ?? '';
+  }
+
+  get visibleSequels() {
+    const items = this.forYou?.sequels ?? [];
+    return this.onlyInLibrary ? items.filter(item => item.inLibrary) : items;
+  }
+
+  get visibleRecommendations() {
+    const items = this.forYou?.recommendations ?? [];
+    return this.onlyInLibrary ? items.filter(item => item.inLibrary) : items;
   }
 
   setCalendarView(view: 'agenda' | 'month'): void {
@@ -184,6 +197,7 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
     this.editing = undefined;
     if (!append) {
       this.items = [];
+      this.forYou = undefined;
       this.statistics = undefined;
       this.week = undefined;
       this.upcoming = [];
@@ -213,8 +227,15 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
       });
       return;
     }
+    if (this.mode === 'suggestions') {
+      this.pageRequest = this.mal.forYou().pipe(finalize(() => this.loading = false)).subscribe({
+        next: result => this.forYou = result,
+        error: error => this.pageError = this.message(error)
+      });
+      return;
+    }
     const source = this.mode === 'list' ? this.mal.list(this.filter, this.offset, this.listSort) :
-      this.mode === 'suggestions' ? this.mal.suggestions(this.offset) : this.mal.search(this.searched, this.offset);
+      this.mal.search(this.searched, this.offset);
     this.pageRequest = source.pipe(finalize(() => this.loading = false)).subscribe({
       next: page => {
         const previous = new Set(this.items.map(item => item.id));
@@ -256,7 +277,10 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
         item.tracking = tracking;
         this.editing = undefined;
         this.feedback = 'Guardado en MyAnimeList: ' + item.title;
-        if (this.mode === 'suggestions') this.items = this.items.filter(result => result.id !== item.id);
+        if (this.mode === 'suggestions' && this.forYou) {
+          this.forYou.recommendations = this.forYou.recommendations.filter(result => result.id !== item.id);
+          if (this.forYou.sequels.some(result => result.id === item.id)) this.loadPage();
+        }
         if (this.mode === 'list' && this.filter && this.filter !== tracking.status) this.loadPage();
       },
       error: error => {

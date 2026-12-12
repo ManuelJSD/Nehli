@@ -1,0 +1,49 @@
+<dialog #dialog aria-label="Ficha de anime" (close)="close()">
+  <form method="dialog" class="dialog-toolbar">
+    <button class="detail-button" autofocus aria-label="Cerrar ficha"><i class="pi pi-times" aria-hidden="true"></i></button>
+  </form>
+  @if (anime(); as item) {
+    @let info = detail();
+    @let cover = info?.coverUrl || item.cover;
+    <article class="detail-layout" [class.enlarged]="enlarged()">
+      @if (cover && failedCover() !== cover) {
+        <button type="button" class="detail-cover" (click)="enlarged.set(!enlarged())"
+          [attr.aria-label]="enlarged() ? 'Reducir portada' : 'Ampliar portada'">
+          <img [src]="cover" alt="" (error)="failedCover.set(cover)">
+          <i class="pi" [class.pi-search-plus]="!enlarged()" [class.pi-search-minus]="enlarged()" aria-hidden="true"></i>
+        </button>
+      }
+      <div class="detail-body">
+        <h2>{{ item.title }}</h2>
+        <div class="detail-facts">
+          @if (info?.year || item.year; as year) { <span>{{ year }}</span> }
+          @if (item.episodes; as episodes) { <span>{{ episodes }} {{ episodes === 1 ? 'episodio' : 'episodios' }}</span> }
+          @if (info?.rating || item.score || item.mean; as rating) {
+            <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ rating | number:'1.0-2' }}/10 en MAL</span>
+          }
+        </div>
+        @if (info?.genres?.length) { <p class="genres">{{ info?.genres?.join(' · ') }}</p> }
+        @if (loading()) {
+          <p role="status">Cargando ficha…</p>
+        } @else if (error()) {
+          <p role="status">{{ error() }}</p>
+          <button type="button" class="detail-button" (click)="load(item.id)">Reintentar</button>
+        } @else {
+          <div class="synopsis-heading">
+            <h3>Sinopsis</h3>
+            @if (info?.synopsis) {
+              <button type="button" class="detail-button" [disabled]="translating()" (click)="toggleTranslation(item.id)">
+                {{ translating() ? 'Traduciendo…' : showTranslation() ? 'Ver original' : 'Traducir al español' }}
+              </button>
+            }
+          </div>
+          <p class="synopsis" [attr.lang]="info?.synopsis && !showTranslation() ? 'en' : null">{{ showTranslation() ? translated() : info?.synopsis || 'Sin sinopsis disponible.' }}</p>
+          @if (translationError()) { <p role="status">{{ translationError() }}</p> }
+        }
+        <a class="detail-button mal-link" [href]="'https://myanimelist.net/anime/' + item.id" target="_blank" rel="noopener noreferrer">
+          Ver en MyAnimeList <i class="pi pi-external-link" aria-hidden="true"></i>
+        </a>
+      </div>
+    </article>
+  }
+</dialog>

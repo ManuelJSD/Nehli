@@ -87,12 +87,34 @@
       <button *ngIf="mode === 'calendar' || mode === 'suggestions' || mode === 'statistics'" type="button" (click)="loadPage()">Reintentar</button>
     </p>
     <app-anime-statistics *ngIf="statistics as data" [data]="data"></app-anime-statistics>
-    <p *ngIf="mode === 'suggestions'" class="view-description">Sugerencias de MyAnimeList basadas en tu actividad.</p>
+    @if (mode === 'suggestions') {
+      <button type="button" class="library-toggle" [attr.aria-pressed]="onlyInLibrary"
+              (click)="onlyInLibrary = !onlyInLibrary">
+        <i class="pi pi-book" aria-hidden="true"></i>
+        En mi biblioteca
+        <i class="pi pi-check library-toggle-check" aria-hidden="true"></i>
+      </button>
+      @if (forYou?.incomplete) {
+        <p class="notice" role="status">MyAnimeList no ha devuelto todos los datos. Algunas recomendaciones o secuelas pueden faltar.</p>
+      }
+      @if (visibleSequels.length) {
+        <section class="recommendation-group" aria-labelledby="sequel-heading">
+          <h3 id="sequel-heading">Secuelas pendientes</h3>
+          <ng-container *ngTemplateOutlet="animeCards; context: { $implicit: visibleSequels, recommendation: true, sequel: true }"></ng-container>
+        </section>
+      }
+      @if (visibleRecommendations.length) {
+        <section class="recommendation-group" aria-labelledby="recommendations-heading">
+          <h3 id="recommendations-heading">Descubre algo nuevo</h3>
+          <ng-container *ngTemplateOutlet="animeCards; context: { $implicit: visibleRecommendations, recommendation: true }"></ng-container>
+        </section>
+      }
+      @if (forYou && !visibleSequels.length && !visibleRecommendations.length) {
+        <p class="notice">{{ onlyInLibrary ? 'No hay coincidencias con los títulos de tu biblioteca.' : 'Por ahora no hay recomendaciones nuevas para ti.' }}</p>
+      }
+    }
     <p *ngIf="!loading && !pageError && !items.length && (mode === 'list' || (mode === 'search' && searched))" class="notice">
       {{ mode === 'list' ? 'No tienes anime en este estado.' : 'No se encontraron títulos.' }}
-    </p>
-    <p *ngIf="mode === 'suggestions' && !loading && !pageError && !items.length" class="notice">
-      {{ more ? 'Ya tienes los títulos de esta página en tu lista. Puedes cargar más.' : 'Por ahora no hay sugerencias nuevas para ti.' }}
     </p>
 
     <div *ngIf="week" class="views calendar-switch" role="group" aria-label="Formato del calendario">
@@ -185,12 +207,13 @@
     </ng-container>
     <ng-template #calendarTitle let-anime>
       <div class="calendar-anime">
-        <div class="cover">
+        <button type="button" class="cover preview-cover" (click)="details.open(anime, true)" aria-haspopup="dialog"
+          [attr.aria-label]="'Ampliar portada de ' + anime.title">
           <img *ngIf="anime.cover; else missingCalendarCover" [src]="anime.cover" alt="" loading="lazy" decoding="async">
           <ng-template #missingCalendarCover><i class="pi pi-image" aria-hidden="true"></i></ng-template>
-        </div>
+        </button>
         <div class="calendar-title">
-          <a [href]="'https://myanimelist.net/anime/' + anime.id" target="_blank" rel="noopener noreferrer">{{ anime.title }}</a>
+          <button type="button" class="preview-title" (click)="details.open(anime)" aria-haspopup="dialog">{{ anime.title }}</button>
           <small *ngIf="anime.tracking">{{ statusLabel(anime.tracking.status) }}</small>
         </div>
         <ng-container *ngIf="anime.localEpisode as episode">
@@ -203,17 +226,23 @@
       </div>
     </ng-template>
 
-    <ul *ngIf="mode !== 'calendar' && mode !== 'statistics'" class="anime-list"
-        [class.anime-cards]="mode === 'suggestions' || (mode === 'list' && listView === 'cards')"
-        [class.suggestion-cards]="mode === 'suggestions'">
-      <li *ngFor="let item of items">
+    @if ((mode === 'list' || mode === 'search') && items.length) {
+      <ng-container *ngTemplateOutlet="animeCards; context: { $implicit: items }"></ng-container>
+    }
+    <ng-template #animeCards let-cards let-recommendation="recommendation" let-sequel="sequel">
+    <ul class="anime-list"
+        [class.anime-cards]="recommendation || (mode === 'list' && listView === 'cards')"
+        [class.suggestion-cards]="recommendation">
+      @for (item of cards; track item.id) {
+      <li>
         <div class="anime-row">
-          <div class="cover">
+          <button type="button" class="cover preview-cover" (click)="details.open(item, true)" aria-haspopup="dialog"
+            [attr.aria-label]="'Ampliar portada de ' + item.title">
             <img *ngIf="item.cover; else missingCover" [src]="item.cover" alt="" loading="lazy" decoding="async">
             <ng-template #missingCover><i class="pi pi-image" aria-hidden="true"></i></ng-template>
-          </div>
+          </button>
           <div class="anime-description">
-            <h3><a [href]="'https://myanimelist.net/anime/' + item.id" [attr.title]="item.title" target="_blank" rel="noopener noreferrer">{{ item.title }}</a></h3>
+            <h3><button type="button" class="preview-title" (click)="details.open(item)" [attr.title]="item.title" aria-haspopup="dialog">{{ item.title }}</button></h3>
             <p *ngIf="item.alternativeTitle && item.alternativeTitle !== item.title" [attr.title]="item.alternativeTitle">{{ item.alternativeTitle }}</p>
             <div class="facts">
               <span *ngIf="item.year">{{ item.year }}</span>
@@ -221,6 +250,32 @@
               <span *ngIf="item.mean as score">MAL {{ score | number:'1.1-1' }}/10</span>
             </div>
           </div>
+          @if (recommendation) {
+            <p class="recommendation-reason">
+              @if (sequel && item.reason) {
+                Continúa la historia de <strong>{{ item.reason.title }}</strong>, que ya terminaste.
+              } @else if (item.reason?.score) {
+                Similar a <strong>{{ item.reason.title }}</strong>, que puntuaste con {{ item.reason.score }}/10.
+              } @else if (item.reason) {
+                Similar a <strong>{{ item.reason.title }}</strong>, que ya terminaste.
+              } @else {
+                Sugerencia de MyAnimeList basada en tu actividad.
+              }
+            </p>
+            @if (item.inLibrary) {
+              <div class="recommendation-library">
+                @if (item.localEpisode; as episode) {
+                  @if (videoLink(episode.category, episode.title, episode); as link) {
+                    <a class="calendar-episode" [routerLink]="link.url" [queryParams]="link.params">
+                      <i class="pi pi-play" aria-hidden="true"></i> Reproducir
+                    </a>
+                  }
+                } @else {
+                  <span><i class="pi pi-check" aria-hidden="true"></i> En tu biblioteca</span>
+                }
+              </div>
+            }
+          }
           <div class="tracking" *ngIf="item.tracking as progress" [attr.data-state]="progress.status">
             <strong>{{ statusLabel(progress.status) }}</strong>
             <span class="tracking-count">{{ progress.episodes }}<ng-container *ngIf="item.episodes">/{{ item.episodes }}</ng-container> vistos</span>
@@ -257,8 +312,11 @@
           <p *ngIf="editError" role="alert">{{ editError }}</p>
         </form>
       </li>
+      }
     </ul>
+    </ng-template>
     <button *ngIf="more" type="button" [disabled]="loading || saving" (click)="loadPage(true)">Cargar más</button>
   </ng-container>
 </section>
 </app-anime-section>
+<app-anime-detail #details></app-anime-detail>

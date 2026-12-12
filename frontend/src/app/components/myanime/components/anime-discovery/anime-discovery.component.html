@@ -28,11 +28,12 @@
     } @else {
       <ul class="discovery-grid" aria-label="Títulos de anime">
         @for (anime of items(); track anime.id) {
-          <li><app-tarjetas [data]="anime"></app-tarjetas></li>
+          <li><app-tarjetas [data]="anime" (preview)="details.open(anime, $event)"></app-tarjetas></li>
         }
-      </ul>
+        </ul>
     }
 
     <ng-content select="[animePagination]"></ng-content>
   </section>
 </app-anime-section>
+<app-anime-detail #details></app-anime-detail>
