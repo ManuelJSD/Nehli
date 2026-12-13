@@ -8,7 +8,7 @@ import { catchError, finalize, forkJoin, map, of, Subscription, switchMap, timeo
 import videojs from 'video.js';
 import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
-import { findPreferredTrack, trackPreference, TrackPreferences } from 'src/app/interfaces/track-preferences';
+import { findPreferredTrack, trackPreference } from 'src/app/interfaces/track-preferences';
 import { TrackPreferencesService } from 'src/app/services/track-preferences.service';
 import { VideoService } from 'src/app/services/video.service';
 import { PlaybackProgress } from './playback-progress';
@@ -23,6 +23,7 @@ import { streamUrl, videoSource } from './video-source';
 import { SeekPreviewImage } from './seek-preview-image';
 import { AutoplayCountdown } from './autoplay-countdown';
 import { VideoPlaybackDiagnostic } from './video-playback-diagnostic';
+import { PlaybackTrackPreferences } from './playback-track-preferences';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -114,9 +115,8 @@ export class VideoComponent implements OnInit, OnDestroy {
   currentAudioIndex?: number;
   currentSubtitleIndex = -1;
   playbackError = '';
-  preferenceStatus = '';
-  private preferences?: TrackPreferences;
-  private preferenceUpdates: Partial<Record<keyof TrackPreferences, number>> = {};
+  private readonly playbackTrackPreferences: PlaybackTrackPreferences;
+  get preferenceStatus(): string { return this.playbackTrackPreferences.status; }
   hasTextSubtitles = false;
 
   private episodes: TreeNode[] = [];
@@ -328,11 +328,12 @@ export class VideoComponent implements OnInit, OnDestroy {
   private pendingPlayback?: { time: number; paused: boolean };
   private onSourceReady?: () => void;
 
-  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, private preparation: VideoPreparationService, private trakt: TraktService) {
+  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, private preparation: VideoPreparationService, private trakt: TraktService) {
     this.playbackProgress = new PlaybackProgress(this.progress);
     this.playbackActivity = new PlaybackActivity(this.preparation);
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
+    this.playbackTrackPreferences = new PlaybackTrackPreferences(trackPreferences, this.category, this.subcategory);
     this.video = this.route.snapshot.params['video'];
   }
 
@@ -589,11 +590,9 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.metadataRequest = forkJoin({
       metadata: this.videoService.getVideoMetadata(this.videoRelPath),
       progress: this.progress.get(this.videoRelPath).pipe(timeout(2500), catchError(() => of(null))),
-      preferences: this.preferences ? of(this.preferences) : this.trackPreferences.get(this.category, this.subcategory)
-        .pipe(timeout(2500), catchError(() => of(undefined)))
+      preferences: this.playbackTrackPreferences.load()
     }).subscribe({
       next: ({ metadata, progress, preferences }) => {
-        this.preferences = preferences;
         this.metadata = metadata;
         if (this.quality !== 'automatic' && !this.qualities.includes(this.quality)) this.quality = 'automatic';
         this.refreshSkipSegments();
@@ -624,7 +623,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   cambiarAudio({ value }: { value: number }): void {
     const track = this.audios.find(item => item.index === value);
     if (!track) return;
-    this.rememberTracks('audio', trackPreference(track));
+    this.playbackTrackPreferences.remember('audio', trackPreference(track));
     if (value === this.currentAudioIndex) return;
     this.currentAudioIndex = value;
     this.reloadSource();
@@ -633,7 +632,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   cambiarSubtitulo({ value }: { value: number }): void {
     const track = this.subtitles.find(item => item.index === value);
     if (value !== -1 && !track) return;
-    this.rememberTracks('subtitle', track ? trackPreference(track) : { off: true });
+    this.playbackTrackPreferences.remember('subtitle', track ? trackPreference(track) : { off: true });
     if (value === this.currentSubtitleIndex) return;
     const previous = this.selectedSubtitle();
     if (previous && value === -1) this.previousSubtitle = previous.index;
@@ -643,18 +642,6 @@ export class VideoComponent implements OnInit, OnDestroy {
     } else {
       void this.subtitlePlayback.loadSubtitle();
     }
-  }
-
-  private rememberTracks<K extends keyof TrackPreferences>(kind: K, preference: NonNullable<TrackPreferences[K]>): void {
-    this.preferences = { ...this.preferences, [kind]: preference };
-    const update = (this.preferenceUpdates[kind] ?? 0) + 1;
-    this.preferenceUpdates[kind] = update;
-    this.preferenceStatus = '';
-    void this.trackPreferences.save(this.category, this.subcategory, kind, preference).then(saved => {
-      if (!saved && this.preferenceUpdates[kind] === update) {
-        this.preferenceStatus = 'No se pudo guardar la preferencia para esta serie.';
-      }
-    });
   }
 
   private selectedSubtitle(): VideoTrack | undefined {
