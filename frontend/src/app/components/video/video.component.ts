@@ -20,6 +20,7 @@ import { VideoPreparationService } from 'src/app/services/video-preparation.serv
 import { AnimePlaybackEpisode, MalService } from 'src/app/services/mal.service';
 import { exactTraktMatch, traktEpisode, traktKind, traktQuery, watchedOnTrakt, TraktEpisode, TraktService, TraktTitle } from 'src/app/services/trakt.service';
 import { streamUrl, videoSource } from './video-source';
+import { SeekPreviewImage } from './seek-preview-image';
 
 interface TreeNode {
   key: string;
@@ -155,10 +156,8 @@ export class VideoComponent implements OnInit, OnDestroy {
   playerTime = 0;
   resumePosition?: number;
   preview?: { x: number; time: number; chapter?: string };
-  previewUrl?: string;
-  private previewBucket?: number;
-  private previewTimer?: ReturnType<typeof setTimeout>;
-  private previewRequest?: Subscription;
+  private readonly seekPreviewImage = new SeekPreviewImage((path, time) => this.videoService.getSeekPreview(path, time));
+  get previewUrl(): string | undefined { return this.seekPreviewImage.url; }
   gestureFeedback = '';
   private gestureTimer?: ReturnType<typeof setTimeout>;
   private lastTap?: { side: number; time: number };
@@ -237,33 +236,12 @@ export class VideoComponent implements OnInit, OnDestroy {
     const x = track.left + fraction * track.width - this.overlay.nativeElement.getBoundingClientRect().left;
     const chapter = this.chapters.filter(item => item.start <= time && (item.end === undefined || item.end > time)).at(-1);
     this.preview = { time, x, chapter: chapter?.title };
-    const bucket = Math.floor(Math.min(time, Math.max(0, duration - .01)) / 10) * 10;
-    if (bucket === this.previewBucket) return;
-    this.clearPreviewImage();
-    this.previewBucket = bucket;
-    const load = (retry: boolean) => {
-      this.previewRequest = this.videoService.getSeekPreview(this.videoRelPath, bucket).subscribe({
-        next: image => {
-          if (image?.size) this.previewUrl = URL.createObjectURL(image);
-          else if (retry) this.previewTimer = setTimeout(() => load(false), 350);
-        },
-        error: () => {}
-      });
-    };
-    this.previewTimer = setTimeout(() => load(true), 140);
-  }
-
-  private clearPreviewImage(): void {
-    clearTimeout(this.previewTimer);
-    this.previewRequest?.unsubscribe();
-    if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
-    this.previewUrl = undefined;
-    this.previewBucket = undefined;
+    this.seekPreviewImage.show(this.videoRelPath, time, duration);
   }
 
   private hideSeekPreview(): void {
     this.preview = undefined;
-    this.clearPreviewImage();
+    this.seekPreviewImage.clear();
   }
 
   @HostListener('document:keydown', ['$event'])
