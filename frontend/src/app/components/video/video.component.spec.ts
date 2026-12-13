@@ -1,4 +1,9 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { LoginService } from '../../services/login.service';
+import { ComponentsModule } from '../components.module';
 
 import { VideoComponent } from './video.component';
 
@@ -8,13 +13,44 @@ describe('VideoComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [ VideoComponent ]
+      imports: [ComponentsModule],
+      providers: [
+        provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: {
+          params: { category: 'Series', subcategory: 'Serie', video: 'S01E01.mp4' },
+          queryParamMap: convertToParamMap({})
+        } } }
+      ]
     })
     .compileComponents();
 
     fixture = TestBed.createComponent(VideoComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  it('hides the copy removal action from non-admins', () => {
+    spyOn(TestBed.inject(LoginService), 'isAdmin').and.returnValue(false);
+    component.preparedCopyId = 'ready-copy';
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-label="Copia preparada"]')).toBeNull();
+  });
+
+  it('removes a prepared copy only after the administrator confirms', () => {
+    spyOn(TestBed.inject(LoginService), 'isAdmin').and.returnValue(true);
+    const http = TestBed.inject(HttpTestingController);
+    component.preparedCopyId = 'ready-copy';
+    fixture.detectChanges();
+    const section: HTMLElement = fixture.nativeElement.querySelector('[aria-label="Copia preparada"]');
+    section.querySelector('button')!.click();
+    fixture.detectChanges();
+    const request = (req: { method: string; url: string }) =>
+      req.method === 'DELETE' && req.url.endsWith('/preparation/ready-copy/copy');
+    http.expectNone(request);
+    section.querySelector('button')!.click();
+    http.expectOne(request).flush(null);
+    fixture.detectChanges();
+    expect(section.textContent).toContain('El original se conserva.');
   });
 
   it('should create', () => {

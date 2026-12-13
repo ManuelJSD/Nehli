@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node ./src/app.js",
     "dev": "nodemon ./src/app.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test src/tests/test_mal.js src/tests/test_anime_chat.js src/tests/test_access_policy.js src/tests/test_video_preparation.js"
   },
   "author": "Lorwik",
   "license": "ISC",
