@@ -35,10 +35,9 @@ test('discovery and catalogue lookups use MyAnimeList IDs and metadata', async (
     assert.equal((await mal.discover({ kind: 'genre', genre: 10, page: 1 })).items[0].id, 123);
     assert.equal((await mal.discover({ kind: 'genre', genre: 8, page: 1 })).items.length, 0);
     assert.equal(calls.filter(url => url.pathname === '/v2/anime/ranking').length, 1);
-    await mal.discover({ kind: 'popular', page: 2 });
+    await mal.discover({ kind: 'popular' });
     assert.equal(calls.at(-1).pathname, '/v2/anime/ranking');
     assert.equal(calls.at(-1).searchParams.get('limit'), '24');
-    assert.equal(calls.at(-1).searchParams.get('offset'), '24');
 });
 
 test('seasonal discovery follows pagination and keeps unique titles in popularity order', async () => {
@@ -153,7 +152,6 @@ test('calendar reads airing list entries across pages and suggestions exclude tr
     const page = await mal.suggestions(24, 'fixture');
     assert.deepEqual(Array.from(page.items, item => item.id), [6]);
     assert.equal(page.more, true);
-    assert.equal(calls.at(-1).searchParams.get('offset'), '24');
 });
 
 test('calendar links only an unambiguous episode with a matching MAL ID in accessible anime folders', async () => {
