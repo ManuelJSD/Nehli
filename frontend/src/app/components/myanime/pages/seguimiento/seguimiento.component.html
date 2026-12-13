@@ -61,6 +61,7 @@
           <select [ngModel]="listSort" (ngModelChange)="setListSort($event)" [disabled]="saving">
             <option value="list_updated_at">Última actividad</option>
             <option value="list_score">Mi puntuación</option>
+            <option value="mal_score">Mejor valorados en MAL</option>
             <option value="remaining">Menos episodios pendientes</option>
           </select>
         </label>
@@ -80,6 +81,57 @@
         </button>
       </div>
     </div>
+    @if (mode === 'list' && filter === 'plan_to_watch') {
+      <details class="pending-filters">
+        <summary><i class="pi pi-filter" aria-hidden="true"></i> Más filtros <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+        <div class="pending-filter-fields">
+          <div class="filter-field">
+          <span class="filter-label">Formato</span>
+          <details class="choice-menu" name="pending-filter-choices">
+            <summary [attr.aria-label]="'Formato: ' + (pendingFilters.formats.length || 'Todos')">{{ pendingFilters.formats.length ? pendingFilters.formats.length + ' seleccionados' : 'Todos' }}<i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+            <div class="choice-list">
+              @for (option of formats; track option.id) {
+                <label><input type="checkbox" [checked]="pendingFilters.formats.includes(option.id)" [disabled]="saving"
+                              (change)="togglePendingChoice('formats', option.id)"> {{ option.name }}</label>
+              }
+            </div>
+          </details>
+          </div>
+          <label class="filter-field"><span class="filter-label">Duración</span>
+            <select [(ngModel)]="pendingFilters.duration" (ngModelChange)="loadPage()" [disabled]="saving">
+              <option value="">Cualquiera</option><option value="90">Hasta 90 min</option><option value="120">Hasta 2 h</option>
+              <option value="180">Hasta 3 h</option><option value="episodes">Hasta 13 episodios</option>
+            </select>
+          </label>
+          <div class="filter-field">
+          <span class="filter-label">Género o temática</span>
+          <details class="choice-menu" name="pending-filter-choices">
+            <summary [attr.aria-label]="'Género o temática: ' + (pendingFilters.genres.length || 'Todos')">{{ pendingFilters.genres.length ? pendingFilters.genres.length + ' seleccionados' : 'Todos' }}<i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+            <div class="choice-list">
+              @for (genre of pendingGenres; track genre.id) {
+                <label><input type="checkbox" [checked]="pendingFilters.genres.includes(genre.id)" [disabled]="saving"
+                              (change)="togglePendingChoice('genres', genre.id)"> {{ genre.name }}</label>
+              }
+            </div>
+          </details>
+          </div>
+          <label class="filter-field"><span class="filter-label">Nota mínima en MAL</span>
+            <select [(ngModel)]="pendingFilters.minScore" (ngModelChange)="loadPage()" [disabled]="saving">
+              <option value="">Cualquiera</option><option value="6">6+</option><option value="7">7+</option>
+              <option value="8">8+</option><option value="9">9+</option>
+            </select>
+          </label>
+        </div>
+        <div class="filter-actions">
+          <label class="filter-library-option">
+            <input type="checkbox" [(ngModel)]="pendingFilters.library" (ngModelChange)="loadPage()" [disabled]="saving"> En mi biblioteca
+          </label>
+          @if (finishedPendingOnly || pendingFilters.formats.length || pendingFilters.genres.length || pendingFilters.duration || pendingFilters.minScore || pendingFilters.library) {
+            <button type="button" class="filter-reset" [disabled]="saving" (click)="resetPendingFilters()">Limpiar filtros</button>
+          }
+        </div>
+      </details>
+    }
     <form *ngIf="mode === 'search'" class="search" role="search" aria-label="Buscar anime" (ngSubmit)="search()">
       <label for="mal-search">Título</label>
       <div>
@@ -289,6 +341,25 @@
               <span *ngIf="item.episodes">{{ item.episodes }} episodios</span>
               <span *ngIf="item.mean as score">MAL {{ score | number:'1.1-1' }}/10</span>
             </div>
+            @if (mode === 'list' && item.genres?.length) {
+              <div class="list-genres" aria-label="Géneros">
+                @for (genre of item.genres; track $index) {
+                  <span>{{ genreLabel(item.genreIds?.[$index], genre) }}</span>
+                }
+              </div>
+            }
+            @if (mode === 'list' && item.inLibrary) {
+              @if (item.localEpisode; as episode) {
+                @if (videoLink(episode.category, episode.title, episode); as link) {
+                  <a class="calendar-episode list-play" [routerLink]="link.url" [queryParams]="link.params"
+                     [attr.aria-label]="'Reproducir ' + item.title + ', episodio ' + episode.number">
+                    <i class="pi pi-play" aria-hidden="true"></i> Reproducir
+                  </a>
+                }
+              } @else {
+                <span class="list-library"><i class="pi pi-check" aria-hidden="true"></i> En tu biblioteca</span>
+              }
+            }
           </div>
           @if (recommendation) {
             <p class="recommendation-reason">

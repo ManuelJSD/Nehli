@@ -62,13 +62,13 @@ export class NavbarComponent implements OnDestroy {
     const musicItem: MenuItem = { label: 'Música', icon: 'pi pi-volume-up', routerLink: '/musica', visible: false };
     this.items = [
       {
-        label: 'Biblioteca',
+        label: 'Biblioteca de vídeos',
         icon: 'pi pi-fw pi-home',
         routerLink: '/browser'
       },
       musicItem,
       {
-        label: 'Cine y series',
+        label: 'Explorar Cine y series',
         icon: 'pi pi-video',
         items: [
           { label: 'Seguimiento', icon: 'pi pi-list-check', routerLink: '/cine-y-series/seguimiento' },
@@ -78,8 +78,8 @@ export class NavbarComponent implements OnDestroy {
         ]
       },
       {
-        label: 'Anime',
-        icon: 'pi pi-desktop',
+        label: 'Explorar anime',
+        icon: 'pi pi-compass',
         items: [
           {
             label: 'Seguimiento',
@@ -90,6 +90,11 @@ export class NavbarComponent implements OnDestroy {
             label: 'Populares',
             icon: 'pi pi-star-fill',
             routerLink: '/populares'
+          },
+          {
+            label: 'Explorador',
+            icon: 'pi pi-filter',
+            routerLink: '/anime/explorar'
           },
           {
             label: 'Temporadas',

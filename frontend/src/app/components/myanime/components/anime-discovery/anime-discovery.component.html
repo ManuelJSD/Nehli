@@ -20,15 +20,17 @@
       <p class="discovery-status" role="status"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Cargando anime…</p>
     } @else if (error()) {
       <div class="discovery-status" role="alert">
-        <span>{{ rateLimited() ? 'MyAnimeList ha limitado temporalmente las consultas. Inténtalo en un momento.' : 'No se pudo cargar el listado de MyAnimeList.' }}</span>
+        <span>{{ rateLimited() ? 'MyAnimeList ha limitado temporalmente las consultas. Inténtalo en un momento.' : (errorMessage() || 'No se pudo cargar el listado de MyAnimeList.') }}</span>
         <button type="button" (click)="reload.emit()">Reintentar</button>
       </div>
-    } @else if (!items().length) {
+    } @else if (!items().length && showEmpty()) {
       <p class="discovery-status">No hay títulos para esta selección.</p>
-    } @else {
+    } @else if (items().length) {
       <ul class="discovery-grid" aria-label="Títulos de anime">
         @for (anime of items(); track anime.id) {
-          <li><app-tarjetas [data]="anime" (preview)="details.open(anime, $event)"></app-tarjetas></li>
+          <li><app-tarjetas [data]="anime" [compare]="compare()" [selected]="selectedIds().includes(anime.id)"
+            [comparisonFull]="selectedIds().length >= 3" (compareToggle)="compareToggle.emit(anime)"
+            (preview)="details.open(anime, $event)"></app-tarjetas></li>
         }
         </ul>
     }

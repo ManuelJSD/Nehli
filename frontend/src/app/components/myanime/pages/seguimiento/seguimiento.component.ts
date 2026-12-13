@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subscription, finalize } from 'rxjs';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
-import { AnimeForYou, AnimeRecommendation, AnimeSort, AnimeStatistics, AnimeStatus, AnimeTracking, HiddenAnime, MalAnime, MalCalendarEntry, MalService, MalStatus, animeStatuses } from 'src/app/services/mal.service';
+import { AnimeForYou, AnimeRecommendation, AnimeSort, AnimeStatistics, AnimeStatus, AnimeTracking, HiddenAnime, MalAnime, MalCalendarEntry, MalService, MalStatus, PendingAnimeFilters, animeFormats, animeStatuses } from 'src/app/services/mal.service';
 import { broadcastMonth, broadcastWeek, upcomingBroadcasts } from './broadcast-week';
 import { AnimeStatisticsComponent } from './anime-statistics.component';
 import { AnimeSectionComponent } from '../../components/anime-section/anime-section.component';
@@ -19,7 +19,7 @@ type TrackingView = 'list' | 'search' | 'calendar' | 'suggestions' | 'statistics
   imports: [CommonModule, FormsModule, RouterLink, AnimeStatisticsComponent, AnimeSectionComponent, AnimeDetailComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './seguimiento.component.html',
-  styleUrls: ['./seguimiento.component.css', './tracking-calendar.css']
+  styleUrls: ['./seguimiento.component.css', './tracking-calendar.css', '../anime-filter-choices.css']
 })
 export class SeguimientoComponent implements OnInit, OnDestroy {
   private readonly mal = inject(MalService);
@@ -44,6 +44,35 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
   mode: TrackingView = 'list';
   filter: AnimeStatus | '' = '';
   finishedPendingOnly = false;
+  pendingFilters: PendingAnimeFilters = { formats: [], duration: '', genres: [], minScore: '', library: false };
+  readonly formats = animeFormats;
+  readonly pendingGenres = [
+    { id: 1, name: 'Acción' }, { id: 2, name: 'Aventuras' }, { id: 4, name: 'Comedia' },
+    { id: 7, name: 'Misterio' }, { id: 8, name: 'Drama' }, { id: 10, name: 'Fantasía' },
+    { id: 14, name: 'Terror' }, { id: 62, name: 'Isekai' }, { id: 18, name: 'Mecha' },
+    { id: 19, name: 'Música' }, { id: 22, name: 'Romance' }, { id: 23, name: 'Escolar' },
+    { id: 24, name: 'Ciencia ficción' }, { id: 30, name: 'Deportes' }, { id: 36, name: 'Recuentos de la vida' },
+    { id: 37, name: 'Sobrenatural' }, { id: 40, name: 'Psicológico' }, { id: 41, name: 'Suspense' },
+    { id: 42, name: 'Seinen' }, { id: 43, name: 'Josei' }
+  ];
+
+  resetPendingFilters(): void {
+    this.pendingFilters = { formats: [], duration: '', genres: [], minScore: '', library: false };
+    this.finishedPendingOnly = false;
+    this.loadPage();
+  }
+
+  togglePendingChoice<K extends 'formats' | 'genres'>(key: K, value: PendingAnimeFilters[K][number]): void {
+    const selection = this.pendingFilters[key] as (string | number)[];
+    const index = selection.indexOf(value);
+    if (index < 0) selection.push(value);
+    else selection.splice(index, 1);
+    this.loadPage();
+  }
+
+  genreLabel(id: number | undefined, fallback: string): string {
+    return this.pendingGenres.find(genre => genre.id === id)?.name || fallback;
+  }
   query = '';
   searched = '';
   items: MalAnime[] = [];
@@ -348,7 +377,8 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
       return;
     }
     const source = this.mode === 'list' ? this.mal.list(this.filter, this.offset, this.listSort,
-      this.filter === 'plan_to_watch' && this.finishedPendingOnly) :
+      this.filter === 'plan_to_watch' && this.finishedPendingOnly,
+      this.filter === 'plan_to_watch' ? this.pendingFilters : undefined) :
       this.mal.search(this.searched, this.offset);
     this.pageRequest = source.pipe(finalize(() => this.loading = false)).subscribe({
       next: page => {
@@ -388,6 +418,8 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
     this.saving = true;
     this.requests.add(this.mal.save(item.id, entry).pipe(finalize(() => this.saving = false)).subscribe({
       next: tracking => {
+        const refreshPlayback = item.inLibrary && (item.tracking?.episodes !== tracking.episodes ||
+          item.tracking?.status === 'completed' || tracking.status === 'completed');
         item.tracking = tracking;
         this.editing = undefined;
         this.feedback = 'Guardado en MyAnimeList: ' + item.title;
@@ -395,7 +427,7 @@ export class SeguimientoComponent implements OnInit, OnDestroy {
           this.forYou.recommendations = this.forYou.recommendations.filter(result => result.id !== item.id);
           if (this.forYou.sequels.some(result => result.id === item.id)) this.loadPage();
         }
-        if (this.mode === 'list' && this.filter && this.filter !== tracking.status) this.loadPage();
+        if (this.mode === 'list' && (refreshPlayback || (this.filter && this.filter !== tracking.status))) this.loadPage();
       },
       error: error => {
         if (this.editing) this.editError = this.message(error);

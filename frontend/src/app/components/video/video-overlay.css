@@ -34,7 +34,7 @@
   position: absolute; inset: .6rem .6rem auto auto; display: grid; place-items: center;
   width: 2.75rem; height: 2.75rem; background: #101927ed;
 }
-:host ::ng-deep .video-js.vjs-user-inactive.vjs-playing .player-settings-button:not([aria-expanded=true]):not(:focus) {
+:host ::ng-deep .video-js.vjs-user-inactive.vjs-playing .player-settings-button:not([aria-expanded=true]):not(:focus-visible) {
   opacity: 0;
   pointer-events: none;
 }

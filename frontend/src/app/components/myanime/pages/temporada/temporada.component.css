@@ -1,0 +1,38 @@
+.season-controls {
+  margin-block-end: 1.15rem;
+  border: 1px solid var(--anime-line);
+  border-radius: .85rem;
+  background: var(--anime-panel);
+}
+.season-primary { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .7rem; }
+.season-buttons { padding: .22rem; border-radius: .65rem; background: #0e1929; }
+.season-sort { margin-inline-start: auto; }
+.season-filter-panel { border-top: 1px solid var(--anime-line); }
+.season-filter-panel > summary {
+  display: flex; align-items: center; gap: .5rem; min-height: 2.75rem;
+  padding-inline: .85rem; list-style: none; cursor: pointer; color: #dce8f8; font-size: .87rem;
+}
+.season-filter-panel > summary::-webkit-details-marker { display: none; }
+.season-filter-panel > summary:focus-visible { outline: 2px solid var(--anime-accent); outline-offset: -2px; }
+.filter-count { padding: .1rem .42rem; border-radius: 999px; background: #c4dcff; color: #142a47; }
+.filter-chevron { margin-inline-start: auto; }
+.season-filter-panel[open] .filter-chevron { transform: rotate(180deg); }
+.season-filter-fields {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .65rem; padding: 0 .85rem .85rem;
+}
+.season-filter-fields { align-items: start; }
+.season-filter-actions { padding: 0 .85rem .6rem; }
+.season-watched {
+  min-height: 2.5rem; padding: .35rem .65rem; border: 1px solid var(--anime-line);
+  border-radius: .5rem; background: #17273e; color: #dce8f8; font: inherit; font-size: .86rem; cursor: pointer;
+}
+.season-watched i { margin-inline-end: .25rem; }
+.season-watched[aria-pressed="true"] { border-color: var(--anime-accent); background: #254365; color: #fff; }
+.season-watched:disabled { opacity: .7; cursor: wait; }
+.season-watched-message { margin: 0; padding: 0 .85rem .75rem; color: var(--anime-muted); font-size: .85rem; }
+@media (max-width: 540px) {
+  .season-primary { gap: .55rem; }
+  .season-sort { margin-inline-start: 0; }
+  .season-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

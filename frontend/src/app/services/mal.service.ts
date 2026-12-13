@@ -12,7 +12,12 @@ export const animeStatuses = [
 ] as const;
 
 export type AnimeStatus = typeof animeStatuses[number]['id'];
-export type AnimeSort = 'list_updated_at' | 'list_score' | 'remaining';
+export type AnimeSort = 'list_updated_at' | 'list_score' | 'remaining' | 'mal_score';
+export interface PendingAnimeFilters { formats: string[]; duration: string; genres: number[]; minScore: string; library: boolean; }
+export const animeFormats = [
+  { id: 'tv', name: 'Serie de TV' }, { id: 'movie', name: 'Película' }, { id: 'ova', name: 'OVA' },
+  { id: 'ona', name: 'ONA' }, { id: 'special', name: 'Especial' }, { id: 'tv_special', name: 'Especial de TV' }
+];
 export interface AnimePlaybackEpisode { id: number; number: number; title: string; }
 interface AnimePlaybackPath { category: string; title: string; path: string; }
 export interface AnimeTracking { status: AnimeStatus; episodes: number; score: number; }
@@ -33,8 +38,16 @@ export interface MalAnime {
   year: string;
   format: string;
   airingStatus?: string;
+  genres?: string[];
+  genreIds?: number[];
+  episodeDuration?: number;
+  inLibrary?: boolean;
+  localEpisodeCount?: number;
+  localEpisode?: LocalAnimeEpisode;
   tracking: AnimeTracking | null;
 }
+export interface AnimeFranchiseItem extends MalAnime { group: 'main' | 'extra' | 'alternative'; }
+export interface AnimeFranchise { items: AnimeFranchiseItem[]; nextId?: number; partial: boolean; }
 export interface LocalAnimeEpisode { category: string; title: string; name: string; relPath: string; number: number; }
 export interface AnimeRecommendation extends MalAnime {
   reason: { title: string; score: number } | null;
@@ -107,16 +120,22 @@ export class MalService {
   private readonly login = inject(LoginService);
   private readonly url = environments.baseURL + '/api/mal';
   status() { return this.http.get<MalStatus>(this.url + '/status'); }
+  franchise(id: number) { return this.http.get<AnimeFranchise>(this.url + '/franchise/' + id); }
   detail(id: number) { return this.http.get<AnimeDetail>(this.url + '/details/' + id); }
   translateSynopsis(id: number) { return this.http.get<{ synopsis: string }>(this.url + '/details/' + id + '/synopsis-es'); }
   authorize() { return this.http.post<{ url: string }>(this.url + '/authorize', {}); }
   connect(code: string, state: string) { return this.http.post<{ username: string }>(this.url + '/connection', { code, state }); }
   disconnect() { return this.http.delete<void>(this.url + '/connection'); }
   search(q: string, offset: number) { return this.http.get<AnimePage>(this.url + '/search', { params: { q, offset } }); }
-  list(status: AnimeStatus | '', offset: number, sort: AnimeSort, finishedOnly = false) {
-    const params = { offset, sort, ...(status && { status }), ...(finishedOnly && { finished: true }) };
+  list(status: AnimeStatus | '', offset: number, sort: AnimeSort, finishedOnly = false, filters?: PendingAnimeFilters) {
+    const params = { offset, sort, ...(status && { status }), ...(finishedOnly && { finished: true }),
+      ...(filters?.formats.length && { format: filters.formats.join(',') }),
+      ...(filters?.genres.length && { genre: filters.genres.join(',') }),
+      ...(filters?.minScore && { minScore: filters.minScore }), ...(filters?.library && { library: true }),
+      ...(filters?.duration && (filters.duration === 'episodes' ? { episodes: 13 } : { minutes: filters.duration })) };
     return this.http.get<AnimePage>(this.url + '/list', { params });
   }
+  completedIds() { return this.http.get<number[]>(this.url + '/completed-ids'); }
   calendar() { return this.http.get<MalCalendarEntry[]>(this.url + '/calendar'); }
   forYou() { return this.http.get<AnimeForYou>(this.url + '/for-you'); }
   chatStatus() { return this.http.get<{ available: boolean }>(this.url + '/for-you/chat/status'); }

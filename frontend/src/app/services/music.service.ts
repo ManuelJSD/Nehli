@@ -20,6 +20,8 @@ export interface MusicAlbum {
   title: string;
   artist: string;
   hasArtwork: boolean;
+  hasLocalArtwork?: boolean;
+  artworkVersion?: string;
   tracks: MusicTrack[];
 }
 
@@ -27,6 +29,13 @@ export interface MusicPlaylist {
   id: string;
   name: string;
   tracks: string[];
+}
+
+export interface MusicArtworkCandidate {
+  id: string;
+  kind: 'release' | 'release-group';
+  title: string;
+  artist: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -44,10 +53,21 @@ export class MusicService {
   access() { return this.http.get<{ allowed: boolean }>(this.url + '/access'); }
 
   catalog() {
-    return this.http.get<{ albums: MusicAlbum[]; scanning: boolean }>(this.url + '/catalog', { withCredentials: true });
+    return this.http.get<{ albums: MusicAlbum[]; scanning: boolean; artworkPending?: boolean }>(this.url + '/catalog', { withCredentials: true });
   }
 
-  artwork(id: string) { return this.url + '/artwork/' + encodeURIComponent(id); }
+  artwork(id: string, version?: string) {
+    return this.url + '/artwork/' + encodeURIComponent(id) + (version ? '?v=' + encodeURIComponent(version) : '');
+  }
+  searchArtwork(id: string, artist: string, title: string, track: boolean) {
+    return this.http.get<MusicArtworkCandidate[]>(this.artwork(id) + '/search', { params: { artist, title, track: track ? '1' : '0' } });
+  }
+  selectArtwork(id: string, choice: MusicArtworkCandidate) {
+    return this.http.put<{ hasArtwork: boolean; artworkVersion: string }>(this.artwork(id), { id: choice.id, kind: choice.kind });
+  }
+  artworkCandidate(choice: MusicArtworkCandidate): string {
+    return this.url + '/artwork/candidate/' + encodeURIComponent(choice.kind) + '/' + encodeURIComponent(choice.id);
+  }
   download(id: string) { return this.url + '/download/' + encodeURIComponent(id); }
 
   stream(id: string, convert: boolean) {

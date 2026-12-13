@@ -63,6 +63,11 @@ const routes: Routes = [
     canActivate: [AuthGuard]
   },
   {
+    path: 'anime/explorar',
+    loadComponent: () => import('./components/myanime/pages/explorar/explorar.component').then(page => page.ExplorarComponent),
+    canActivate: [AuthGuard]
+  },
+  {
     path: 'temporada',
     component: TemporadaComponent,
     canActivate: [AuthGuard]

@@ -7,6 +7,12 @@
   display: grid; grid-template-rows: auto 1fr; height: 100%; min-width: 0;
   border-radius: inherit; overflow: hidden; color: #eef4ff; text-decoration: none;
 }
+.catalog-card:has(.card-actions) { display: flex; flex-direction: column; }
+.catalog-card:has(.card-actions) .anime-card { flex: 1; height: auto; }
+.card-actions { display: grid; gap: .35rem; padding: 0 .65rem .65rem; color: #b7cbe5; font-size: .75rem; }
+.card-actions a, .card-actions button { padding: .4rem; border: 1px solid #405474; border-radius: .4rem; background: #17273e; color: #eef4ff; text-decoration: none; text-align: center; font: inherit; }
+.card-actions button[aria-pressed="true"] { background: #274c77; }
+.card-actions button:disabled { opacity: .55; }
 .catalog-card:hover { border-color: #537198; background: #192943; }
 .anime-card button { border: 0; color: inherit; font: inherit; cursor: pointer; }
 .anime-card .card-body { background: transparent; text-align: start; min-width: 0; }
@@ -23,7 +29,11 @@
   padding: .3rem .42rem; border-radius: .36rem; background: #0a111eeb; color: #ffe1a3; font-size: .75rem; font-weight: 650;
 }
 .card-score i { font-size: .64rem; }
-.card-body { display: grid; gap: .2rem; grid-template-rows: 2.45rem 1rem; padding: .62rem .66rem; }
+.card-body { display: grid; gap: .2rem; grid-template-rows: 2.45rem minmax(1rem, auto); align-content: start; padding: .62rem .66rem; }
+.card-genres {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; color: #c3d5ed; font-size: .74rem; line-height: 1.15;
+}
 .card-title {
   display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   font-size: .92rem; font-weight: 650; line-height: 1.22rem; overflow-wrap: anywhere;

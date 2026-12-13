@@ -43,9 +43,14 @@ textarea {
 .chat-button.primary { background: #c4dcff; color: #142a47; font-weight: 650; }
 .chat-button:disabled { opacity: .6; cursor: default; }
 .conversation { display: grid; justify-items: start; gap: .5rem; margin-bottom: .85rem; }
-.conversation p { box-sizing: border-box; max-width: 93%; margin: 0; padding: .55rem .7rem; border-radius: .55rem; }
+.conversation > :is(p, div) { box-sizing: border-box; max-width: 93%; margin: 0; padding: .55rem .7rem; border-radius: .55rem; overflow-wrap: anywhere; min-width: 0; }
 .user-message { justify-self: end; background: #274364; }
-.model-message { background: #0c1525; white-space: pre-wrap; }
+.model-message { background: #0c1525; }
+:host ::ng-deep .model-message > :first-child { margin-top: 0; }
+:host ::ng-deep .model-message > :last-child { margin-bottom: 0; }
+:host ::ng-deep .model-message :is(pre, table) { max-width: 100%; overflow: auto; }
+:host ::ng-deep .model-message table { display: block; }
+:host ::ng-deep .model-message a { color: #a9cbff; }
 .chat-picks { display: grid; gap: .55rem; list-style: none; padding: 0; }
 .chat-picks li { display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); align-items: start; gap: .65rem; padding: .6rem; border: 1px solid #354969; border-radius: .55rem; }
 .chat-picks p { margin: .25rem 0 .4rem; color: #c1d3eb; }

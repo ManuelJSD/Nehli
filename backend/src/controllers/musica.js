@@ -4,6 +4,7 @@ const { createHash } = require('node:crypto');
 const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 const disk = require('../utils/metadataCache');
+const onlineArt = require('../utils/musicArtwork');
 
 const root = path.resolve(process.env.MUSIC_FOLDER || './musica');
 const scanner = require('../utils/scannerStatus').createScannerStatus(root);
@@ -22,8 +23,59 @@ let nextScan = 0;
 let scanFailed = false;
 let activeConversions = 0;
 let artworkQueue = Promise.resolve();
+let lookingUpArtwork;
+const onlineChoices = new Map();
+const retryArtworkAfter = new Map();
 
-const index = require('../utils/catalogIndex').indexStore('music', root);
+const { indexStore } = require('../utils/catalogIndex');
+const index = indexStore('music', root);
+const artworkIndex = indexStore('music-artwork', root);
+const restoreArtwork = artworkIndex.read().then(saved => {
+    for (const [id, choice] of saved?.choices || []) {
+        if (onlineArt.validChoice(choice?.kind, choice?.id)) onlineChoices.set(id, choice);
+    }
+});
+let artworkWrites = Promise.resolve();
+
+function rememberArtwork(id, choice) {
+    onlineChoices.set(id, choice);
+    artworkWrites = artworkWrites.then(() => artworkIndex.write({ choices: [...onlineChoices] }));
+    return artworkWrites;
+}
+
+function artworkQuery(album) {
+    const track = album.trackRows.length === 1 ? album.trackRows[0].track : undefined;
+    const title = album.title;
+    const artist = album.artist;
+    if (artist && artist !== 'Artista desconocido' && title !== 'Sin álbum') return { title, artist, track: false };
+    if (track && track.artist && track.artist !== 'Artista desconocido') return { title: track.title, artist: track.artist, track: true };
+}
+
+function enrichArtwork() {
+    if (lookingUpArtwork || !catalog) return;
+    const missing = [...catalog.albums.values()].filter(album => !album.artwork && !album.embedded &&
+        !onlineChoices.has(album.id) && !(retryArtworkAfter.get(album.id) > Date.now()) && artworkQuery(album));
+    if (!missing.length) return;
+    lookingUpArtwork = (async () => {
+        for (const album of missing) {
+            if (onlineChoices.has(album.id)) continue;
+            const query = artworkQuery(album);
+            retryArtworkAfter.set(album.id, Date.now() + 24 * 60 * 60_000);
+            try {
+                let matches = (await onlineArt.search(query.artist, query.title, query.track)).filter(item => item.match);
+                if (!matches.length && !query.track && album.trackRows.length === 1) {
+                    const track = album.trackRows[0].track;
+                    matches = (await onlineArt.search(track.artist, track.title, true)).filter(item => item.match);
+                }
+                if (matches.length !== 1) continue;
+                const { id, kind } = matches[0];
+                if (await onlineArt.cover(kind, id) && !onlineChoices.has(album.id)) await rememberArtwork(album.id, { id, kind });
+            } catch {
+                retryArtworkAfter.set(album.id, Date.now() + 60 * 60_000);
+            }
+        }
+    })().finally(() => { lookingUpArtwork = undefined; });
+}
 const restoreIndex = index.read().then(saved => {
     if (!saved?.catalog) return;
     catalog = {
@@ -207,10 +259,42 @@ function refresh(force = false) {
 }
 
 async function getCatalog(req, res) {
-    await restoreIndex;
+    await Promise.all([restoreIndex, restoreArtwork]);
     refresh();
     if (!catalog && scanFailed && !refreshing) return res.status(503).json({ error: 'No se pudo leer la carpeta de música.' });
-    res.json({ albums: catalog?.summaries || [], scanning: !catalog });
+    enrichArtwork();
+    const albums = (catalog?.summaries || []).map(album => ({
+        ...album, hasLocalArtwork: album.hasArtwork, hasArtwork: album.hasArtwork || onlineChoices.has(album.id),
+        artworkVersion: onlineChoices.get(album.id)?.id
+    }));
+    res.json({ albums, scanning: !catalog, artworkPending: Boolean(lookingUpArtwork) });
+}
+
+async function searchArtwork(req, res) {
+    await restoreIndex;
+    const album = catalog?.albums.get(req.params.id);
+    if (!album) return res.sendStatus(404);
+    const { artist, title, track } = req.query;
+    if (typeof artist !== 'string' || typeof title !== 'string' || !artist.trim() || !title.trim() ||
+        artist.length > 200 || title.length > 200 || !['0', '1'].includes(track)) return res.sendStatus(400);
+    res.json(await onlineArt.search(artist.trim(), title.trim(), track === '1'));
+}
+
+async function selectArtwork(req, res) {
+    await Promise.all([restoreIndex, restoreArtwork]);
+    const album = catalog?.albums.get(req.params.id);
+    if (!album) return res.sendStatus(404);
+    const { kind, id } = req.body || {};
+    if (album.artwork || album.embedded) return res.status(409).json({ message: 'El álbum ya tiene una portada local.' });
+    if (!onlineArt.validChoice(kind, id)) return res.sendStatus(400);
+    if (!(await onlineArt.cover(kind, id))) return res.status(422).json({ message: 'Esa edición no tiene portada disponible.' });
+    await rememberArtwork(album.id, { kind, id });
+    res.json({ hasArtwork: true, artworkVersion: id });
+}
+
+async function previewArtwork(req, res) {
+    const bytes = await onlineArt.cover(req.params.kind, req.params.id);
+    if (!res.destroyed) return bytes ? res.type(onlineArt.imageType(bytes)).send(bytes) : res.sendStatus(404);
 }
 
 async function getMusicas() {
@@ -238,7 +322,13 @@ async function sendArtwork(req, res, next) {
         }
 
         const row = album?.embedded || catalog?.tracks.get(req.params.id);
-        if (row?.embedded === undefined) return res.sendStatus(404);
+        if (row?.embedded === undefined) {
+            await restoreArtwork;
+            const choice = album && onlineChoices.get(album.id);
+            const bytes = choice && await onlineArt.cover(choice.kind, choice.id);
+            if (!res.destroyed) return bytes ? res.type(onlineArt.imageType(bytes)).send(bytes) : res.sendStatus(404);
+            return;
+        }
         const key = JSON.stringify(['music-artwork', row.filename, row.version, row.embedded]);
         const bytes = await disk.load('jpg', key, Infinity, () => {
             const task = artworkQueue.then(async () => {
@@ -315,4 +405,4 @@ function refreshAfterImport() {
     else void refresh(true);
 }
 
-module.exports = { refreshAfterImport, movedTrackIds, findYouTubeTrack, trackIdFor: (folder, name) => hash(path.join(folder, name)), conversionCount: () => activeConversions, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, sendArtwork, playTrack, downloadTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };
+module.exports = { refreshAfterImport, movedTrackIds, findYouTubeTrack, trackIdFor: (folder, name) => hash(path.join(folder, name)), conversionCount: () => activeConversions, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, searchArtwork, selectArtwork, previewArtwork, sendArtwork, playTrack, downloadTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };

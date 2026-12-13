@@ -40,6 +40,40 @@
           <p class="synopsis" [attr.lang]="info?.synopsis && !showTranslation() ? 'en' : null">{{ showTranslation() ? translated() : info?.synopsis || 'Sin sinopsis disponible.' }}</p>
           @if (translationError()) { <p role="status">{{ translationError() }}</p> }
         }
+        <details class="franchise" (toggle)="franchisePanel.open && loadFranchise(item.id)" #franchisePanel>
+          <summary>Franquicia y orden de visionado</summary>
+          @if (franchiseLoading()) { <p role="status">Cargando franquicia…</p> }
+          @if (franchiseError()) {
+            <p role="status">{{ franchiseError() }}</p>
+            <button type="button" class="detail-button" (click)="loadFranchise(item.id)">Reintentar</button>
+          }
+          @if (franchise(); as guide) {
+            @if (guide.items.length <= 1) { <p>MyAnimeList no registra otros títulos relacionados.</p> }
+            @for (group of groups; track group.id) {
+              @let entries = guide.items | franchiseGroup:group.id;
+              @if (entries.length) {
+                <h3>{{ group.label }}</h3>
+                <ol>
+                  @for (entry of entries; track entry.id) {
+                    <li [class.franchise-next]="entry.id === guide.nextId">
+                      <a [href]="'https://myanimelist.net/anime/' + entry.id" target="_blank" rel="noopener noreferrer">{{ entry.title }}</a>
+                      @if (entry.year) { <small>{{ entry.year }}</small> }
+                      @if (entry.id === item.id) { <small>Ficha actual</small> }
+                      @if (entry.id === guide.nextId) { <small>Por dónde seguir</small> }
+                      @if (entry.tracking?.status === 'completed') { <small>Completado en MAL</small> }
+                      @if (entry.localEpisode; as episode) {
+                        @if (videoLink(episode.category, episode.title, episode); as link) {
+                          <a class="detail-button" [routerLink]="link.url" [queryParams]="link.params">Reproducir E{{ episode.number }}</a>
+                        }
+                      } @else if (entry.inLibrary) { <small>En mi biblioteca</small> }
+                    </li>
+                  }
+                </ol>
+              }
+            }
+            @if (guide.partial) { <p>Se muestran las relaciones encontradas en las primeras ramas de la franquicia.</p> }
+          }
+        </details>
         <a class="detail-button mal-link" [href]="'https://myanimelist.net/anime/' + item.id" target="_blank" rel="noopener noreferrer">
           Ver en MyAnimeList <i class="pi pi-external-link" aria-hidden="true"></i>
         </a>

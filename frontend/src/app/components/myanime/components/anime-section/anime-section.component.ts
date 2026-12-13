@@ -26,6 +26,7 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
 export class AnimeSectionComponent {
   readonly pages = [
     { label: 'Populares', url: '/populares', icon: 'star' },
+    { label: 'Explorador', url: '/anime/explorar', icon: 'filter' },
     { label: 'Temporadas', url: '/temporada', icon: 'calendar' },
     { label: 'Géneros', url: '/generos', icon: 'tag' },
     { label: 'Seguimiento', url: '/anime/seguimiento', icon: 'list' }

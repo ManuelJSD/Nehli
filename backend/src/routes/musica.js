@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const session = require('../middleware/session');
+const admin = require('../middleware/rol')(['admin']);
 const { canAccessMusic, requireMusic, setMediaCookie } = require('../utils/accessPolicy');
 const { notePlayback } = require('../utils/metadataCache');
 const controller = require('../controllers/musica');
@@ -111,6 +112,18 @@ router.get('/catalog', session, requireMusic, (req, res) => {
 });
 router.get('/musica', session, requireMusic, async (req, res, next) => {
     try { res.json(await controller.getMusicas()); }
+    catch (error) { next(error); }
+});
+router.get('/artwork/:id/search', session, requireMusic, admin, async (req, res, next) => {
+    try { await controller.searchArtwork(req, res); }
+    catch (error) { next(error); }
+});
+router.put('/artwork/:id', session, requireMusic, admin, async (req, res, next) => {
+    try { await controller.selectArtwork(req, res); }
+    catch (error) { next(error); }
+});
+router.get('/artwork/candidate/:kind/:id', session.mediaSession, requireMusic, admin, async (req, res, next) => {
+    try { await controller.previewArtwork(req, res); }
     catch (error) { next(error); }
 });
 router.get('/artwork/:id', session.mediaSession, requireMusic, controller.sendArtwork);
