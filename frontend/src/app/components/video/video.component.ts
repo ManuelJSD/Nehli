@@ -24,6 +24,7 @@ import { SeekPreviewImage } from './seek-preview-image';
 import { AutoplayCountdown } from './autoplay-countdown';
 import { VideoPlaybackDiagnostic } from './video-playback-diagnostic';
 import { PlaybackTrackPreferences } from './playback-track-preferences';
+import { PlayerPreparedCopy } from './player-prepared-copy';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -67,10 +68,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   subcategory = '';
   video = '';
   videoRelPath = '';
-  preparedCopyId?: string;
-  confirmPreparedCopyRemoval = false;
-  preparedCopyBusy = false;
-  preparedCopyMessage = '';
+  readonly preparedCopy: PlayerPreparedCopy;
   filesTree: TreeNode[] = [];
   episodeCount = 0;
   nextEpisode?: TreeNode;
@@ -328,9 +326,10 @@ export class VideoComponent implements OnInit, OnDestroy {
   private pendingPlayback?: { time: number; paused: boolean };
   private onSourceReady?: () => void;
 
-  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, private preparation: VideoPreparationService, private trakt: TraktService) {
+  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, preparation: VideoPreparationService, private trakt: TraktService) {
     this.playbackProgress = new PlaybackProgress(this.progress);
-    this.playbackActivity = new PlaybackActivity(this.preparation);
+    this.playbackActivity = new PlaybackActivity(preparation);
+    this.preparedCopy = new PlayerPreparedCopy(preparation);
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
     this.playbackTrackPreferences = new PlaybackTrackPreferences(trackPreferences, this.category, this.subcategory);
@@ -384,6 +383,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.malWrites.unsubscribe();
     this.viewingRequest?.unsubscribe();
     this.playbackDiagnostic.dispose();
+    this.preparedCopy.dispose();
     this.saveProgress();
     this.catalogRequest?.unsubscribe();
     this.metadataRequest?.unsubscribe();
@@ -564,7 +564,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.loadingVideo = true;
     this.video = node.data.name;
     this.videoRelPath = node.data.relPath;
-    this.loadPreparedCopy();
+    this.preparedCopy.load(this.isAdmin ? this.videoRelPath : undefined);
     this.selectedNode = node;
     revealEpisode(this.filesTree, node, this.openEpisodeGroups);
     this.settingsOpen = false;
@@ -648,42 +648,10 @@ export class VideoComponent implements OnInit, OnDestroy {
     return this.subtitles.find(track => track.index === this.currentSubtitleIndex);
   }
 
-  private loadPreparedCopy(): void {
-    this.preparedCopyId = undefined;
-    this.confirmPreparedCopyRemoval = false;
-    this.preparedCopyMessage = '';
-    const path = this.videoRelPath;
-    if (!this.isAdmin || !path) return;
-    this.preparation.currentCopy(path).subscribe({
-      next: copy => { if (this.videoRelPath === path && copy.available) this.preparedCopyId = copy.id; },
-      error: () => {}
-    });
-  }
-
   removePreparedCopy(): void {
-    const id = this.preparedCopyId;
-    const path = this.videoRelPath;
-    if (!this.isAdmin || !id || !this.confirmPreparedCopyRemoval || this.preparedCopyBusy ||
-        (this.player && !this.player.paused() && !this.player.ended())) {
-      if (this.preparedCopyId) this.preparedCopyMessage = 'Espera a que termine la reproducción o pausa el vídeo.';
-      return;
-    }
-    this.preparedCopyBusy = true;
-    this.preparedCopyMessage = '';
-    this.preparation.removeCopy(id).subscribe({
-      next: () => {
-        this.preparedCopyBusy = false;
-        if (this.videoRelPath !== path) return;
-        this.preparedCopyId = undefined;
-        this.confirmPreparedCopyRemoval = false;
-        this.preparedCopyMessage = 'Copia preparada eliminada. El original se conserva.';
-      },
-      error: response => {
-        this.preparedCopyBusy = false;
-        if (this.videoRelPath !== path) return;
-        this.preparedCopyMessage = response.error?.message || 'No se pudo eliminar la copia preparada.';
-      }
-    });
+    if (!this.isAdmin) return;
+    const playing = Boolean(this.player && !this.player.paused() && !this.player.ended());
+    this.preparedCopy.remove(playing);
   }
 
   get isAdmin(): boolean { return this.login.isAdmin(); }

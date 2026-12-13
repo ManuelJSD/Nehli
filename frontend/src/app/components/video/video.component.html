@@ -199,20 +199,20 @@
           <span *ngIf="malError" role="alert">{{ malError }}</span>
         </div>
 
-        @if (isAdmin && (preparedCopyId || preparedCopyMessage)) {
+        @if (isAdmin && (preparedCopy.id || preparedCopy.message)) {
           <section class="playback-diagnostic" aria-label="Copia preparada">
-            @if (preparedCopyId) {
-              @if (confirmPreparedCopyRemoval) {
+            @if (preparedCopy.id) {
+              @if (preparedCopy.confirmRemoval) {
                 <p>¿Eliminar la copia preparada de este episodio? El original seguirá disponible.</p>
-                <button type="button" class="diagnostic-button" [disabled]="preparedCopyBusy" (click)="removePreparedCopy()">Sí, eliminar copia</button>
-                <button type="button" class="diagnostic-button" [disabled]="preparedCopyBusy" (click)="confirmPreparedCopyRemoval = false">Cancelar</button>
+                <button type="button" class="diagnostic-button" [disabled]="preparedCopy.busy" (click)="removePreparedCopy()">Sí, eliminar copia</button>
+                <button type="button" class="diagnostic-button" [disabled]="preparedCopy.busy" (click)="preparedCopy.confirmRemoval = false">Cancelar</button>
               } @else {
-                <button type="button" class="diagnostic-button" (click)="confirmPreparedCopyRemoval = true">
+                <button type="button" class="diagnostic-button" (click)="preparedCopy.confirmRemoval = true">
                   <i class="pi pi-trash" aria-hidden="true"></i> Eliminar copia preparada
                 </button>
               }
             }
-            @if (preparedCopyMessage) { <p role="status">{{ preparedCopyMessage }}</p> }
+            @if (preparedCopy.message) { <p role="status">{{ preparedCopy.message }}</p> }
           </section>
         }
         <section *ngIf="isAdmin" class="playback-diagnostic">
