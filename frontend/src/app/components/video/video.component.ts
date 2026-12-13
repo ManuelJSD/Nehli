@@ -29,6 +29,7 @@ import { SourceTransition, type PlaybackSnapshot } from './source-transition';
 import { EpisodePlaybackLoad } from './episode-playback-load';
 import { findUnwatchedTraktEpisode, type TraktEpisodePrompt } from './trakt-episode-prompt';
 import { AnimePlaybackProgress } from './anime-playback-progress';
+import { SeekGestures } from './seek-gestures';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -144,9 +145,8 @@ export class VideoComponent implements OnInit, OnDestroy {
   preview?: { x: number; time: number; chapter?: string };
   private readonly seekPreviewImage = new SeekPreviewImage((path, time) => this.videoService.getSeekPreview(path, time));
   get previewUrl(): string | undefined { return this.seekPreviewImage.url; }
-  gestureFeedback = '';
-  private gestureTimer?: ReturnType<typeof setTimeout>;
-  private lastTap?: { side: number; time: number };
+  private readonly seekGestures = new SeekGestures();
+  get gestureFeedback(): string { return this.seekGestures.feedback; }
   private previousSubtitle?: number;
   readonly markerKinds = [
     { id: 'intro', label: 'Intro' }, { id: 'credits', label: 'Créditos' }
@@ -270,23 +270,17 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private seekBy(seconds: number): void {
     if (!this.seekTo((this.player?.currentTime() ?? 0) + seconds)) return;
-    this.gestureFeedback = (seconds > 0 ? '+' : '−') + Math.abs(seconds) + ' s';
-    clearTimeout(this.gestureTimer);
-    this.gestureTimer = setTimeout(() => this.gestureFeedback = '', 800);
+    this.seekGestures.showFeedback(seconds);
   }
 
   private readonly detectDoubleTap = (event: PointerEvent): void => {
     const target = event.target as HTMLElement;
     if (event.pointerType !== 'touch' || !event.isPrimary || this.settingsOpen || !target.classList.contains('vjs-tech')) return;
     const rect = target.getBoundingClientRect();
-    const side = event.clientX < rect.left + rect.width / 2 ? -1 : 1;
-    const time = performance.now();
-    if (this.lastTap?.side === side && time - this.lastTap.time < 360) {
+    const jump = this.seekGestures.tap(event.clientX < rect.left + rect.width / 2 ? -1 : 1);
+    if (jump !== undefined) {
       event.preventDefault();
-      this.lastTap = undefined;
-      this.seekBy(side * 10);
-    } else {
-      this.lastTap = { side, time };
+      this.seekBy(jump);
     }
   };
 
@@ -375,7 +369,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.playbackActivity.stop();
     this.cancelCountdown();
     this.hideSeekPreview();
-    clearTimeout(this.gestureTimer);
+    this.seekGestures.reset();
     this.seriesRequest?.unsubscribe();
     this.traktRequest?.unsubscribe();
     this.animeProgress.dispose();
@@ -533,8 +527,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.playbackMarkers.load(this.login.accountId, this.videoRelPath);
     this.skips = {};
     this.previousSubtitle = undefined;
-    this.lastTap = undefined;
-    this.gestureFeedback = '';
+    this.seekGestures.reset();
     this.episodePlaybackLoad.cancel();
     this.player?.pause();
     this.sourceTransition.cancel();
