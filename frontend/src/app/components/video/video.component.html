@@ -191,12 +191,12 @@
         </div>
 
         <p *ngIf="traktMessage" role="status">{{ traktMessage }}</p>
-        <div *ngIf="malEpisode || malFeedback || malError" class="episode-actions">
-          <button *ngIf="malEpisode as episode" type="button" [disabled]="malSaving" (click)="markMalEpisode()">
+        <div *ngIf="animeProgress.episode || animeProgress.feedback || animeProgress.error" class="episode-actions">
+          <button *ngIf="animeProgress.episode as episode" type="button" [disabled]="animeProgress.saving" (click)="animeProgress.mark()">
             <i class="pi pi-check" aria-hidden="true"></i> Marcar episodio {{ episode.number }} como visto en MyAnimeList
           </button>
-          <span *ngIf="malFeedback" role="status">{{ malFeedback }}</span>
-          <span *ngIf="malError" role="alert">{{ malError }}</span>
+          <span *ngIf="animeProgress.feedback" role="status">{{ animeProgress.feedback }}</span>
+          <span *ngIf="animeProgress.error" role="alert">{{ animeProgress.error }}</span>
         </div>
 
         @if (isAdmin && (preparedCopy.id || preparedCopy.message)) {
