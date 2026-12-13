@@ -12,6 +12,7 @@ const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const music = require('../controllers/musica');
 const Collections = require('../models/musicCollection');
+const { youtubeMaxMinutes, youtubeImportFailure } = require('../utils/youtubeImportFailure');
 
 const router = express.Router();
 const maxBytes = 100 * 1024 * 1024;
@@ -344,8 +345,10 @@ async function importYouTubeTrack(id, folder, newFolder, progress, controller, r
         staging = await fs.mkdtemp(path.join(root, '.youtube-'));
         const args = [
             '--ignore-config', '--no-playlist', '--socket-timeout', '20', '--retries', '3',
-            '--max-filesize', String(maxBytes),
-            '--match-filter', '!is_live & duration <= 3600', '-f', 'bestaudio[protocol=https]',
+            '--js-runtimes', 'node:' + process.execPath,
+            '--max-filesize', String(maxBytes), '--no-simulate',
+            '--print', 'pre_process:NEHLI_INFO:%(duration)s:%(live_status)s',
+            '--match-filter', '!is_live & duration <= ' + youtubeMaxMinutes * 60, '-f', 'bestaudio[protocol=https]',
             '--extract-audio', '--audio-format', 'mp3', '--embed-thumbnail',
             '--embed-metadata', '--no-embed-chapters', '--no-embed-info-json',
             '--print', 'after_move:%(title)j',
@@ -358,7 +361,7 @@ async function importYouTubeTrack(id, folder, newFolder, progress, controller, r
         );
         if (process.env.FFMPEG_PATH) args.push('--ffmpeg-location', process.env.FFMPEG_PATH);
         args.push('--', 'https://www.youtube.com/watch?v=' + id);
-        let stdout;
+        let stdout, stderr;
         try {
             const processResult = probe(process.env.YT_DLP_PATH || 'yt-dlp', args, {
                 windowsHide: true, timeout: youtubeTimeout, maxBuffer: 256 * 1024, signal: controller.signal
@@ -367,18 +370,16 @@ async function importYouTubeTrack(id, folder, newFolder, progress, controller, r
                 watchYouTubeProgress(processResult.child?.stdout, progress);
                 watchYouTubeProgress(processResult.child?.stderr, progress);
             }
-            ({ stdout } = await processResult);
+            ({ stdout, stderr } = await processResult);
         } catch (err) {
-            if (err.code === 'ENOENT') throw error(503, 'yt-dlp no está instalado en el servidor.');
-            if (err.killed) throw error(504, 'La descarga y conversión superaron el límite de 15 minutos.');
-            throw error(422, 'No se pudo descargar el audio de YouTube. Comprueba el enlace y la configuración de yt-dlp y FFmpeg.');
+            throw error(...youtubeImportFailure(err));
         }
         controller.signal.throwIfAborted();
         progress.phase = 'saving';
         delete progress.percent;
         const temporary = path.join(staging, 'track.mp3');
         const output = await fs.lstat(temporary).catch(err => {
-            if (err.code === 'ENOENT') throw error(422, 'La descarga no produjo audio. Se admiten vídeos de hasta una hora y archivos de hasta 100 MiB.');
+            if (err.code === 'ENOENT') throw error(...youtubeImportFailure({ stdout, stderr }));
             throw err;
         });
         if (!output.isFile() || !output.size) throw error(422, 'La descarga no produjo un archivo de audio.');
@@ -529,7 +530,8 @@ async function drainYouTubeQueue() {
                     } catch (err) {
                         if (controller.signal.aborted) break;
                         if ((err.status === 409 && err.message === 'Este vídeo ya está en la carpeta de destino.') || err.code === 'EEXIST') job.skipped++;
-                        else job.failures.push({ id, message: err.status ? err.message : 'No se pudo guardar la pista.' });
+                        else job.failures.push({ id, message: err.status ? err.message : err.code === 'ENOSPC'
+                            ? 'No hay espacio libre para guardar la pista.' : 'No se pudo guardar la pista.' });
                     }
                     job.cursor++;
                     await persistYouTubeJobs();
