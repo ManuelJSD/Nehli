@@ -1,0 +1,60 @@
+import { Subscription } from 'rxjs';
+import type { VideoPreparationService } from '../../services/video-preparation.service';
+
+export class PlayerPreparedCopy {
+  id?: string;
+  confirmRemoval = false;
+  busy = false;
+  message = '';
+  private path?: string;
+  private lookup?: Subscription;
+
+  constructor(private readonly service: Pick<VideoPreparationService, 'currentCopy' | 'removeCopy'>) {}
+
+  load(path?: string): void {
+    this.dispose();
+    this.path = path;
+    this.id = undefined;
+    this.confirmRemoval = false;
+    this.message = '';
+    if (!path) return;
+
+    this.lookup = this.service.currentCopy(path).subscribe({
+      next: copy => { this.id = copy.available ? copy.id : undefined; },
+      error: () => {}
+    });
+  }
+
+  remove(playing: boolean): void {
+    const { id, path } = this;
+    if (!id || !path || !this.confirmRemoval || this.busy) return;
+    if (playing) {
+      this.message = 'Espera a que termine la reproducción o pausa el vídeo.';
+      return;
+    }
+
+    this.busy = true;
+    this.message = '';
+    this.service.removeCopy(id).subscribe({
+      next: () => {
+        this.busy = false;
+        if (this.path !== path) return;
+        this.lookup?.unsubscribe();
+        this.id = undefined;
+        this.confirmRemoval = false;
+        this.message = 'Copia preparada eliminada. El original se conserva.';
+      },
+      error: response => {
+        this.busy = false;
+        if (this.path !== path) return;
+        this.message = response.error?.message || 'No se pudo eliminar la copia preparada.';
+      }
+    });
+  }
+
+  dispose(): void {
+    this.lookup?.unsubscribe();
+    this.lookup = undefined;
+    this.path = undefined;
+  }
+}

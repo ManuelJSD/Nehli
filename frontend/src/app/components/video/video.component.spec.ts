@@ -31,7 +31,7 @@ describe('VideoComponent', () => {
 
   it('hides the copy removal action from non-admins', () => {
     spyOn(TestBed.inject(LoginService), 'isAdmin').and.returnValue(false);
-    component.preparedCopyId = 'ready-copy';
+    component.preparedCopy.id = 'ready-copy';
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('[aria-label="Copia preparada"]')).toBeNull();
   });
@@ -39,7 +39,9 @@ describe('VideoComponent', () => {
   it('removes a prepared copy only after the administrator confirms', () => {
     spyOn(TestBed.inject(LoginService), 'isAdmin').and.returnValue(true);
     const http = TestBed.inject(HttpTestingController);
-    component.preparedCopyId = 'ready-copy';
+    component.preparedCopy.load('Series/Serie/S01E01.mp4');
+    http.expectOne(req => req.method === 'GET' && req.url.endsWith('/preparation/current-copy'))
+      .flush({ available: true, id: 'ready-copy' });
     fixture.detectChanges();
     const section: HTMLElement = fixture.nativeElement.querySelector('[aria-label="Copia preparada"]');
     section.querySelector('button')!.click();
