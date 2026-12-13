@@ -4,7 +4,7 @@ import { LoginService } from 'src/app/services/login.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
 import { ActivatedRoute } from '@angular/router';
-import { catchError, finalize, forkJoin, map, of, Subscription, switchMap, timeout } from 'rxjs';
+import { catchError, finalize, map, of, Subscription, switchMap, timeout } from 'rxjs';
 import videojs from 'video.js';
 import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
@@ -26,6 +26,7 @@ import { VideoPlaybackDiagnostic } from './video-playback-diagnostic';
 import { PlaybackTrackPreferences } from './playback-track-preferences';
 import { PlayerPreparedCopy } from './player-prepared-copy';
 import { SourceTransition, type PlaybackSnapshot } from './source-transition';
+import { EpisodePlaybackLoad } from './episode-playback-load';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -136,7 +137,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   resetSubtitleStyle(): void { this.subtitlePlayback.resetSubtitleStyle(); }
   private metadata?: VideoMetadata;
   private catalogRequest?: Subscription;
-  private metadataRequest?: Subscription;
+  private readonly episodePlaybackLoad: EpisodePlaybackLoad;
   readonly playbackDiagnostic = new VideoPlaybackDiagnostic(id => this.videoService.getPlaybackDiagnostic(id));
   settingsOpen = false;
   readonly speeds = [0.75, 1, 1.25, 1.5, 2];
@@ -333,6 +334,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
     this.playbackTrackPreferences = new PlaybackTrackPreferences(trackPreferences, this.category, this.subcategory);
+    this.episodePlaybackLoad = new EpisodePlaybackLoad(this.videoService, this.progress, this.playbackTrackPreferences);
     this.video = this.route.snapshot.params['video'];
   }
 
@@ -387,7 +389,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.saveProgress();
     this.sourceTransition.cancel();
     this.catalogRequest?.unsubscribe();
-    this.metadataRequest?.unsubscribe();
+    this.episodePlaybackLoad.cancel();
     this.subtitlePlayback.clearSubtitle();
     this.player?.el().removeEventListener('pointerup', this.detectDoubleTap as EventListener);
     this.player?.dispose();
@@ -575,7 +577,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.previousSubtitle = undefined;
     this.lastTap = undefined;
     this.gestureFeedback = '';
-    this.metadataRequest?.unsubscribe();
+    this.episodePlaybackLoad.cancel();
     this.player?.pause();
     this.sourceTransition.cancel();
     this.subtitlePlayback.clearSubtitle();
@@ -588,11 +590,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.currentSubtitleIndex = -1;
     this.playbackError = '';
 
-    this.metadataRequest = forkJoin({
-      metadata: this.videoService.getVideoMetadata(this.videoRelPath),
-      progress: this.progress.get(this.videoRelPath).pipe(timeout(2500), catchError(() => of(null))),
-      preferences: this.playbackTrackPreferences.load()
-    }).subscribe({
+    this.episodePlaybackLoad.start(this.videoRelPath, {
       next: ({ metadata, progress, preferences }) => {
         this.metadata = metadata;
         if (this.quality !== 'automatic' && !this.qualities.includes(this.quality)) this.quality = 'automatic';
