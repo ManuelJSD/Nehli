@@ -4,7 +4,7 @@ import { LoginService } from 'src/app/services/login.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
 import { ActivatedRoute } from '@angular/router';
-import { catchError, finalize, of, Subscription } from 'rxjs';
+import { finalize, Subscription } from 'rxjs';
 import videojs from 'video.js';
 import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
@@ -17,7 +17,7 @@ import { PlaybackMarkers } from './playback-markers';
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
 import { VideoPreparationService } from 'src/app/services/video-preparation.service';
-import { AnimePlaybackEpisode, MalService } from 'src/app/services/mal.service';
+import { MalService } from 'src/app/services/mal.service';
 import { traktEpisode, traktKind, TraktEpisode, TraktService } from 'src/app/services/trakt.service';
 import { streamUrl, videoSource } from './video-source';
 import { SeekPreviewImage } from './seek-preview-image';
@@ -28,6 +28,7 @@ import { PlayerPreparedCopy } from './player-prepared-copy';
 import { SourceTransition, type PlaybackSnapshot } from './source-transition';
 import { EpisodePlaybackLoad } from './episode-playback-load';
 import { findUnwatchedTraktEpisode, type TraktEpisodePrompt } from './trakt-episode-prompt';
+import { AnimePlaybackProgress } from './anime-playback-progress';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -93,18 +94,12 @@ export class VideoComponent implements OnInit, OnDestroy {
   private readonly autoplayCountdown = new AutoplayCountdown();
   get countdown(): number { return this.autoplayCountdown.remaining; }
   showNextEpisode = false;
-  malEpisode?: AnimePlaybackEpisode;
-  malFeedback = '';
-  malError = '';
-  malSaving = false;
-  private malPath = '';
-  private malLookup?: Subscription;
+  readonly animeProgress: AnimePlaybackProgress;
   private traktRequest?: Subscription;
   traktPrompt?: TraktEpisodePrompt;
   traktSaving = false;
   traktError = '';
   traktMessage = '';
-  private readonly malWrites = new Subscription();
   private viewingRequest?: Subscription;
   private readonly playbackFocus = inject(PlaybackFocusService);
   private focusRequest?: Subscription;
@@ -328,12 +323,13 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private readonly sourceTransition = new SourceTransition();
 
-  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, preparation: VideoPreparationService, private trakt: TraktService) {
+  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, mal: MalService, preparation: VideoPreparationService, private trakt: TraktService) {
     this.playbackProgress = new PlaybackProgress(this.progress);
     this.playbackActivity = new PlaybackActivity(preparation);
     this.preparedCopy = new PlayerPreparedCopy(preparation);
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
+    this.animeProgress = new AnimePlaybackProgress(mal, this.category, this.subcategory);
     this.playbackTrackPreferences = new PlaybackTrackPreferences(trackPreferences, this.category, this.subcategory);
     this.episodePlaybackLoad = new EpisodePlaybackLoad(this.videoService, this.progress, this.playbackTrackPreferences);
     this.video = this.route.snapshot.params['video'];
@@ -381,9 +377,8 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.hideSeekPreview();
     clearTimeout(this.gestureTimer);
     this.seriesRequest?.unsubscribe();
-    this.malLookup?.unsubscribe();
     this.traktRequest?.unsubscribe();
-    this.malWrites.unsubscribe();
+    this.animeProgress.dispose();
     this.viewingRequest?.unsubscribe();
     this.playbackDiagnostic.dispose();
     this.preparedCopy.dispose();
@@ -489,37 +484,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   private checkMalProgress(): void {
-    if (this.malSaving || !this.videoRelPath || this.loadingVideo || this.sourceTransition.pending) return;
-    this.malLookup?.unsubscribe();
-    this.malPath = this.videoRelPath;
-    this.malEpisode = undefined;
-    this.malFeedback = '';
-    this.malError = '';
-    if (this.mal.autoProgress) {
-      this.markMalEpisode(true);
-      return;
-    }
-    this.malLookup = this.mal.playbackEpisode({ category: this.category, title: this.subcategory, path: this.malPath })
-      .pipe(catchError(() => of(null))).subscribe(episode => this.malEpisode = episode ?? undefined);
-  }
-
-  markMalEpisode(automatic = false): void {
-    if (!this.malPath || this.malSaving || (!automatic && !this.malEpisode)) return;
-    this.malSaving = true;
-    this.malError = '';
-    this.malWrites.add(this.mal.markPlaybackEpisode({ category: this.category, title: this.subcategory, path: this.malPath })
-      .pipe(finalize(() => this.malSaving = false)).subscribe({
-        next: episode => {
-          this.malEpisode = undefined;
-          if (episode) this.malFeedback = 'Episodio ' + episode.number + ' de ' + episode.title + ' marcado como visto en MyAnimeList.';
-          else if (!automatic) this.malFeedback = 'El episodio ya no está pendiente de actualizar en MyAnimeList.';
-        },
-        error: error => {
-          if (!automatic || (error.status !== 409 && error.status !== 503)) {
-            this.malError = error.error?.message || 'No se pudo actualizar MyAnimeList.';
-          }
-        }
-      }));
+    if (!this.loadingVideo && !this.sourceTransition.pending) this.animeProgress.check();
   }
 
   @HostListener('window:pagehide')
@@ -559,6 +524,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.loadingVideo = true;
     this.video = node.data.name;
     this.videoRelPath = node.data.relPath;
+    this.animeProgress.select(this.videoRelPath);
     this.preparedCopy.load(this.isAdmin ? this.videoRelPath : undefined);
     this.selectedNode = node;
     revealEpisode(this.filesTree, node, this.openEpisodeGroups);
