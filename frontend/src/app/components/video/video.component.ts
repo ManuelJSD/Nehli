@@ -97,6 +97,10 @@ export class VideoComponent implements OnInit, OnDestroy {
   subcategory = '';
   video = '';
   videoRelPath = '';
+  preparedCopyId?: string;
+  confirmPreparedCopyRemoval = false;
+  preparedCopyBusy = false;
+  preparedCopyMessage = '';
   filesTree: TreeNode[] = [];
   episodeCount = 0;
   nextEpisode?: TreeNode;
@@ -752,6 +756,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.loadingVideo = true;
     this.video = node.data.name;
     this.videoRelPath = node.data.relPath;
+    this.loadPreparedCopy();
     this.selectedNode = node;
     this.revealEpisode(this.filesTree, node);
     this.settingsOpen = false;
@@ -869,6 +874,44 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private selectedSubtitle(): VideoTrack | undefined {
     return this.subtitles.find(track => track.index === this.currentSubtitleIndex);
+  }
+
+  private loadPreparedCopy(): void {
+    this.preparedCopyId = undefined;
+    this.confirmPreparedCopyRemoval = false;
+    this.preparedCopyMessage = '';
+    const path = this.videoRelPath;
+    if (!this.isAdmin || !path) return;
+    this.preparation.currentCopy(path).subscribe({
+      next: copy => { if (this.videoRelPath === path && copy.available) this.preparedCopyId = copy.id; },
+      error: () => {}
+    });
+  }
+
+  removePreparedCopy(): void {
+    const id = this.preparedCopyId;
+    const path = this.videoRelPath;
+    if (!this.isAdmin || !id || !this.confirmPreparedCopyRemoval || this.preparedCopyBusy ||
+        (this.player && !this.player.paused() && !this.player.ended())) {
+      if (this.preparedCopyId) this.preparedCopyMessage = 'Espera a que termine la reproducción o pausa el vídeo.';
+      return;
+    }
+    this.preparedCopyBusy = true;
+    this.preparedCopyMessage = '';
+    this.preparation.removeCopy(id).subscribe({
+      next: () => {
+        this.preparedCopyBusy = false;
+        if (this.videoRelPath !== path) return;
+        this.preparedCopyId = undefined;
+        this.confirmPreparedCopyRemoval = false;
+        this.preparedCopyMessage = 'Copia preparada eliminada. El original se conserva.';
+      },
+      error: response => {
+        this.preparedCopyBusy = false;
+        if (this.videoRelPath !== path) return;
+        this.preparedCopyMessage = response.error?.message || 'No se pudo eliminar la copia preparada.';
+      }
+    });
   }
 
   get isAdmin(): boolean { return this.login.isAdmin(); }

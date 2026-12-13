@@ -30,20 +30,40 @@
     }
     @if (queueError) { <p role="alert">{{ queueError }}</p> }
     @if (cancelError) { <p role="alert">{{ cancelError }}</p> }
+    @if (storage?.pause === 'low') {
+      <p class="queue-notice" role="status">Preparación en pausa por falta de espacio.
+        Libres: {{ formatBytes(storage!.freeBytes!) }}. Necesarios para reanudar: {{ formatBytes(storage!.requiredBytes) }}.
+        La cola se reanudará al liberar espacio.</p>
+    } @else if (storage?.pause === 'unavailable') {
+      <p class="queue-notice" role="status">Preparación en pausa. El servidor no puede comprobar el espacio del disco de las copias.</p>
+    }
     @if (pausedForPlayback && hasPendingJobs) { <p class="queue-notice" role="status">Cola en pausa por reproducción.</p> }
-    @if (hasPendingJobs) {
+    @if (hasPendingJobs || hasHistory) {
       <div class="queue-actions">
         @if (confirmCancelAll) {
           <span>¿Cancelar todos los vídeos pendientes y en curso?</span>
           <button type="button" class="cancel" [disabled]="saving || cancelling" (click)="cancel()">Sí, cancelar la cola</button>
           <button type="button" class="secondary" [disabled]="cancelling" (click)="confirmCancelAll = false">Volver</button>
-        } @else {
+        } @else if (hasPendingJobs) {
           <button type="button" class="cancel" [disabled]="saving || cancelling" (click)="confirmCancelAll = true">Cancelar toda la cola</button>
+        }
+        @if (hasFailedJobs) {
+          <button type="button" class="secondary" [disabled]="saving || cancelling || confirmCancelAll" (click)="retry()">Reintentar todo</button>
+        }
+        @if (hasHistory) {
+          @if (confirmClearHistory) {
+            <span>¿Limpiar el historial? Se conservan la cola activa y las copias.</span>
+            <button type="button" class="cancel" [disabled]="saving || cancelling" (click)="clearHistory()">Sí, limpiar</button>
+            <button type="button" class="secondary" [disabled]="saving" (click)="confirmClearHistory = false">Volver</button>
+          } @else {
+            <button type="button" class="secondary" [disabled]="saving || cancelling || confirmCancelAll"
+                    (click)="confirmClearHistory = true"><i class="pi pi-trash" aria-hidden="true"></i> Limpiar historial</button>
+          }
         }
       </div>
     }
     <ul class="jobs">
-      @for (job of jobs; track job.id) {
+      @for (job of queueJobs; track job.id) {
         <li>
           <div><strong>{{ job.name }}</strong><small>{{ job.category }} · {{ job.title }}</small></div>
           <div class="job-actions">
@@ -56,11 +76,111 @@
             @if (canCancel(job)) {
               <button type="button" class="cancel" [disabled]="saving || cancelling" [attr.aria-label]="'Cancelar ' + job.name" (click)="cancel(job.id)">Cancelar</button>
             }
+            @if (job.state === 'failed') {
+              <button type="button" class="secondary failure-info" [attr.aria-label]="'Motivo del fallo de ' + job.name"
+                      [attr.aria-expanded]="expandedFailureId === job.id"
+                      [attr.aria-controls]="expandedFailureId === job.id ? 'failure-' + job.id : null"
+                      (click)="expandedFailureId = expandedFailureId === job.id ? undefined : job.id">
+                <i class="pi pi-info-circle" aria-hidden="true"></i>
+              </button>
+              <button type="button" class="secondary" [disabled]="saving || cancelling" [attr.aria-label]="'Reintentar ' + job.name" (click)="retry(job)">Reintentar</button>
+            }
           </div>
+          @if (job.state === 'failed' && expandedFailureId === job.id) {
+            <p class="failure-reason" [id]="'failure-' + job.id" aria-live="polite">
+              {{ job.failureReason || 'Este fallo se registró sin detalles. Reintenta el vídeo para obtener un diagnóstico si vuelve a fallar.' }}
+            </p>
+          }
         </li>
       } @empty {
         <li>No hay vídeos en la cola.</li>
       }
     </ul>
+    <details class="prepared-copies">
+      <summary><i class="pi pi-cog" aria-hidden="true"></i> Carpeta de preparación</summary>
+      <p>La ruta corresponde al servidor. Las copias existentes seguirán disponibles donde están.</p>
+      <form (ngSubmit)="saveLocation()">
+        <label>Ruta para nuevas copias
+          <input name="preparedDirectory" type="text" [(ngModel)]="directoryInput" maxlength="1024" placeholder="/media/disco/copias">
+        </label>
+        <button type="submit" [disabled]="locationBusy || saving || !directoryInput.trim() || directoryInput.trim() === location?.directory">Guardar ruta</button>
+      </form>
+      @if (location?.previousDirectories?.length) {
+        <p>Ubicaciones anteriores con copias gestionadas:</p>
+        <ul class="preparation-locations">
+          @for (folder of location!.previousDirectories; track folder) { <li>{{ folder }}</li> }
+        </ul>
+      }
+      @if (locationError) { <p role="alert">{{ locationError }}</p> }
+    </details>
+    <details #copyPanel class="prepared-copies" (toggle)="toggleCopies(copyPanel.open)">
+      <summary><i class="pi pi-folder-open" aria-hidden="true"></i> Copias preparadas
+        @if (storage?.preparedBytes != null) {
+          <span> · {{ storage?.preparedCount }} · {{ formatBytes(storage!.preparedBytes!) }}</span>
+        }
+      </summary>
+      <div class="queue-actions">
+        @if (watchedPreview; as preview) {
+          <span>¿Eliminar {{ preview.ids.length }} {{ preview.ids.length === 1 ? 'copia' : 'copias' }} de episodios que has marcado como vistos?
+            Espacio recuperable: {{ formatBytes(preview.bytes) }}. Se conservan los originales.
+            @if (preview.total > preview.ids.length) { Quedan más copias para una segunda limpieza. }
+          </span>
+          <button type="button" class="cancel" [disabled]="watchedLoading || saving || pausedForPlayback"
+            (click)="confirmWatchedRemoval()">Sí, eliminar copias vistas</button>
+          <button type="button" class="secondary" [disabled]="watchedLoading" (click)="watchedPreview = undefined">Cancelar</button>
+        } @else {
+          <button type="button" class="secondary" [disabled]="watchedLoading || saving" (click)="reviewWatched()">Limpiar copias de episodios vistos</button>
+        }
+      </div>
+      @if (watchedMessage) { <p role="status">{{ watchedMessage }}</p> }
+      @if (copiesError) { <p role="alert">{{ copiesError }}</p> }
+      @if (copiesLoading && !copies.length) { <p role="status">Consultando copias…</p> }
+      @for (group of copyGroups; track group[0]) {
+        <h3>{{ group[0] }}</h3>
+        <ul class="jobs copy-list">
+          @for (copy of group[1]; track copy.id) {
+            <li class="copy-row">
+              <div><strong>{{ copy.name }}</strong><small>{{ formatBytes(copy.size) }}</small></div>
+              <div class="copy-actions">
+                <button type="button" class="secondary" [disabled]="saving || replacementLoading"
+                  (click)="confirmRemoveCopyId = undefined; checkReplacement(copy)" [attr.aria-expanded]="replacementId === copy.id" [attr.aria-label]="'Verificar reemplazo de ' + copy.name">Reemplazo / restauración</button>
+                <button type="button" class="secondary" [disabled]="saving || cancelling"
+                  [attr.aria-expanded]="confirmRemoveCopyId === copy.id" [attr.aria-label]="'Eliminar copia de ' + copy.name"
+                  (click)="replacementId = undefined; confirmRemoveCopyId = copy.id">Eliminar copia</button>
+              </div>
+              @if (replacementId === copy.id) {
+                <div class="queue-actions replacement-review">
+                  @if (replacementLoading) { <span role="status">Comprobando pistas…</span> }
+                  @if (replacement?.state === 'eligible') {
+                    <span>Verificadas: {{ replacement?.audio }} pistas de audio y {{ replacement?.subtitles }} de subtítulos.
+                      El original quedará guardado para restaurarlo.</span>
+                    <button type="button" class="cancel" [disabled]="saving || pausedForPlayback"
+                      (click)="confirmReplacement(copy, false)">Confirmar reemplazo</button>
+                  } @else if (replacement?.state === 'replaced') {
+                    <span>El original está guardado. ¿Quieres volver a usarlo en la biblioteca?</span>
+                    <button type="button" class="secondary" [disabled]="saving || pausedForPlayback"
+                      (click)="confirmReplacement(copy, true)">Confirmar restauración</button>
+                  } @else if (replacement?.state === 'restored') {
+                    <span>Original restaurado.</span>
+                  } @else if (replacement?.reason) {
+                    <span role="status">{{ replacement?.reason }}</span>
+                  }
+                  <button type="button" class="secondary" [disabled]="saving" (click)="replacementId = undefined">Cerrar</button>
+                </div>
+              }
+              @if (confirmRemoveCopyId === copy.id) {
+                <div class="queue-actions replacement-review">
+                  <span>{{ pausedForPlayback ? 'Espera a que termine la reproducción.' : '¿Eliminar la copia preparada? Se conserva el vídeo original.' }}</span>
+                  <button type="button" class="cancel" [disabled]="saving || cancelling || pausedForPlayback" (click)="removeCopy(copy)">Sí, eliminar</button>
+                  <button type="button" class="secondary" [disabled]="saving" (click)="confirmRemoveCopyId = undefined">Volver</button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      } @empty {
+        @if (!copiesLoading && !copiesError) { <p>No hay copias preparadas.</p> }
+      }
+    </details>
   </div>
 </details>

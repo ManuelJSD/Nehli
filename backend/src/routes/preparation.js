@@ -1,8 +1,9 @@
 const router = require('express').Router();
 const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
+const WatchProgress = require('../models/watchProgress');
 const queue = require('../utils/videoPreparation');
-const { preparationInput } = require('../controllers/stream');
+const { preparationInput, findVideo, probeVideo } = require('../controllers/stream');
 const { getVideos } = require('../controllers/video');
 
 queue.start(preparationInput);
@@ -19,7 +20,93 @@ router.post('/playback', (req, res) => {
     res.sendStatus(204);
 });
 
-router.get('/', admin, (_req, res) => res.json(queue.state()));
+router.get('/', admin, async (_req, res, next) => {
+    try { res.json(await queue.state()); }
+    catch (error) { next(error); }
+});
+router.get('/location', admin, (_req, res) => res.json(queue.storageLocation()));
+router.put('/location', admin, (req, res, next) => {
+    try { res.json(queue.changeLocation(req.body?.directory)); }
+    catch (error) {
+        if (error.status) return res.status(error.status).json({ message: error.message });
+        next(error);
+    }
+});
+
+async function watchedPaths(account) {
+    const rows = await WatchProgress.findAll({
+        where: { account_id: account, completed: true }, attributes: ['episode_path'], raw: true
+    });
+    return new Set(rows.map(row => row.episode_path));
+}
+
+router.get('/copies/watched', admin, async (req, res, next) => {
+    try {
+        const candidates = await queue.watchedCopies(await watchedPaths(req.user.id), findVideo);
+        const entries = candidates.slice(0, 2000);
+        res.json({ total: candidates.length, ids: entries.map(entry => entry.id), bytes: entries.reduce((sum, entry) => sum + entry.size, 0) });
+    } catch (error) { next(error); }
+});
+
+router.post('/copies/watched', admin, async (req, res, next) => {
+    const { confirmed, ids } = req.body || {};
+    if (confirmed !== true || !Array.isArray(ids) || !ids.length || ids.length > 2000 ||
+        ids.some(id => typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id))) return res.sendStatus(400);
+    try {
+        const entries = await queue.watchedCopies(await watchedPaths(req.user.id), findVideo, new Set(ids));
+        const result = await queue.cleanWatched(entries, findVideo);
+        res.json({ ...result, remaining: new Set(ids).size - result.removed });
+    } catch (error) { next(error); }
+});
+
+router.get('/copies', admin, async (_req, res, next) => {
+    try { res.json(await queue.copies(findVideo)); }
+    catch (error) { next(error); }
+});
+router.delete('/history', admin, (_req, res, next) => {
+    try { res.json({ removed: queue.clearHistory() }); }
+    catch (error) { next(error); }
+});
+
+router.post('/retry', admin, (_req, res) => {
+    const added = queue.retry();
+    res.status(added ? 202 : 200).json({ added });
+});
+
+router.post('/:id/retry', admin, (req, res) => {
+    const added = queue.retry(req.params.id);
+    res.status(added ? 202 : 409).json({ added, ...(added ? {} : { message: 'El vídeo ya no figura como fallido.' }) });
+});
+
+router.get('/current-copy', admin, async (req, res, next) => {
+    if (typeof req.query.path !== 'string' || !req.query.path) return res.sendStatus(400);
+    try { res.json(await queue.currentCopy(req.query.path, findVideo)); }
+    catch (error) { next(error); }
+});
+
+function replacementRoute(action) {
+    return async (req, res, next) => {
+        if (action !== 'check' && req.body?.confirmed !== true) return res.sendStatus(400);
+        try {
+            const result = await queue.replacement(req.params.id, findVideo, probeVideo, action);
+            if (action === 'check' || ['replaced', 'restored'].includes(result.state)) return res.json(result);
+            res.status(result.state === 'unavailable' ? 404 : 409).json({ ...result, message: result.reason });
+        } catch (error) { next(error); }
+    };
+}
+router.get('/copies/:id/replacement', admin, replacementRoute('check'));
+router.post('/copies/:id/replacement', admin, replacementRoute('replace'));
+router.post('/copies/:id/restore', admin, replacementRoute('restore'));
+
+router.delete('/:id/copy', admin, async (req, res, next) => {
+    try {
+        const result = await queue.removeCopy(req.params.id, findVideo);
+        if (result === 'playing') return res.status(409).json({ message: 'Espera a que termine la reproducción para eliminar la copia.' });
+        if (result === 'replaced') return res.status(409).json({ message: 'Restaura el original antes de eliminar esta copia.' });
+        if (result === 'unavailable') return res.status(404).json({ message: 'Ya no hay una copia preparada disponible para este vídeo.' });
+        res.sendStatus(204);
+    } catch (error) { next(error); }
+});
 
 router.delete(['/', '/:id'], admin, (req, res) => {
     res.json({ cancelled: queue.cancel(req.params.id) });
@@ -40,7 +127,7 @@ router.post('/', admin, async (req, res, next) => {
         const entries = files(catalog[category][title]).filter(file => path === undefined || path === file.relPath);
         if (!entries.length) return res.sendStatus(404);
         const unique = new Map(entries.map(file => [file.relPath, { category, title, name: file.name, path: file.relPath }]));
-        res.status(202).json({ added: queue.enqueue([...unique.values()]) });
+        res.status(202).json({ added: await queue.enqueueVideos([...unique.values()], findVideo) });
     } catch (error) {
         next(error);
     }

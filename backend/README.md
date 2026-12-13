@@ -21,6 +21,7 @@ Ejecuta `npm ci` desde `backend/` y copia [`.env.example`](.env.example) a `.env
 | `CATALOG_INDEX_FOLDER` | Índices persistentes de vídeo y música. Por defecto, `~/.cache/nehli-index`. |
 | `METADATA_CACHE_FOLDER`, `SEGMENT_CACHE_FOLDER` | Cachés de fichas, imágenes y segmentos HLS. Por defecto, `~/.cache/nehli-metadata` y `~/.cache/nehli-segments`. |
 | `METADATA_OVERRIDE_FOLDER` | Fichas y portadas editadas desde Administración. Por defecto, `~/.local/share/nehli/metadata`. Conserva este directorio entre versiones. |
+| `VIDEO_PREPARATION_FOLDER` | Directorio de las copias de vídeo preparadas y su cola. Por defecto, `~/.local/share/nehli/prepared-video`. Si lo cambias, detén el backend y mueve el contenido completo, incluido `queue.json`, antes de arrancarlo. |
 | `YOUTUBE_QUEUE_FILE` | Estado e historial de la cola de YouTube. Por defecto, `~/.local/share/nehli/youtube-jobs.json`. El usuario de PM2 necesita escribir en su directorio. |
 
 El usuario del servicio necesita permiso para leer los medios y escribir en las cachés y en el directorio de ediciones. Dale escritura en Música si va a importar o gestionar archivos.
@@ -62,6 +63,8 @@ A partir de ahí, usa **Administración** para generar invitaciones, aprobar usu
 - Nehli sirve MP4 compatibles directamente y puede generar HLS con vídeo H.264 hasta 1080p y audio AAC cuando es necesario. Puede copiar vídeo H.264 compatible al preparar HLS si los fotogramas clave permiten segmentarlo.
 - Las pistas de texto se sirven como WebVTT. Las pistas de imagen se integran en el vídeo cuando se seleccionan. La transcodificación consume CPU, especialmente en equipos pequeños.
 - Los índices persistentes permiten cargar el último catálogo al iniciar. **Administración** muestra el estado de los escaneos y permite volver a escanear.
+
+La preparación comprueba el espacio del volumen de destino y exige una reserva de 5 GiB más una estimación del tamaño de la copia basada en el original. Si queda poco espacio, la cola conserva sus trabajos y se reanuda automáticamente cuando vuelve a haber espacio suficiente. Administración → Biblioteca → Preparar vídeos muestra el aviso y el total de las copias disponibles en disco.
 
 ## Fichas y portadas
 
