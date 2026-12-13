@@ -13,6 +13,7 @@ import { TrackPreferencesService } from 'src/app/services/track-preferences.serv
 import { PlaybackDiagnostic, VideoService } from 'src/app/services/video.service';
 import { PlaybackProgress } from './playback-progress';
 import { PlaybackActivity } from './playback-activity';
+import { PlaybackMarkers } from './playback-markers';
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
 import { VideoPreparationService } from 'src/app/services/video-preparation.service';
@@ -165,8 +166,9 @@ export class VideoComponent implements OnInit, OnDestroy {
   readonly markerKinds = [
     { id: 'intro', label: 'Intro' }, { id: 'credits', label: 'Créditos' }
   ] as const;
-  markers: VideoMarkers = {};
-  markerFeedback = '';
+  private readonly playbackMarkers = new PlaybackMarkers();
+  get markers(): VideoMarkers { return this.playbackMarkers.markers; }
+  get markerFeedback(): string { return this.playbackMarkers.feedback; }
   private skips: ReturnType<typeof skipSegments> = {};
 
   get chapters() { return this.metadata?.chapters || []; }
@@ -329,43 +331,17 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (segment) this.seekTo(segment.end);
   }
 
-  private markerKey(): string {
-    return 'nehli.videoMarkers:' + this.login.accountId + ':' + this.videoRelPath;
-  }
-
-  private readMarkers(): VideoMarkers {
-    try { return JSON.parse(localStorage.getItem(this.markerKey()) || '{}') ?? {}; }
-    catch { return {}; }
-  }
-
   setMarker(kind: SkipKind, point: 'start' | 'end', final = false): void {
     if (this.loadingVideo || !this.metadata) return;
     const duration = this.metadata.duration || this.player?.duration() || 0;
     const time = final ? duration : this.player?.currentTime() ?? 0;
     if (!Number.isFinite(time) || time < 0 || time > duration) return;
-    const segment = { ...this.markers[kind], [point]: time };
-    if (segment.start !== undefined && segment.end !== undefined && segment.end <= segment.start + .25) {
-      this.markerFeedback = 'El final debe estar después del inicio.';
-      return;
-    }
-    this.markers = { ...this.markers, [kind]: segment };
-    this.persistMarkers();
+    if (this.playbackMarkers.set(kind, point, time)) this.refreshSkipSegments();
   }
 
   clearMarker(kind: SkipKind): void {
-    const { [kind]: removed, ...markers } = this.markers;
-    this.markers = markers;
-    this.persistMarkers();
-  }
-
-  private persistMarkers(): void {
+    this.playbackMarkers.clear(kind);
     this.refreshSkipSegments();
-    try {
-      localStorage.setItem(this.markerKey(), JSON.stringify(this.markers));
-      this.markerFeedback = 'Marcas guardadas en este dispositivo.';
-    } catch {
-      this.markerFeedback = 'Las marcas se aplicarán durante esta reproducción.';
-    }
   }
 
   private refreshSkipSegments(): void {
@@ -675,8 +651,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.revealEpisode(this.filesTree, node);
     this.settingsOpen = false;
     this.playerTime = 0;
-    this.markers = this.readMarkers();
-    this.markerFeedback = '';
+    this.playbackMarkers.load(this.login.accountId, this.videoRelPath);
     this.skips = {};
     this.previousSubtitle = undefined;
     this.lastTap = undefined;
