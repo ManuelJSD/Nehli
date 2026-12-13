@@ -1,5 +1,5 @@
 import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
-import { shiftWebVtt } from 'src/app/interfaces/subtitle-timing';
+import { SubtitlePlayback, SubtitleStyle, initialSubtitleIndex, subtitleToRestore } from './subtitle-playback';
 import { LoginService } from 'src/app/services/login.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
@@ -23,37 +23,6 @@ interface TreeNode {
   label: string;
   children?: TreeNode[];
   data?: { name: string; relPath: string };
-}
-
-type SubtitleStyle = {
-  size: 'small' | 'normal' | 'large';
-  color: string;
-  background: 'transparent' | 'rgba(0, 0, 0, 0.6)' | '#000000';
-  outline: boolean;
-};
-
-const subtitleStyleKey = 'nehli.subtitleStyle';
-const defaultSubtitleStyle: SubtitleStyle = {
-  size: 'normal',
-  color: '#ffffff',
-  background: 'transparent',
-  outline: true
-};
-
-function readSubtitleStyle(): SubtitleStyle {
-  try {
-    const saved = JSON.parse(localStorage.getItem(subtitleStyleKey) || '{}') as Partial<SubtitleStyle> | null;
-    return {
-      size: saved?.size === 'small' || saved?.size === 'large' ? saved.size : 'normal',
-      color: typeof saved?.color === 'string' && /^#[0-9a-f]{6}$/i.test(saved.color) ? saved.color : '#ffffff',
-      background: saved?.background === '#000000' || saved?.background === 'rgba(0, 0, 0, 0.6)'
-        ? saved.background
-        : 'transparent',
-      outline: saved?.outline !== false
-    };
-  } catch {
-    return { ...defaultSubtitleStyle };
-  }
 }
 
 const playerSpanish = {
@@ -148,21 +117,32 @@ export class VideoComponent implements OnInit, OnDestroy {
   currentAudioIndex?: number;
   currentSubtitleIndex = -1;
   playbackError = '';
-  subtitleStatus = '';
   preferenceStatus = '';
   private preferences?: TrackPreferences;
   private preferenceUpdates: Partial<Record<keyof TrackPreferences, number>> = {};
   hasTextSubtitles = false;
-  subtitleStyle = readSubtitleStyle();
 
   private episodes: TreeNode[] = [];
   private lastProgress?: { position: number; completed: boolean };
   private lastProgressAt = 0;
   private player?: ReturnType<typeof videojs>;
+  private readonly subtitlePlayback = new SubtitlePlayback({
+    selected: () => this.selectedSubtitle(),
+    episodePath: () => this.videoRelPath,
+    player: () => this.pendingPlayback ? undefined : this.player,
+    url: query => this.streamUrl('subtitle', query)
+  });
+
+  get subtitleStatus(): string { return this.subtitlePlayback.subtitleStatus; }
+  get subtitleOffset(): number { return this.subtitlePlayback.subtitleOffset; }
+  get subtitleStyle(): SubtitleStyle { return this.subtitlePlayback.subtitleStyle; }
+
+  adjustSubtitle(offset: number): void { this.subtitlePlayback.adjustSubtitle(offset); }
+  updateSubtitleStyle(changes: Partial<SubtitleStyle>): void { this.subtitlePlayback.updateSubtitleStyle(changes); }
+  resetSubtitleStyle(): void { this.subtitlePlayback.resetSubtitleStyle(); }
   private metadata?: VideoMetadata;
   private catalogRequest?: Subscription;
   private metadataRequest?: Subscription;
-  private removeSubtitle?: () => void;
   diagnostic?: PlaybackDiagnostic | null;
   diagnosticOpen = false;
   startupMs?: number;
@@ -170,9 +150,6 @@ export class VideoComponent implements OnInit, OnDestroy {
   private diagnosticId?: string;
   private diagnosticStarted = 0;
   private diagnosticRequest?: Subscription;
-  private loadedSubtitleIndex?: number;
-  private originalSubtitle?: string;
-  subtitleOffset = 0;
   settingsOpen = false;
   readonly speeds = [0.75, 1, 1.25, 1.5, 2];
   quality: 'automatic' | VideoQuality = 'automatic';
@@ -315,8 +292,7 @@ export class VideoComponent implements OnInit, OnDestroy {
       this.previousSubtitle = this.currentSubtitleIndex;
       this.cambiarSubtitulo({ value: -1 });
     } else {
-      const track = this.subtitles.find(item => item.index === this.previousSubtitle) ??
-        this.subtitles.find(item => item.default) ?? this.subtitles[0];
+      const track = subtitleToRestore(this.subtitles, this.previousSubtitle);
       if (track) this.cambiarSubtitulo({ value: track.index });
     }
   }
@@ -408,23 +384,6 @@ export class VideoComponent implements OnInit, OnDestroy {
       ':' + String(whole % 60).padStart(2, '0');
   }
 
-  private subtitleTimingKey(index: number): string {
-    return 'nehli:subtitle-offset:' + this.videoRelPath + ':' + index;
-  }
-
-  adjustSubtitle(offset: number): void {
-    const track = this.selectedSubtitle();
-    if (!track || track.image || this.loadedSubtitleIndex !== track.index) return;
-    this.subtitleOffset = Math.max(-30000, Math.min(30000, offset));
-    try {
-      const key = this.subtitleTimingKey(track.index);
-      if (this.subtitleOffset) localStorage.setItem(key, String(this.subtitleOffset));
-      else localStorage.removeItem(key);
-    } catch {}
-    if (this.originalSubtitle) this.setSubtitleText(this.originalSubtitle);
-  }
-  private subtitleRequest?: AbortController;
-  private subtitleUrl?: string;
   private pendingPlayback?: { time: number; paused: boolean };
   private onSourceReady?: () => void;
 
@@ -484,7 +443,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.saveProgress();
     this.catalogRequest?.unsubscribe();
     this.metadataRequest?.unsubscribe();
-    this.clearSubtitle();
+    this.subtitlePlayback.clearSubtitle();
     this.player?.el().removeEventListener('pointerup', this.detectDoubleTap as EventListener);
     this.player?.dispose();
   }
@@ -770,7 +729,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.metadataRequest?.unsubscribe();
     this.player?.pause();
     this.clearSourceListener();
-    this.clearSubtitle();
+    this.subtitlePlayback.clearSubtitle();
     this.metadata = undefined;
     this.audios = [];
     this.subtitles = [];
@@ -803,10 +762,7 @@ export class VideoComponent implements OnInit, OnDestroy {
         ];
         this.currentAudioIndex = (findPreferredTrack(this.audios, preferences?.audio)
           || this.audios.find(track => track.default) || this.audios[0])?.index;
-        const subtitlePreference = preferences?.subtitle;
-        const defaultSubtitle = this.subtitles.find(track => track.default) || this.subtitles[0];
-        this.currentSubtitleIndex = !subtitlePreference ? defaultSubtitle?.index ?? -1
-          : 'off' in subtitlePreference ? -1 : findPreferredTrack(this.subtitles, subtitlePreference)?.index ?? -1;
+        this.currentSubtitleIndex = initialSubtitleIndex(this.subtitles, preferences?.subtitle);
         const position = progress && !progress.completed && progress.position < metadata.duration
           ? progress.position : 0;
         if (progress && !this.seriesProgress.has(progress.path)) this.seriesProgress.set(progress.path, progress);
@@ -843,7 +799,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (previous?.image || this.selectedSubtitle()?.image) {
       this.reloadSource();
     } else {
-      void this.loadSubtitle();
+      void this.subtitlePlayback.loadSubtitle();
     }
   }
 
@@ -857,19 +813,6 @@ export class VideoComponent implements OnInit, OnDestroy {
         this.preferenceStatus = 'No se pudo guardar la preferencia para esta serie.';
       }
     });
-  }
-
-  updateSubtitleStyle(changes: Partial<SubtitleStyle>): void {
-    this.subtitleStyle = { ...this.subtitleStyle, ...changes };
-    try {
-      localStorage.setItem(subtitleStyleKey, JSON.stringify(this.subtitleStyle));
-    } catch {
-      // Keep the preferences for this playback when browser storage is unavailable.
-    }
-  }
-
-  resetSubtitleStyle(): void {
-    this.updateSubtitleStyle(defaultSubtitleStyle);
   }
 
   private selectedSubtitle(): VideoTrack | undefined {
@@ -1015,7 +958,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     }
     const player = this.player;
     this.clearSourceListener();
-    this.detachSubtitle();
+    this.subtitlePlayback.detachSubtitle();
     this.playbackError = '';
     this.loadingVideo = true;
     this.pendingPlayback = playback;
@@ -1026,7 +969,7 @@ export class VideoComponent implements OnInit, OnDestroy {
       if (playback.time > 0) player.currentTime(playback.time);
       this.playerTime = player.currentTime() ?? 0;
       this.refreshSkipSegments();
-      this.attachSubtitle();
+      this.subtitlePlayback.attachSubtitle();
       if (!playback.paused) player.play()?.catch(() => {});
     };
     player.one('loadedmetadata', this.onSourceReady);
@@ -1046,7 +989,7 @@ export class VideoComponent implements OnInit, OnDestroy {
       withCredentials: true
     };
     player.src(source);
-    void this.loadSubtitle();
+    void this.subtitlePlayback.loadSubtitle();
   }
 
   private clearSourceListener(): void {
@@ -1054,101 +997,6 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.onSourceReady = undefined;
     this.pendingPlayback = undefined;
   }
-
-  private detachSubtitle(): void {
-    this.removeSubtitle?.();
-    this.removeSubtitle = undefined;
-  }
-
-  private clearSubtitle(): void {
-    this.detachSubtitle();
-    this.subtitleRequest?.abort();
-    this.subtitleRequest = undefined;
-    if (this.subtitleUrl) URL.revokeObjectURL(this.subtitleUrl);
-    this.subtitleUrl = undefined;
-    this.loadedSubtitleIndex = undefined;
-    this.originalSubtitle = undefined;
-    this.subtitleOffset = 0;
-    this.subtitleStatus = '';
-  }
-
-  private async loadSubtitle(): Promise<void> {
-    const subtitle = this.selectedSubtitle();
-    if (subtitle?.index === this.loadedSubtitleIndex) return;
-    this.clearSubtitle();
-    if (!subtitle || subtitle.image) return;
-
-    this.loadedSubtitleIndex = subtitle.index;
-    try {
-      const stored = Number(localStorage.getItem(this.subtitleTimingKey(subtitle.index)));
-      if (Number.isInteger(stored) && Math.abs(stored) <= 30000) this.subtitleOffset = stored;
-    } catch {}
-    this.subtitleStatus = 'Cargando subtítulos…';
-    const request = new AbortController();
-    this.subtitleRequest = request;
-    const query = new URLSearchParams({ path: this.videoRelPath, trackIndex: String(subtitle.index) });
-
-    try {
-      const url = this.streamUrl('subtitle', query);
-      // Show the start of the track without waiting for the entire video to be read.
-      const preview = await fetch(url + '&preview=1', { signal: request.signal, credentials: 'include' })
-        .then(response => response.ok ? response.text() : '')
-        .catch(() => '');
-      if (request.signal.aborted) return;
-      if (preview.includes(' --> ')) this.setSubtitleText(preview);
-
-      const response = await fetch(url, { signal: request.signal, credentials: 'include' });
-      if (!response.ok) {
-        const failure = await response.json().catch(() => undefined);
-        throw new Error(failure?.error === 'La pista no contiene subtítulos de texto'
-          ? failure.error
-          : 'No se pudo cargar la pista de subtítulos.');
-      }
-      const text = await response.text();
-      if (request.signal.aborted) return;
-      if (text !== preview) this.setSubtitleText(text);
-    } catch (error) {
-      if (request.signal.aborted) return;
-      this.subtitleStatus = error instanceof Error && error.message !== 'Failed to fetch'
-        ? error.message
-        : 'No se pudo cargar la pista de subtítulos.';
-      this.loadedSubtitleIndex = undefined;
-    } finally {
-      if (this.subtitleRequest === request) this.subtitleRequest = undefined;
-    }
-  }
-
-  private setSubtitleText(text: string): void {
-    this.originalSubtitle = text;
-    this.detachSubtitle();
-    if (this.subtitleUrl) URL.revokeObjectURL(this.subtitleUrl);
-    this.subtitleUrl = URL.createObjectURL(new Blob([shiftWebVtt(text, this.subtitleOffset)], { type: 'text/vtt' }));
-    this.attachSubtitle();
-  }
-
-  private attachSubtitle(): void {
-    const subtitle = this.selectedSubtitle();
-    const player = this.player;
-    if (!player || !subtitle || !this.subtitleUrl || this.pendingPlayback || this.removeSubtitle) return;
-
-    const track = player.addRemoteTextTrack({
-      kind: 'subtitles',
-      label: subtitle.title,
-      language: subtitle.language,
-      srclang: subtitle.language,
-      src: this.subtitleUrl
-    }, true) as unknown as HTMLTrackElement;
-    const remove = () => player.removeRemoteTextTrack(track as unknown as ReturnType<typeof player.addRemoteTextTrack>);
-    this.removeSubtitle = remove;
-    track.addEventListener('load', () => {
-      if (this.removeSubtitle === remove) this.subtitleStatus = '';
-    }, { once: true });
-    track.addEventListener('error', () => {
-      if (this.removeSubtitle === remove) this.subtitleStatus = 'El navegador no pudo leer la pista de subtítulos.';
-    }, { once: true });
-    track.track.mode = 'showing';
-  }
-
 
   private streamUrl(endpoint: string, query: URLSearchParams): string {
     return environments.baseURL + '/api/stream/' + endpoint + '?' + query;
