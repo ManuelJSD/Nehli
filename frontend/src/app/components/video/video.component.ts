@@ -25,6 +25,7 @@ import { AutoplayCountdown } from './autoplay-countdown';
 import { VideoPlaybackDiagnostic } from './video-playback-diagnostic';
 import { PlaybackTrackPreferences } from './playback-track-preferences';
 import { PlayerPreparedCopy } from './player-prepared-copy';
+import { SourceTransition, type PlaybackSnapshot } from './source-transition';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -122,7 +123,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   private readonly subtitlePlayback = new SubtitlePlayback({
     selected: () => this.selectedSubtitle(),
     episodePath: () => this.videoRelPath,
-    player: () => this.pendingPlayback ? undefined : this.player,
+    player: () => this.sourceTransition.pending ? undefined : this.player,
     url: query => streamUrl('subtitle', query)
   });
 
@@ -263,7 +264,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   private seekTo(seconds: number): boolean {
-    if (!this.player || this.loadingVideo || this.pendingPlayback) return false;
+    if (!this.player || this.loadingVideo || this.sourceTransition.pending) return false;
     const duration = this.player.duration();
     if (!duration || !Number.isFinite(duration)) return false;
     this.player.currentTime(Math.min(duration, Math.max(0, seconds)));
@@ -323,8 +324,7 @@ export class VideoComponent implements OnInit, OnDestroy {
       ':' + String(whole % 60).padStart(2, '0');
   }
 
-  private pendingPlayback?: { time: number; paused: boolean };
-  private onSourceReady?: () => void;
+  private readonly sourceTransition = new SourceTransition();
 
   constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, preparation: VideoPreparationService, private trakt: TraktService) {
     this.playbackProgress = new PlaybackProgress(this.progress);
@@ -385,6 +385,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.playbackDiagnostic.dispose();
     this.preparedCopy.dispose();
     this.saveProgress();
+    this.sourceTransition.cancel();
     this.catalogRequest?.unsubscribe();
     this.metadataRequest?.unsubscribe();
     this.subtitlePlayback.clearSubtitle();
@@ -494,7 +495,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   private checkMalProgress(): void {
-    if (this.malSaving || !this.videoRelPath || this.loadingVideo || this.pendingPlayback) return;
+    if (this.malSaving || !this.videoRelPath || this.loadingVideo || this.sourceTransition.pending) return;
     this.malLookup?.unsubscribe();
     this.malPath = this.videoRelPath;
     this.malEpisode = undefined;
@@ -540,7 +541,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   saveProgress(): void {
     const player = this.player;
-    if (!player || !this.metadata || this.pendingPlayback || this.loadingVideo || this.resumePosition !== undefined) return;
+    if (!player || !this.metadata || this.sourceTransition.pending || this.loadingVideo || this.resumePosition !== undefined) return;
     this.playbackProgress.save(this.videoRelPath, player.currentTime(), player.duration(), player.ended());
   }
 
@@ -576,7 +577,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.gestureFeedback = '';
     this.metadataRequest?.unsubscribe();
     this.player?.pause();
-    this.clearSourceListener();
+    this.sourceTransition.cancel();
     this.subtitlePlayback.clearSubtitle();
     this.metadata = undefined;
     this.audios = [];
@@ -658,10 +659,10 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private reloadSource(): void {
     if (!this.player || !this.metadata) return;
-    this.loadSource(this.pendingPlayback || { time: this.player.currentTime() ?? 0, paused: this.player.paused() });
+    this.loadSource(this.sourceTransition.pending || { time: this.player.currentTime() ?? 0, paused: this.player.paused() });
   }
 
-  private loadSource(playback: { time: number; paused: boolean }): void {
+  private loadSource(playback: PlaybackSnapshot): void {
     this.hideSeekPreview();
     if (!this.player) {
       // VHS otherwise starts at a 30-second goal and ramps up to its default 60-second cap.
@@ -721,22 +722,18 @@ export class VideoComponent implements OnInit, OnDestroy {
       });
     }
     const player = this.player;
-    this.clearSourceListener();
+    this.sourceTransition.cancel();
     this.subtitlePlayback.detachSubtitle();
     this.playbackError = '';
     this.loadingVideo = true;
-    this.pendingPlayback = playback;
-    this.onSourceReady = () => {
+    this.sourceTransition.wait(player, playback, () => {
       this.loadingVideo = false;
-      this.onSourceReady = undefined;
-      this.pendingPlayback = undefined;
       if (playback.time > 0) player.currentTime(playback.time);
       this.playerTime = player.currentTime() ?? 0;
       this.refreshSkipSegments();
       this.subtitlePlayback.attachSubtitle();
       if (!playback.paused) player.play()?.catch(() => {});
-    };
-    player.one('loadedmetadata', this.onSourceReady);
+    });
     const diagnostic = this.playbackDiagnostic.begin(this.isAdmin);
     player.src(videoSource({
       path: this.videoRelPath,
@@ -747,11 +744,5 @@ export class VideoComponent implements OnInit, OnDestroy {
       diagnostic
     }));
     void this.subtitlePlayback.loadSubtitle();
-  }
-
-  private clearSourceListener(): void {
-    if (this.onSourceReady) this.player?.off('loadedmetadata', this.onSourceReady);
-    this.onSourceReady = undefined;
-    this.pendingPlayback = undefined;
   }
 }
