@@ -21,6 +21,7 @@ import { AnimePlaybackEpisode, MalService } from 'src/app/services/mal.service';
 import { exactTraktMatch, traktEpisode, traktKind, traktQuery, watchedOnTrakt, TraktEpisode, TraktService, TraktTitle } from 'src/app/services/trakt.service';
 import { streamUrl, videoSource } from './video-source';
 import { SeekPreviewImage } from './seek-preview-image';
+import { AutoplayCountdown } from './autoplay-countdown';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -86,7 +87,8 @@ export class VideoComponent implements OnInit, OnDestroy {
   autoplay = false;
   autoplayReady = false;
   autoplayError = '';
-  countdown = 0;
+  private readonly autoplayCountdown = new AutoplayCountdown();
+  get countdown(): number { return this.autoplayCountdown.remaining; }
   showNextEpisode = false;
   malEpisode?: AnimePlaybackEpisode;
   malFeedback = '';
@@ -100,7 +102,6 @@ export class VideoComponent implements OnInit, OnDestroy {
   traktError = '';
   traktMessage = '';
   private readonly malWrites = new Subscription();
-  private countdownTimer?: ReturnType<typeof setInterval>;
   private viewingRequest?: Subscription;
   private readonly playbackFocus = inject(PlaybackFocusService);
   private focusRequest?: Subscription;
@@ -429,10 +430,8 @@ export class VideoComponent implements OnInit, OnDestroy {
     });
   }
 
-  cancelCountdown(): void {
-    clearInterval(this.countdownTimer);
-    this.countdownTimer = undefined;
-    this.countdown = 0;
+  private cancelCountdown(): void {
+    this.autoplayCountdown.cancel();
   }
 
   dismissNextEpisode(): void {
@@ -453,12 +452,9 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private offerNextEpisode(): void {
     this.showNextEpisode = Boolean(this.nextEpisode);
-    if (!this.autoplay || !this.nextEpisode || this.countdownTimer) return;
-    this.countdown = 8;
-    this.countdownTimer = setInterval(() => {
-      if (!this.player?.ended()) return this.cancelCountdown();
-      if (--this.countdown === 0) this.playNextEpisode();
-    }, 1000);
+    if (this.autoplay && this.nextEpisode) {
+      this.autoplayCountdown.start(() => this.player?.ended() === true, () => this.playNextEpisode());
+    }
   }
 
   private checkTraktEpisode(episode: TraktEpisode): void {
