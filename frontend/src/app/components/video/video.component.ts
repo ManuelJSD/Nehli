@@ -1,4 +1,4 @@
-import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
+import { displayName } from 'src/app/interfaces/display-name';
 import { SubtitlePlayback, SubtitleStyle, initialSubtitleIndex, subtitleToRestore } from './subtitle-playback';
 import { LoginService } from 'src/app/services/login.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
@@ -21,13 +21,7 @@ import { AnimePlaybackEpisode, MalService } from 'src/app/services/mal.service';
 import { exactTraktMatch, traktEpisode, traktKind, traktQuery, watchedOnTrakt, TraktEpisode, TraktService, TraktTitle } from 'src/app/services/trakt.service';
 import { streamUrl, videoSource } from './video-source';
 import { SeekPreviewImage } from './seek-preview-image';
-
-interface TreeNode {
-  key: string;
-  label: string;
-  children?: TreeNode[];
-  data?: { name: string; relPath: string };
-}
+import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
   'Play': 'Reproducir',
@@ -360,8 +354,8 @@ export class VideoComponent implements OnInit, OnDestroy {
     });
     this.catalogRequest = this.videoService.getVideosAndThumbnails(this.category, this.subcategory).subscribe({
       next: data => {
-        this.filesTree = this.buildTreeNodes(data);
-        this.episodes = this.flattenEpisodes(this.filesTree);
+        this.filesTree = buildEpisodeTree(data);
+        this.episodes = flattenEpisodes(this.filesTree);
         this.episodeCount = this.episodes.length;
         const episode = this.route.snapshot.queryParamMap.get('episode');
         const node = this.episodes.find(item => episode && item.data?.relPath === episode)
@@ -411,52 +405,6 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private episodeName(filename: string): string {
     return displayName(filename);
-  }
-
-  private flattenEpisodes(nodes: TreeNode[]): TreeNode[] {
-    return nodes.flatMap(node => node.children ? this.flattenEpisodes(node.children) : [node]);
-  }
-
-  private revealEpisode(nodes: TreeNode[], selected: TreeNode): boolean {
-    for (const node of nodes) {
-      if (node === selected) return true;
-      if (node.children && this.revealEpisode(node.children, selected)) {
-        this.openEpisodeGroups.add(node.key);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private buildTreeNodes(data: any, parentKey = '', parentSeason?: number): TreeNode[] {
-    const compare = (a: string, b: string) => a.localeCompare(b, 'es', { numeric: true });
-    const folders: TreeNode[] = Object.entries(data?.folders || {}).sort(([a], [b]) => compare(a, b)).map(([label, contents]) => {
-      const key = parentKey + encodeURIComponent(label) + '/';
-      const season = label.trim().match(/^(?:temporada|season|s)[ ._-]*(\d{1,2})$/i);
-      return {
-        key: 'folder:' + key,
-        label,
-        children: this.buildTreeNodes(contents, key, season ? Number(season[1]) : parentSeason)
-      };
-    });
-    const videos: TreeNode[] = (data?.videos || []).map((video: { name: string; relPath: string }) => ({
-      key: 'video:' + video.relPath,
-      label: this.episodeName(video.name),
-      data: video
-    }));
-    const seasons = new Map<number, TreeNode>();
-    for (const item of videos.sort((a, b) => compare(a.data!.name, b.data!.name))) {
-      const number = seasonNumber(item.data!.name);
-      if (number === undefined || number === parentSeason) {
-        folders.push(item);
-        continue;
-      }
-      if (!seasons.has(number)) seasons.set(number, {
-        key: 'season:' + parentKey + number, label: 'Temporada ' + number, children: []
-      });
-      seasons.get(number)!.children!.push(item);
-    }
-    return [...folders, ...[...seasons].sort(([a], [b]) => a - b).map(([, season]) => season)];
   }
 
   playNextEpisode(): void {
@@ -626,7 +574,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.videoRelPath = node.data.relPath;
     this.loadPreparedCopy();
     this.selectedNode = node;
-    this.revealEpisode(this.filesTree, node);
+    revealEpisode(this.filesTree, node, this.openEpisodeGroups);
     this.settingsOpen = false;
     this.playerTime = 0;
     this.playbackMarkers.load(this.login.accountId, this.videoRelPath);
