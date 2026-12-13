@@ -10,7 +10,7 @@ import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/vide
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
 import { findPreferredTrack, trackPreference, TrackPreferences } from 'src/app/interfaces/track-preferences';
 import { TrackPreferencesService } from 'src/app/services/track-preferences.service';
-import { PlaybackDiagnostic, VideoService } from 'src/app/services/video.service';
+import { VideoService } from 'src/app/services/video.service';
 import { PlaybackProgress } from './playback-progress';
 import { PlaybackActivity } from './playback-activity';
 import { PlaybackMarkers } from './playback-markers';
@@ -22,6 +22,7 @@ import { exactTraktMatch, traktEpisode, traktKind, traktQuery, watchedOnTrakt, T
 import { streamUrl, videoSource } from './video-source';
 import { SeekPreviewImage } from './seek-preview-image';
 import { AutoplayCountdown } from './autoplay-countdown';
+import { VideoPlaybackDiagnostic } from './video-playback-diagnostic';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -137,13 +138,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   private metadata?: VideoMetadata;
   private catalogRequest?: Subscription;
   private metadataRequest?: Subscription;
-  diagnostic?: PlaybackDiagnostic | null;
-  diagnosticOpen = false;
-  startupMs?: number;
-  diagnosticError = false;
-  private diagnosticId?: string;
-  private diagnosticStarted = 0;
-  private diagnosticRequest?: Subscription;
+  readonly playbackDiagnostic = new VideoPlaybackDiagnostic(id => this.videoService.getPlaybackDiagnostic(id));
   settingsOpen = false;
   readonly speeds = [0.75, 1, 1.25, 1.5, 2];
   quality: 'automatic' | VideoQuality = 'automatic';
@@ -387,7 +382,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.traktRequest?.unsubscribe();
     this.malWrites.unsubscribe();
     this.viewingRequest?.unsubscribe();
-    this.diagnosticRequest?.unsubscribe();
+    this.playbackDiagnostic.dispose();
     this.saveProgress();
     this.catalogRequest?.unsubscribe();
     this.metadataRequest?.unsubscribe();
@@ -706,29 +701,6 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   get isAdmin(): boolean { return this.login.isAdmin(); }
 
-  get diagnosticMode(): string {
-    if (!this.diagnostic) return 'Esperando datos del servidor…';
-    if (this.diagnostic.mode === 'direct') return 'Reproducción directa';
-    if (this.diagnostic.mode === 'remux') return 'Cambio de contenedor sin recodificar el vídeo';
-    if (this.diagnostic.mode === 'transcode') return 'Conversión con FFmpeg';
-    return this.diagnostic.counters.hit ? 'Segmentos en caché' : 'Segmento compartido';
-  }
-
-  toggleDiagnostic(): void {
-    this.diagnosticOpen = !this.diagnosticOpen;
-    if (this.diagnosticOpen) this.refreshDiagnostic();
-  }
-
-  refreshDiagnostic(): void {
-    if (!this.diagnosticId || !this.isAdmin) return;
-    this.diagnosticRequest?.unsubscribe();
-    this.diagnosticError = false;
-    this.diagnosticRequest = this.videoService.getPlaybackDiagnostic(this.diagnosticId).subscribe({
-      next: data => { this.diagnostic = data; },
-      error: () => { this.diagnosticError = true; }
-    });
-  }
-
   private reloadSource(): void {
     if (!this.player || !this.metadata) return;
     this.loadSource(this.pendingPlayback || { time: this.player.currentTime() ?? 0, paused: this.player.paused() });
@@ -772,10 +744,7 @@ export class VideoComponent implements OnInit, OnDestroy {
       });
       this.player.on('playing', () => {
         if (this.player && !this.player.paused() && !this.player.ended()) this.playbackFocus.notifyStarted('video');
-        if (this.diagnosticId && this.startupMs === undefined) {
-          this.startupMs = Math.round(performance.now() - this.diagnosticStarted);
-          if (this.diagnosticOpen) this.refreshDiagnostic();
-        }
+        this.playbackDiagnostic.recordStart();
       });
       this.player.on('pause', () => { this.playbackActivity.stop(); this.saveProgress(); });
       this.player.on('ended', () => { this.playbackActivity.stop(); this.episodeEnded(); });
@@ -813,22 +782,14 @@ export class VideoComponent implements OnInit, OnDestroy {
       if (!playback.paused) player.play()?.catch(() => {});
     };
     player.one('loadedmetadata', this.onSourceReady);
-    this.diagnosticRequest?.unsubscribe();
-    this.diagnostic = undefined;
-    this.diagnosticError = false;
-    this.startupMs = undefined;
-    if (this.isAdmin) {
-      this.diagnosticId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
-        byte.toString(16).padStart(2, '0')).join('');
-      this.diagnosticStarted = performance.now();
-    }
+    const diagnostic = this.playbackDiagnostic.begin(this.isAdmin);
     player.src(videoSource({
       path: this.videoRelPath,
       metadata: this.metadata,
       audio: this.currentAudioIndex,
       subtitle: this.selectedSubtitle(),
       quality: this.quality,
-      diagnostic: this.isAdmin ? this.diagnosticId : undefined
+      diagnostic
     }));
     void this.subtitlePlayback.loadSubtitle();
   }
