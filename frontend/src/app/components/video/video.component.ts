@@ -4,7 +4,7 @@ import { LoginService } from 'src/app/services/login.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
 import { ActivatedRoute } from '@angular/router';
-import { catchError, finalize, map, of, Subscription, switchMap, timeout } from 'rxjs';
+import { catchError, finalize, of, Subscription } from 'rxjs';
 import videojs from 'video.js';
 import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
@@ -18,7 +18,7 @@ import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
 import { VideoPreparationService } from 'src/app/services/video-preparation.service';
 import { AnimePlaybackEpisode, MalService } from 'src/app/services/mal.service';
-import { exactTraktMatch, traktEpisode, traktKind, traktQuery, watchedOnTrakt, TraktEpisode, TraktService, TraktTitle } from 'src/app/services/trakt.service';
+import { traktEpisode, traktKind, TraktEpisode, TraktService } from 'src/app/services/trakt.service';
 import { streamUrl, videoSource } from './video-source';
 import { SeekPreviewImage } from './seek-preview-image';
 import { AutoplayCountdown } from './autoplay-countdown';
@@ -27,6 +27,7 @@ import { PlaybackTrackPreferences } from './playback-track-preferences';
 import { PlayerPreparedCopy } from './player-prepared-copy';
 import { SourceTransition, type PlaybackSnapshot } from './source-transition';
 import { EpisodePlaybackLoad } from './episode-playback-load';
+import { findUnwatchedTraktEpisode, type TraktEpisodePrompt } from './trakt-episode-prompt';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -99,7 +100,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   private malPath = '';
   private malLookup?: Subscription;
   private traktRequest?: Subscription;
-  traktPrompt?: { title: TraktTitle; episode: TraktEpisode };
+  traktPrompt?: TraktEpisodePrompt;
   traktSaving = false;
   traktError = '';
   traktMessage = '';
@@ -459,16 +460,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   private checkTraktEpisode(episode: TraktEpisode): void {
     this.traktRequest?.unsubscribe();
     this.dismissNextEpisode();
-    const name = displayName(this.subcategory).replace(/\s+S\d{1,2}$/i, '');
-    const selected = this.trakt.matches.get(this.subcategory);
-    this.traktRequest = this.trakt.status().pipe(
-      switchMap(({ connected }) => !connected ? of(undefined) : selected?.type === 'show' ? of(selected) :
-        this.trakt.search('show', traktQuery(name)).pipe(map(results => exactTraktMatch(results, name)))),
-      switchMap(title => title ? this.trakt.personal(title, true).pipe(
-        map(personal => watchedOnTrakt(personal, episode) ? undefined : { title, episode })) : of(undefined)),
-      timeout({ first: 8000 }),
-      catchError(() => of(undefined))
-    ).subscribe(prompt => {
+    this.traktRequest = findUnwatchedTraktEpisode(this.trakt, this.subcategory, episode).subscribe(prompt => {
       if (!this.player?.ended()) return;
       this.traktPrompt = prompt;
       if (!prompt) this.offerNextEpisode();
