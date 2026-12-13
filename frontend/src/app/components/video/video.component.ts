@@ -30,6 +30,7 @@ import { EpisodePlaybackLoad } from './episode-playback-load';
 import { findUnwatchedTraktEpisode, type TraktEpisodePrompt } from './trakt-episode-prompt';
 import { AnimePlaybackProgress } from './anime-playback-progress';
 import { SeekGestures } from './seek-gestures';
+import { playerShortcut } from './player-shortcuts';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -232,22 +233,17 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   @HostListener('document:keydown', ['$event'])
   handleShortcut(event: KeyboardEvent): void {
-    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || !this.player) return;
-    if (event.key === 'Escape' && this.settingsOpen) {
+    if (!this.player) return;
+    const shortcut = playerShortcut(event, this.player.el(), this.settingsOpen, this.subtitles.length > 0 && !this.loadingVideo);
+    if (shortcut === undefined) return;
+    if (shortcut === 'close-settings') {
       this.closeSettings();
       return;
     }
-    const target = event.target instanceof HTMLElement ? event.target : null;
-    if (this.settingsOpen || target?.closest('input, select, textarea, button, a, summary, [contenteditable], [role="slider"]')) return;
-    if (target !== document.body && !this.player.el().contains(target)) return;
-    const key = event.key.toLowerCase();
-    if (['arrowleft', 'arrowright', 'j', 'l'].includes(key)) {
-      event.preventDefault();
-      this.seekBy(key === 'arrowleft' || key === 'j' ? -10 : 10);
-    } else if (key === 'c' && this.subtitles.length && !this.loadingVideo) {
-      event.preventDefault();
-      this.toggleSubtitle();
-    }
+
+    event.preventDefault();
+    if (shortcut === 'toggle-subtitle') this.toggleSubtitle();
+    else this.seekBy(shortcut);
   }
 
   private toggleSubtitle(): void {
