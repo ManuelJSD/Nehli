@@ -31,6 +31,7 @@ import { findUnwatchedTraktEpisode, type TraktEpisodePrompt } from './trakt-epis
 import { AnimePlaybackProgress } from './anime-playback-progress';
 import { SeekGestures } from './seek-gestures';
 import { playerShortcut } from './player-shortcuts';
+import { bindPlayerPointerControls } from './player-pointer-controls';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 const playerSpanish = {
@@ -119,6 +120,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private episodes: TreeNode[] = [];
   private player?: ReturnType<typeof videojs>;
+  private pointerControls?: AbortController;
   private readonly subtitlePlayback = new SubtitlePlayback({
     selected: () => this.selectedSubtitle(),
     episodePath: () => this.videoRelPath,
@@ -377,7 +379,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.catalogRequest?.unsubscribe();
     this.episodePlaybackLoad.cancel();
     this.subtitlePlayback.clearSubtitle();
-    this.player?.el().removeEventListener('pointerup', this.detectDoubleTap as EventListener);
+    this.pointerControls?.abort();
     this.player?.dispose();
   }
 
@@ -628,15 +630,11 @@ export class VideoComponent implements OnInit, OnDestroy {
       const player = this.player;
       // Video.js restores its inactivity timeout when the pointer leaves the controls.
       player.getChild('controlBar')?.on('mouseleave', (event: Event) => player.reportUserActivity(event));
-      this.player.el().addEventListener('pointerup', this.detectDoubleTap as EventListener);
-      const progress = this.player.el().querySelector<HTMLElement>('.vjs-progress-control');
-      progress?.addEventListener('pointerdown', event => this.updateSeekPreview(event), true);
-      progress?.addEventListener('pointermove', event => this.updateSeekPreview(event), true);
-      progress?.addEventListener('pointerleave', () => this.hideSeekPreview());
-      progress?.addEventListener('pointercancel', () => this.hideSeekPreview());
-      this.player.el().addEventListener('pointerup', event => {
-        if ((event as PointerEvent).pointerType === 'touch') this.hideSeekPreview();
-      }, true);
+      this.pointerControls = bindPlayerPointerControls(player.el(), {
+        tap: this.detectDoubleTap,
+        preview: event => this.updateSeekPreview(event),
+        hidePreview: () => this.hideSeekPreview()
+      });
       this.player.on('error', () => {
         this.playbackActivity.stop();
         this.loadingVideo = false;
