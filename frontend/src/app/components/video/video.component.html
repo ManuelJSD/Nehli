@@ -216,17 +216,17 @@
           </section>
         }
         <section *ngIf="isAdmin" class="playback-diagnostic">
-          <button class="diagnostic-button" type="button" (click)="toggleDiagnostic()" [attr.aria-expanded]="diagnosticOpen">
+          <button class="diagnostic-button" type="button" (click)="playbackDiagnostic.toggle()" [attr.aria-expanded]="playbackDiagnostic.open">
             <i class="pi pi-chart-bar" aria-hidden="true"></i> Diagnóstico
           </button>
-          <div *ngIf="diagnosticOpen" class="diagnostic-details">
-            <strong>{{ diagnosticMode }}</strong>
-            <span *ngIf="startupMs !== undefined">Inicio de reproducción: {{ startupMs }} ms</span>
-            <span *ngIf="diagnostic as data">
+          <div *ngIf="playbackDiagnostic.open" class="diagnostic-details">
+            <strong>{{ playbackDiagnostic.modeLabel }}</strong>
+            <span *ngIf="playbackDiagnostic.startupMs !== undefined">Inicio de reproducción: {{ playbackDiagnostic.startupMs }} ms</span>
+            <span *ngIf="playbackDiagnostic.data as data">
               Segmentos en caché: {{ data.counters.hit || 0 }} · Generados: {{ data.counters.generated || 0 }} · Compartidos: {{ data.counters.shared || 0 }}
             </span>
-            <span *ngIf="diagnosticError" role="alert">No se pudo consultar el diagnóstico.</span>
-            <button class="diagnostic-button" type="button" (click)="refreshDiagnostic()">Actualizar</button>
+            <span *ngIf="playbackDiagnostic.error" role="alert">No se pudo consultar el diagnóstico.</span>
+            <button class="diagnostic-button" type="button" (click)="playbackDiagnostic.refresh()">Actualizar</button>
           </div>
         </section>
 
