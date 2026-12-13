@@ -6,11 +6,12 @@ import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
 import { ActivatedRoute } from '@angular/router';
 import { catchError, finalize, forkJoin, map, of, Subscription, switchMap, timeout } from 'rxjs';
 import videojs from 'video.js';
-import { VideoMetadata, VideoQuality, VideoTrack, WatchProgress } from 'src/app/interfaces/video.interface';
+import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
 import { findPreferredTrack, trackPreference, TrackPreferences } from 'src/app/interfaces/track-preferences';
 import { TrackPreferencesService } from 'src/app/services/track-preferences.service';
 import { PlaybackDiagnostic, VideoService } from 'src/app/services/video.service';
+import { PlaybackProgress } from './playback-progress';
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
 import { VideoPreparationService } from 'src/app/services/video-preparation.service';
@@ -76,7 +77,8 @@ export class VideoComponent implements OnInit, OnDestroy {
   episodeQuery = '';
   episodesExpanded = !window.matchMedia('(max-width: 920px)').matches;
   openEpisodeGroups = new Set<string>();
-  seriesProgress = new Map<string, WatchProgress>();
+  private readonly playbackProgress: PlaybackProgress;
+  get seriesProgress() { return this.playbackProgress.episodes; }
   private seriesRequest?: Subscription;
   private readonly playbackId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
     byte => byte.toString(16).padStart(2, '0')).join('');
@@ -123,8 +125,6 @@ export class VideoComponent implements OnInit, OnDestroy {
   hasTextSubtitles = false;
 
   private episodes: TreeNode[] = [];
-  private lastProgress?: { position: number; completed: boolean };
-  private lastProgressAt = 0;
   private player?: ReturnType<typeof videojs>;
   private readonly subtitlePlayback = new SubtitlePlayback({
     selected: () => this.selectedSubtitle(),
@@ -388,6 +388,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   private onSourceReady?: () => void;
 
   constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, private preparation: VideoPreparationService, private trakt: TraktService) {
+    this.playbackProgress = new PlaybackProgress(this.progress);
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
     this.video = this.route.snapshot.params['video'];
@@ -398,7 +399,7 @@ export class VideoComponent implements OnInit, OnDestroy {
       if (source === 'music' && this.player && !this.player.paused()) this.player.pause();
     });
     this.seriesRequest = this.progress.series(this.category, this.subcategory).subscribe({
-      next: rows => this.seriesProgress = new Map([...rows.map(row => [row.path, row] as const), ...this.seriesProgress]),
+      next: rows => this.playbackProgress.mergeSeries(rows),
       error: () => {}
     });
     this.viewingRequest = this.viewing.get().subscribe({
@@ -667,31 +668,8 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   saveProgress(): void {
     const player = this.player;
-    const duration = player?.duration();
-    const current = player?.currentTime();
-    if (!player || !duration || !Number.isFinite(duration) || current === undefined ||
-        !Number.isFinite(current) || !this.metadata || this.pendingPlayback || this.loadingVideo ||
-        this.resumePosition !== undefined) return;
-
-    const position = Math.max(0, Math.min(current, duration));
-    const completed = player.ended();
-    if ((!position && !this.lastProgress) ||
-        (position === this.lastProgress?.position && completed === this.lastProgress.completed)) return;
-
-    const path = this.videoRelPath;
-    const update = { position, completed };
-    this.lastProgress = update;
-    this.lastProgressAt = Date.now();
-    const snapshot = { path, duration, ...update };
-    const previous = this.seriesProgress.get(path);
-    this.seriesProgress.set(path, snapshot);
-    void this.progress.save(snapshot, this.lastProgressAt).then(saved => {
-      if (saved) return;
-      if (this.lastProgress === update) this.lastProgress = undefined;
-      if (this.seriesProgress.get(path) !== snapshot) return;
-      if (previous) this.seriesProgress.set(path, previous);
-      else this.seriesProgress.delete(path);
-    });
+    if (!player || !this.metadata || this.pendingPlayback || this.loadingVideo || this.resumePosition !== undefined) return;
+    this.playbackProgress.save(this.videoRelPath, player.currentTime(), player.duration(), player.ended());
   }
 
   @HostListener('document:visibilitychange')
@@ -708,8 +686,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.saveProgress();
     this.resumePosition = undefined;
     this.hideSeekPreview();
-    this.lastProgress = undefined;
-    this.lastProgressAt = Date.now();
+    this.playbackProgress.startEpisode();
     const episodeIndex = this.episodes.findIndex(item => item.data?.relPath === node.data?.relPath);
     this.nextEpisode = episodeIndex >= 0 ? this.episodes[episodeIndex + 1] : undefined;
     this.loadingVideo = true;
@@ -763,13 +740,8 @@ export class VideoComponent implements OnInit, OnDestroy {
         this.currentAudioIndex = (findPreferredTrack(this.audios, preferences?.audio)
           || this.audios.find(track => track.default) || this.audios[0])?.index;
         this.currentSubtitleIndex = initialSubtitleIndex(this.subtitles, preferences?.subtitle);
-        const position = progress && !progress.completed && progress.position < metadata.duration
-          ? progress.position : 0;
-        if (progress && !this.seriesProgress.has(progress.path)) this.seriesProgress.set(progress.path, progress);
-        if (position > 0) {
-          this.lastProgress = { position, completed: false };
-          this.resumePosition = position;
-        }
+        const position = this.playbackProgress.restore(progress, metadata.duration);
+        if (position > 0) this.resumePosition = position;
         this.loadSource({ time: position, paused: position > 0 });
       },
       error: () => {
@@ -948,7 +920,7 @@ export class VideoComponent implements OnInit, OnDestroy {
       this.player.on('timeupdate', () => {
         this.playerTime = this.player?.currentTime() ?? 0;
         if (this.playbackHeartbeat && Date.now() - this.lastPlaybackReport >= 5000) this.reportPlayback();
-        if (!this.player?.paused() && Date.now() - this.lastProgressAt >= 10000) this.saveProgress();
+        if (!this.player?.paused() && this.playbackProgress.shouldSavePeriodically()) this.saveProgress();
       });
       this.player.on('ratechange', () => {
         const rate = this.player?.playbackRate();
