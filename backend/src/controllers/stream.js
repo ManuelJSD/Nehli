@@ -134,12 +134,12 @@ async function probeVideo({ filename, version }) {
                 (!duration || chapter.start < duration)).sort((a, b) => a.start - b.start);
             const directPlay = ['.mp4', '.m4v'].includes(path.extname(filename).toLowerCase()) &&
                 probe.format?.format_name?.split(',').includes('mp4') &&
-                video.codec_name === 'h264' && video.pix_fmt === 'yuv420p' &&
+                isCompatibleVideo(video) &&
                 !probe.streams.some(stream => stream.codec_type === 'video' && stream !== video) &&
                 audioStreams.length <= 1 && audioStreams.every(stream => stream.codec_name === 'aac' && stream.profile === 'LC');
 
             return {
-                video, audioStreams, subtitleStreams, audios, subtitles, duration, directPlay, chapters,
+                video, streams: probe.streams, audioStreams, subtitleStreams, audios, subtitles, duration, directPlay, chapters,
                 container: probe.format?.format_name,
                 startTime: Number(probe.format?.start_time) || 0,
                 bitmapTimelines: new Map()
@@ -306,17 +306,25 @@ const getVideoMetadata = mediaHandler(async (req, res, file, { audios, subtitles
     res.json({ audios, subtitles, directPlay: directPlay || (Boolean(prepared) && audios.length <= 1), duration, chapters, qualities });
 });
 
+function isCompatibleVideo(video) {
+    return video.codec_name === 'h264' && video.pix_fmt === 'yuv420p';
+}
+
 async function preparationInput(encodedPath) {
     const file = await findVideo(encodedPath);
     const media = await probeVideo(file);
+    // Multiple audio tracks use HLS, so copying also requires safe segment boundaries.
+    const copyVideo = isCompatibleVideo(media.video) &&
+        (media.audioStreams.length <= 1 || Boolean(await remuxPlan(file, media)));
     const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-progress', 'pipe:1',
         '-threads', '1', '-protocol_whitelist', 'file', '-i', file.filename,
-        '-map', '0:' + media.video.index, '-map', '0:a?', '-filter_threads', '1',
+        '-map', '0:' + media.video.index, '-map', '0:a?'];
+    const videoArgs = copyVideo ? ['-c:v', 'copy'] : [
+        '-filter_threads', '1',
         '-vf', "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-        '-c:v', 'libx264', '-threads:v', '1', '-preset', 'ultrafast', '-crf', '22', '-bf', '0',
-        '-force_key_frames', 'expr:gte(t,n_forced*2)', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-ac', '2', '-b:a', '128k', '-movflags', '+faststart'];
-    return { file, media, args };
+        '-c:v', 'libx264', '-threads:v', '2', '-preset', 'ultrafast', '-crf', '22', '-bf', '0',
+        '-force_key_frames', 'expr:gte(t,n_forced*2)', '-pix_fmt', 'yuv420p'];
+    return { file, media, args: args.concat(videoArgs, '-c:a', 'aac', '-ac', '2', '-b:a', '128k', '-movflags', '+faststart') };
 }
 
 const getVideoDuration = mediaHandler((req, res, file, { duration }) => res.json({ duration }));
@@ -420,7 +428,7 @@ const getSubtitle = mediaHandler(async (req, res, file, media) => {
 
 function remuxPlan(file, media, prepared = false) {
     const { video, container, duration, startTime } = media;
-    if (video.codec_name !== 'h264' || video.pix_fmt !== 'yuv420p' || video.has_b_frames !== 0 ||
+    if (!isCompatibleVideo(video) || video.has_b_frames !== 0 ||
         (!prepared && video.field_order !== 'progressive') || video.width > 1920 || video.height > 1080 ||
         !container?.split(',').some(name => name === 'matroska' || name === 'mp4')) return;
 
@@ -582,4 +590,4 @@ const streamVideo = mediaHandler(async (req, res, file, media, next) => {
     if (!res.destroyed) res.end();
 });
 
-module.exports = { streamVideo, getVideoMetadata, getSubtitle, getVideoDuration, getPreview, getPlaylist, getSegment, preparationInput };
+module.exports = { streamVideo, getVideoMetadata, getSubtitle, getVideoDuration, getPreview, getPlaylist, getSegment, preparationInput, findVideo, probeVideo };

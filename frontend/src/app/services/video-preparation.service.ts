@@ -11,6 +11,26 @@ export interface PreparationJob {
   name: string;
   state: PreparationState;
   progress: number;
+  failureReason?: string;
+  canRemoveCopy?: boolean;
+}
+export interface PreparationStorage {
+  freeBytes: number | null;
+  requiredBytes: number;
+  pause: 'low' | 'unavailable' | null;
+  preparedBytes: number | null;
+  preparedCount: number | null;
+}
+export interface PreparedVideoCopy { id: string; category: string; title: string; name: string; size: number; }
+
+export interface PreparationLocation { directory: string; previousDirectories: string[]; }
+export interface WatchedCopyPreview { ids: string[]; bytes: number; total: number; }
+
+export interface ReplacementCheck {
+  state: 'eligible' | 'replaced' | 'restored' | 'blocked' | 'unavailable' | 'busy';
+  reason?: string;
+  audio?: number;
+  subtitles?: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -19,12 +39,32 @@ export class VideoPreparationService {
   private readonly login = inject(LoginService);
   private readonly url = environments.baseURL + '/api/preparation';
 
-  status() { return this.http.get<{ pausedForPlayback: boolean; jobs: PreparationJob[] }>(this.url); }
+  status() { return this.http.get<{ pausedForPlayback: boolean; storage?: PreparationStorage; jobs: PreparationJob[] }>(this.url); }
+  copies() { return this.http.get<PreparedVideoCopy[]>(this.url + '/copies'); }
+  clearHistory() { return this.http.delete<{ removed: number }>(this.url + '/history'); }
   enqueue(category: string, title: string, path?: string) {
     return this.http.post<{ added: number }>(this.url, { category, title, path });
   }
   cancel(id?: string) {
     return this.http.delete<{ cancelled: number }>(id ? this.url + '/' + encodeURIComponent(id) : this.url);
+  }
+  location() { return this.http.get<PreparationLocation>(this.url + '/location'); }
+  saveLocation(directory: string) { return this.http.put<PreparationLocation>(this.url + '/location', { directory }); }
+  watchedCopies() { return this.http.get<WatchedCopyPreview>(this.url + '/copies/watched'); }
+  removeWatchedCopies(ids: string[]) {
+    return this.http.post<{ removed: number; bytes: number; remaining: number }>(this.url + '/copies/watched', { confirmed: true, ids });
+  }
+  currentCopy(path: string) { return this.http.get<{ available: boolean; id?: string }>(this.url + '/current-copy', { params: { path } }); }
+  checkReplacement(id: string) { return this.http.get<ReplacementCheck>(this.url + '/copies/' + encodeURIComponent(id) + '/replacement'); }
+  replaceOriginal(id: string, restore = false) {
+    return this.http.post<ReplacementCheck>(this.url + '/copies/' + encodeURIComponent(id) + (restore ? '/restore' : '/replacement'), { confirmed: true });
+  }
+  removeCopy(id: string) {
+    return this.http.delete<void>(this.url + '/' + encodeURIComponent(id) + '/copy');
+  }
+  retry(id?: string) {
+    const target = id === undefined ? this.url : this.url + '/' + encodeURIComponent(id);
+    return this.http.post<{ added: number }>(target + '/retry', {});
   }
 
   reportPlayback(id: string, playing: boolean, sequence: number): void {

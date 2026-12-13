@@ -199,6 +199,22 @@
           <span *ngIf="malError" role="alert">{{ malError }}</span>
         </div>
 
+        @if (isAdmin && (preparedCopyId || preparedCopyMessage)) {
+          <section class="playback-diagnostic" aria-label="Copia preparada">
+            @if (preparedCopyId) {
+              @if (confirmPreparedCopyRemoval) {
+                <p>¿Eliminar la copia preparada de este episodio? El original seguirá disponible.</p>
+                <button type="button" class="diagnostic-button" [disabled]="preparedCopyBusy" (click)="removePreparedCopy()">Sí, eliminar copia</button>
+                <button type="button" class="diagnostic-button" [disabled]="preparedCopyBusy" (click)="confirmPreparedCopyRemoval = false">Cancelar</button>
+              } @else {
+                <button type="button" class="diagnostic-button" (click)="confirmPreparedCopyRemoval = true">
+                  <i class="pi pi-trash" aria-hidden="true"></i> Eliminar copia preparada
+                </button>
+              }
+            }
+            @if (preparedCopyMessage) { <p role="status">{{ preparedCopyMessage }}</p> }
+          </section>
+        }
         <section *ngIf="isAdmin" class="playback-diagnostic">
           <button class="diagnostic-button" type="button" (click)="toggleDiagnostic()" [attr.aria-expanded]="diagnosticOpen">
             <i class="pi pi-chart-bar" aria-hidden="true"></i> Diagnóstico
