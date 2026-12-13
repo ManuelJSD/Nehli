@@ -22,6 +22,7 @@ Ejecuta `npm ci` desde `backend/` y copia [`.env.example`](.env.example) a `.env
 | `METADATA_CACHE_FOLDER`, `SEGMENT_CACHE_FOLDER` | Cachés de fichas, imágenes y segmentos HLS. Por defecto, `~/.cache/nehli-metadata` y `~/.cache/nehli-segments`. |
 | `METADATA_OVERRIDE_FOLDER` | Fichas y portadas editadas desde Administración. Por defecto, `~/.local/share/nehli/metadata`. Conserva este directorio entre versiones. |
 | `VIDEO_PREPARATION_FOLDER` | Directorio de las copias de vídeo preparadas y su cola. Por defecto, `~/.local/share/nehli/prepared-video`. Si lo cambias, detén el backend y mueve el contenido completo, incluido `queue.json`, antes de arrancarlo. |
+| `LOCAL_MODEL_SETTINGS_FOLDER` | Configuración cifrada del modelo local. Por defecto, `~/.local/share/nehli/local-model`. Conserva `settings.enc` y `key` al trasladar la instalación. |
 | `YOUTUBE_QUEUE_FILE` | Estado e historial de la cola de YouTube. Por defecto, `~/.local/share/nehli/youtube-jobs.json`. El usuario de PM2 necesita escribir en su directorio. |
 
 El usuario del servicio necesita permiso para leer los medios y escribir en las cachés y en el directorio de ediciones. Dale escritura en Música si va a importar o gestionar archivos.
@@ -126,6 +127,25 @@ pm2 logs Nehli-backend --lines 30
 ```
 
 En actualizaciones, ejecuta `pm2 restart Nehli-backend` desde el entorno donde está disponible PM2. Comprueba el catálogo y la reproducción con una cuenta real después de actualizar. Si usas proxy inverso para importar desde YouTube, configura su tiempo de espera para permitir una petición de hasta 15 minutos por pista.
+
+### Versiones reproducibles desde Git
+
+Un push a `master` que supere las pruebas publica un artefacto `nehli-<SHA>` en GitHub Actions. Incluye el paquete `.tar.gz` y su suma SHA-256. Para generarlo localmente desde un commit o una etiqueta, ejecuta `node scripts/build-release.mjs <referencia> release` en la raíz del repositorio. La compilación usa los archivos confirmados en Git y sus lockfiles.
+
+En la Raspberry, conserva el `.env` y los directorios de datos del backend. Usa la instalación ya registrada en PM2. El usuario que despliega necesita escribir en el backend y en el directorio padre de la carpeta web. Si tus rutas difieren, configura `NEHLI_BACKEND_DIR`, `NEHLI_WEB_ROOT`, `NEHLI_PM2_NAME`, `NEHLI_HEALTH_URL` y `NEHLI_WEB_URL` para ese comando.
+
+```bash
+revision='<SHA completo de Git>'
+archivo="nehli-${revision}.tar.gz"
+sha256sum -c "$archivo.sha256"
+tar -xOf "$archivo" deploy-pi.sh > deploy-pi.sh
+bash deploy-pi.sh --stage-only "$archivo" "$revision"
+bash deploy-pi.sh "$archivo" "$revision"
+```
+
+`--stage-only` comprueba el SHA del archivo, prepara las dependencias de producción y valida el código sin cambiar los archivos activos ni reiniciar PM2. Para preparar una prueba en otro volumen, usa `NEHLI_RELEASE_ROOT`. La activación requiere que la carpeta de versiones y el backend estén en el mismo volumen. Conserva respaldos de ambas partes del despliegue.
+
+PM2 inicia la versión del backend y el instalador espera a que `GET /api/health/ready` responda con la revisión esperada y MySQL operativo. Si MySQL falla, el endpoint devuelve 503. Una vez confirmada la salud, el instalador publica el frontend y verifica su página de inicio. Si alguna comprobación falla, restaura la versión anterior.
 
 ### Trakt
 

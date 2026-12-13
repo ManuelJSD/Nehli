@@ -1,14 +1,23 @@
 require('dotenv').config(); // Init 
 process.env.NODE_ENV ||= 'production';
+const fs = require('node:fs');
+const path = require('node:path');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const swaggerUI = require('swagger-ui-express');
 const openApiConfigration = require('./docs/swagger');
-const { dbConnectMySql } = require('./config/mysql');
+const { sequelize, dbConnectMySql, mysqlHealth } = require('./config/mysql');
 
 const app = express();
+let revision;
+try {
+  const commit = fs.readFileSync(path.join(__dirname, '..', 'REVISION'), 'utf8').trim();
+  if (/^[a-f0-9]{40}$/.test(commit)) revision = commit;
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
 
 // ─── Seguridad: CORS con whitelist ───────────────────────────────────────────
 const allowedOrigins = process.env.CORS_ORIGIN
@@ -49,6 +58,12 @@ const globalLimiter = rateLimit({
 
 app.use('/api', globalLimiter);
 
+app.get('/api/health/ready', async (_req, res) => {
+  const ready = await mysqlHealth();
+  res.set('Cache-Control', 'no-store').status(ready ? 200 : 503)
+    .json({ status: ready ? 'ready' : 'unavailable', mysql: ready ? 'up' : 'down', revision });
+});
+
 // ─── Rutas ────────────────────────────────────────────────────────────────────
 app.use('/api', require('./routes'));
 
@@ -59,10 +74,17 @@ app.use('/documentation', swaggerUI.serve, swaggerUI.setup(openApiConfigration))
 const port = process.env.PORT || 3000;
 const host = process.env.HOST || 'localhost';
 
-app.listen(port, host, function (err) {
-  if (err) return console.error(err);
+async function start() {
+  await dbConnectMySql();
+  await new Promise((resolve, reject) => {
+    const server = app.listen(port, host, resolve);
+    server.once('error', reject);
+  });
   console.log(`Servidor escuchando en http://${host}:${port}`);
-});
+}
 
-// ─── Base de datos ────────────────────────────────────────────────────────────
-dbConnectMySql();
+start().catch(async error => {
+  console.error('Nehli no pudo arrancar:', error.code || error.name);
+  process.exitCode = 1;
+  await sequelize.close().catch(() => {});
+});
