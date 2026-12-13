@@ -131,6 +131,21 @@ router.delete('/connection', limit, async (req, res, next) => {
     } catch (error) { next(error); }
 });
 
+router.get('/franchise/:id', limit, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(400);
+    try {
+        if (!mal.clientId()) return res.status(503).json({ message: 'Configura MyAnimeList en Administración.' });
+        const config = mal.oauthConfig();
+        const token = config && await mal.accessToken(config, req.user.id);
+        const franchise = await mal.franchise(id, token);
+        const { recommendationLibrary } = require('../controllers/thumbnail');
+        const { canAccessCategory } = require('../utils/accessPolicy');
+        const matches = await recommendationLibrary(franchise.items, category => canAccessCategory(req, category));
+        res.json({ ...franchise, items: franchise.items.map(item => ({ ...item, ...matches.get(item.id) })) });
+    } catch (error) { providerError(res, error); }
+});
+
 router.get('/details/:id', limit, async (req, res) => {
     const id = Number(req.params.id);
     if (!/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(400);
@@ -167,6 +182,90 @@ router.get('/details/:id/synopsis-es', limit, async (req, res) => {
     } catch {
         res.status(502).json({ message: 'La traducción no está disponible en este momento.' });
     }
+});
+
+const explorationSeasons = ['winter', 'spring', 'summer', 'fall'];
+const explorationCache = new Map();
+
+function explorationSeason(year, season) {
+    const key = year + ':' + season;
+    const cached = explorationCache.get(key);
+    if (cached?.expires > Date.now()) return cached.result;
+    if (explorationCache.size >= 48) explorationCache.delete(explorationCache.keys().next().value);
+    const result = mal.discover({ kind: 'season', year, season });
+    explorationCache.set(key, { result, expires: Date.now() + 15 * 60_000 });
+    void result.catch(() => {
+        if (explorationCache.get(key)?.result === result) explorationCache.delete(key);
+    });
+    return result;
+}
+
+router.post('/explore', limit, async (req, res) => {
+    const { from, to, include = [], exclude = [], match = 'all', formats = [], studio = '',
+        maxEpisodes = 0, maxMinutes = 0, airing = '', list = '', library = false,
+        minScore = 0, sort = 'popular' } = req.body || {};
+    const validTags = values => Array.isArray(values) && values.length <= 100 &&
+        values.every(id => Number.isInteger(id) && id > 0 && id <= 999);
+    const validNumber = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1917 || to < from ||
+        to > new Date().getFullYear() + 2 || to - from > 9 || !validTags(include) || !validTags(exclude) ||
+        !['all', 'any'].includes(match) || !Array.isArray(formats) || formats.length > 6 ||
+        !formats.every(value => ['tv', 'movie', 'ova', 'ona', 'special', 'tv_special'].includes(value)) ||
+        typeof studio !== 'string' || studio.length > 100 || !validNumber(maxEpisodes, 9999) ||
+        !validNumber(maxMinutes, 60000) || !validNumber(minScore, 10) ||
+        !['', 'finished_airing', 'currently_airing', 'not_yet_aired'].includes(airing) ||
+        !(list === '' || list === 'unseen' || list === 'unlisted' || mal.statuses.has(list)) ||
+        typeof library !== 'boolean' || !['popular', 'score', 'score_asc', 'newest'].includes(sort)) {
+        return res.status(400).json({ message: 'Comprueba los filtros. Puedes seleccionar hasta diez años por búsqueda.' });
+    }
+    try {
+        if (!mal.clientId()) return res.status(503).json({ message: 'Configura MyAnimeList en Administración para explorar anime.' });
+        let tracked;
+        {
+            const config = mal.oauthConfig();
+            const token = config && await mal.accessToken(config, req.user.id);
+            if (list && !token) return res.status(409).json({ message: 'Vincula tu cuenta de MyAnimeList en Seguimiento para usar el filtro de lista.' });
+            if (token) tracked = await mal.userAnimeList(token).catch(error => {
+                if (list) throw error;
+            });
+        }
+        const titles = new Map();
+        for (let year = from; year <= to; year++) {
+            const seasons = await Promise.all(explorationSeasons.map(season => explorationSeason(year, season)));
+            for (const { items } of seasons) {
+                for (const item of items) if (!titles.has(item.id)) titles.set(item.id, item);
+            }
+        }
+        const studioQuery = studio.trim().toLowerCase();
+        let items = [...titles.values()].filter(item => {
+            const status = tracked?.get(item.id)?.tracking?.status;
+            const listMatches = !list || (list === 'unseen' ? status !== 'completed' :
+                list === 'unlisted' ? !status : status === list);
+            return listMatches &&
+                (!include.length || (match === 'all' ? include.every(id => item.genreIds.includes(id)) :
+                    include.some(id => item.genreIds.includes(id)))) &&
+                !exclude.some(id => item.genreIds.includes(id)) &&
+                (!formats.length || formats.includes(item.format)) &&
+                (!studioQuery || item.studios.some(name => name.toLowerCase().includes(studioQuery))) &&
+                (!airing || item.airingStatus === airing) &&
+                (!minScore || (item.mean ?? 0) >= minScore) &&
+                (!maxEpisodes || (item.episodes > 0 && item.episodes <= maxEpisodes)) &&
+                (!maxMinutes || (item.episodes > 0 && item.episodeDuration > 0 &&
+                    item.episodes * item.episodeDuration <= maxMinutes * 60));
+        });
+        if (items.length) {
+            const { recommendationLibrary } = require('../controllers/thumbnail');
+            const { canAccessCategory } = require('../utils/accessPolicy');
+            items = items.map(item => ({ ...item, tracking: tracked?.get(item.id)?.tracking ?? null }));
+            const matches = await recommendationLibrary(items, category => canAccessCategory(req, category));
+            if (library) items = items.filter(item => matches.has(item.id));
+            items = items.map(item => ({ ...item, ...matches.get(item.id) }));
+        }
+        items.sort((a, b) => (sort === 'score' ? (b.mean ?? 0) - (a.mean ?? 0) :
+            sort === 'score_asc' ? (a.mean ?? 11) - (b.mean ?? 11) :
+            sort === 'newest' ? Number(b.year) - Number(a.year) : 0) || b.popularity - a.popularity || a.id - b.id);
+        res.json({ items });
+    } catch (error) { providerError(res, error); }
 });
 
 router.get('/discover', limit, async (req, res) => {
@@ -211,13 +310,41 @@ async function withToken(req, res, run) {
     } catch (error) { providerError(res, error); }
 }
 
+router.get('/completed-ids', limit, (req, res) => withToken(req, res, async token => {
+    const list = await mal.userAnimeList(token);
+    return [...list.values()].filter(item => item.tracking?.status === 'completed').map(item => item.id);
+}));
+
 router.get('/list', limit, (req, res) => {
-    const { status, sort = 'list_updated_at', finished } = req.query;
+    const { status, sort = 'list_updated_at', finished, format, minutes, episodes, genre, minScore, library } = req.query;
     const offset = offsetFrom(req.query.offset);
     if ((status !== undefined && !mal.statuses.has(status)) || offset === null ||
-        !['list_updated_at', 'list_score', 'remaining'].includes(sort) ||
+        !['list_updated_at', 'list_score', 'remaining', 'mal_score'].includes(sort) ||
+        (status !== 'plan_to_watch' && [format, minutes, episodes, genre, minScore, library].some(value => value !== undefined)) ||
+        (format !== undefined && (typeof format !== 'string' || format.length > 50 ||
+            !format.split(',').every(value => ['tv', 'movie', 'ova', 'ona', 'special', 'tv_special'].includes(value)))) ||
+        (minutes !== undefined && !['90', '120', '180'].includes(minutes)) ||
+        (episodes !== undefined && episodes !== '13') ||
+        (genre !== undefined && (typeof genre !== 'string' || genre.length > 120 || !/^[1-9]\d{0,2}(?:,[1-9]\d{0,2})*$/.test(genre))) ||
+        (minScore !== undefined && !['6', '7', '8', '9'].includes(minScore)) ||
+        (library !== undefined && library !== 'true') ||
         (finished !== undefined && (finished !== 'true' || status !== 'plan_to_watch'))) return res.sendStatus(400);
-    return withToken(req, res, token => mal.list(status, offset, token, sort, finished === 'true'));
+    return withToken(req, res, async token => {
+        const { recommendationLibrary } = require('../controllers/thumbnail');
+        const { canAccessCategory } = require('../utils/accessPolicy');
+        let matches;
+        const match = async items => {
+            matches = await recommendationLibrary(items, category => canAccessCategory(req, category));
+            return matches;
+        };
+        const page = await mal.list(status, offset, token, sort, finished === 'true', {
+            formats: format?.split(','), minutes: Number(minutes) || 0, episodes: Number(episodes) || 0,
+            genres: genre?.split(',').map(Number), minScore: Number(minScore) || 0,
+            ...(library && { libraryMatches: match })
+        });
+        const local = matches || await match(page.items);
+        return { ...page, items: page.items.map(item => ({ ...item, ...local.get(item.id) })) };
+    });
 });
 
 const progressWrites = new Map();

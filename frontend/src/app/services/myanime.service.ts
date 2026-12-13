@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Observable, catchError, defer, finalize, map, of, shareReplay, tap, throwError, timeout } from 'rxjs';
 import { environments } from 'src/environments/environments';
-import { MalAnime } from './mal.service';
+import { LocalAnimeEpisode, MalAnime } from './mal.service';
 
 export interface AnimeCard {
   id: number;
@@ -11,10 +11,18 @@ export interface AnimeCard {
   year: string;
   episodes: number;
   score: number | null;
+  format?: string;
+  airingStatus?: string;
+  genres?: string[];
+  genreIds?: number[];
+  episodeDuration?: number;
+  inLibrary?: boolean;
+  localEpisodeCount?: number;
+  localEpisode?: LocalAnimeEpisode;
   url: string;
 }
 
-type AnimePage = { data: AnimeCard[]; pagination: { last_visible_page: number } };
+type AnimePage = { data: AnimeCard[]; more: boolean; pagination: { last_visible_page: number } };
 
 @Injectable({ providedIn: 'root' })
 export class MyanimeService {
@@ -25,7 +33,7 @@ export class MyanimeService {
   constructor(private http: HttpClient) {}
 
   obtenerPopulares(): Observable<AnimeCard[]> {
-    return this.discover({ kind: 'popular' }).pipe(map(response => response.data));
+    return this.discover({ kind: 'popular', page: '1' }).pipe(map(response => response.data));
   }
 
   obtenerSeason(temporada: string, anio: number): Observable<AnimeCard[]> {
@@ -73,7 +81,7 @@ export class MyanimeService {
   }
 
   private fetchPage(params: Record<string, string>): Observable<AnimePage> {
-    return this.http.get<{ items: MalAnime[]; pages?: number }>(environments.baseURL + '/api/mal/discover', { params }).pipe(
+    return this.http.get<{ items: MalAnime[]; more?: boolean; pages?: number }>(environments.baseURL + '/api/mal/discover', { params }).pipe(
       timeout(10_000),
       map(result => ({
         data: result.items.map(item => ({
@@ -83,8 +91,13 @@ export class MyanimeService {
           year: item.year,
           episodes: item.episodes,
           score: item.mean,
+          format: item.format,
+          airingStatus: item.airingStatus,
+          genres: params['kind'] === 'season' ? item.genres : undefined,
+          genreIds: item.genreIds,
           url: 'https://myanimelist.net/anime/' + item.id
         })),
+        more: result.more === true,
         pagination: { last_visible_page: result.pages || 1 }
       }))
     );

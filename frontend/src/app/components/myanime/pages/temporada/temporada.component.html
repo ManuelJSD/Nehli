@@ -1,14 +1,72 @@
 <app-anime-discovery [title]="seasonTitle"
-                     [items]="Temporadas" [loading]="isLoading" [error]="isError" [rateLimited]="rateLimited" (reload)="load()">
-  <div animeControls class="anime-controls season-controls">
-    <div class="season-buttons" role="group" aria-label="Temporada">
-      <button type="button" *ngFor="let season of seasons" [attr.aria-pressed]="season.id === selectedSeason"
-              (click)="selectSeason(season.id)">{{ season.label }}</button>
+                     [items]="filteredSeason" [loading]="isLoading" [error]="isError" [rateLimited]="rateLimited" (reload)="load()">
+  <div animeControls class="season-controls">
+    <div class="season-primary">
+      <div class="season-buttons" role="group" aria-label="Temporada">
+        <button type="button" *ngFor="let season of seasons" [attr.aria-pressed]="season.id === selectedSeason"
+                (click)="selectSeason(season.id)">{{ season.label }}</button>
+      </div>
+      <label class="anime-select">Año
+        <select [ngModel]="anioSeleccionado" (ngModelChange)="anioSeleccionado = $event; load()">
+          <option *ngFor="let year of anios" [ngValue]="year">{{ year }}</option>
+        </select>
+      </label>
+      <label class="anime-select season-sort">Ordenar por
+        <select [(ngModel)]="scoreOrder">
+          <option value="popular">Popularidad</option><option value="score">Nota MAL: de mayor a menor</option><option value="score_asc">Nota MAL: de menor a mayor</option>
+        </select>
+      </label>
     </div>
-    <label class="anime-select">Año
-      <select [ngModel]="anioSeleccionado" (ngModelChange)="anioSeleccionado = $event; load()">
-        <option *ngFor="let year of anios" [ngValue]="year">{{ year }}</option>
-      </select>
-    </label>
+    <details class="season-filter-panel">
+      <summary>
+        <i class="pi pi-filter" aria-hidden="true"></i> Filtros
+        <span *ngIf="activeFilters" class="filter-count" [attr.aria-label]="activeFilters + ' filtros activos'">{{ activeFilters }}</span>
+        <i class="pi pi-chevron-down filter-chevron" aria-hidden="true"></i>
+      </summary>
+      <div class="season-filter-fields">
+        <div class="filter-field">
+        <span class="filter-label">Formato</span>
+        <details class="choice-menu" name="season-filter-choices">
+          <summary [attr.aria-label]="'Formato: ' + (formats.length || 'Todos')">{{ formats.length ? formats.length + ' seleccionados' : 'Todos' }}<i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+          <div class="choice-list">
+            @for (option of formatOptions; track option.id) {
+              <label><input type="checkbox" [checked]="formats.includes(option.id)" (change)="toggleChoice(formats, option.id)"> {{ option.name }}</label>
+            }
+          </div>
+        </details>
+        </div>
+        <div class="filter-field">
+        <span class="filter-label">Género o temática</span>
+        <details class="choice-menu" name="season-filter-choices">
+          <summary [attr.aria-label]="'Género o temática: ' + (genres.length || 'Todos')">{{ genres.length ? genres.length + ' seleccionados' : 'Todos' }}<i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+          <div class="choice-list">
+            @for (option of genreOptions; track option.id) {
+              <label><input type="checkbox" [checked]="genres.includes(option.id)" (change)="toggleChoice(genres, option.id)"> {{ option.title }}</label>
+            }
+          </div>
+        </details>
+        </div>
+        <label class="filter-field"><span class="filter-label">Emisión</span>
+          <select [(ngModel)]="airing">
+            <option value="">Todas</option><option value="finished_airing">Terminada</option>
+            <option value="currently_airing">En emisión</option><option value="not_yet_aired">Aún sin estrenar</option>
+          </select>
+        </label>
+        <label class="filter-field"><span class="filter-label">Nota mínima en MAL</span>
+          <select [(ngModel)]="minScore">
+            <option value="">Cualquiera</option><option value="6">6+</option><option value="7">7+</option>
+            <option value="8">8+</option><option value="9">9+</option>
+          </select>
+        </label>
+      </div>
+      <div class="filter-actions season-filter-actions">
+        <button type="button" class="season-watched" [attr.aria-pressed]="hideWatched"
+                [disabled]="watchedLoading" (click)="toggleWatched()">
+          <i class="pi pi-eye-slash" aria-hidden="true"></i> {{ watchedLoading ? 'Consultando MyAnimeList…' : 'Ocultar ya vistos' }}
+        </button>
+        <button *ngIf="activeFilters" type="button" class="filter-reset" (click)="resetFilters()">Limpiar filtros</button>
+      </div>
+      <p *ngIf="watchedMessage" class="season-watched-message" role="status">{{ watchedMessage }}</p>
+    </details>
   </div>
 </app-anime-discovery>

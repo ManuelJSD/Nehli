@@ -339,7 +339,7 @@
   background: linear-gradient(0deg, rgba(5, 8, 16, 0.98), rgba(5, 8, 16, 0.84) 69%, transparent);
 }
 
-:host ::ng-deep .player-hero .video-js.vjs-has-started .vjs-control-bar:focus-within {
+:host ::ng-deep .player-hero .video-js.vjs-has-started .vjs-control-bar:has(:focus-visible) {
   visibility: visible;
   opacity: 1;
   pointer-events: auto;

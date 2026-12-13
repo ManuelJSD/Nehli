@@ -1,7 +1,8 @@
 import { ActivatedRoute } from '@angular/router';
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { exhaustMap, Subscription, takeWhile, timer } from 'rxjs';
-import { MusicAlbum, MusicPlaylist, MusicService, MusicTrack } from '../../services/music.service';
+import { MusicAlbum, MusicArtworkCandidate, MusicPlaylist, MusicService, MusicTrack } from '../../services/music.service';
+import { LoginService } from '../../services/login.service';
 import { MusicPlayerService } from '../../services/music-player.service';
 
 interface MusicFolder {
@@ -50,10 +51,19 @@ export class MusicComponent implements OnInit, OnDestroy {
   pendingTrack?: MusicTrack;
   targetList = '';
   @ViewChild('choosePlaylist', { static: true }) private choosePlaylist!: ElementRef<HTMLDialogElement>;
+  @ViewChild('coverDialog', { static: true }) private coverDialog!: ElementRef<HTMLDialogElement>;
+  coverArtist = '';
+  coverTitle = '';
+  coverIsTrack = false;
+  coverChoices?: MusicArtworkCandidate[];
+  coverBusy = false;
+  coverError = '';
+  private coverAlbumId?: string;
   private readonly collectionRequests = new Subscription();
   private request?: Subscription;
 
-  constructor(public music: MusicService, public player: MusicPlayerService, private route: ActivatedRoute) {}
+  constructor(public music: MusicService, public player: MusicPlayerService, private route: ActivatedRoute,
+              public login: LoginService) {}
 
   ngOnInit(): void {
     this.load();
@@ -72,9 +82,10 @@ export class MusicComponent implements OnInit, OnDestroy {
     this.loading = !quiet;
     this.error = '';
     this.denied = false;
-    this.request = timer(0, 2000).pipe(
+    let first = true;
+    this.request = timer(0, 5000).pipe(
       exhaustMap(() => this.music.catalog()),
-      takeWhile(response => response.scanning, true)
+      takeWhile(response => response.scanning || response.artworkPending === true, true)
     ).subscribe({
       next: response => {
         this.loading = false;
@@ -86,11 +97,12 @@ export class MusicComponent implements OnInit, OnDestroy {
         this.libraryTracks = new Map(this.albums.flatMap(album => album.tracks.map(track => [track.id, track])));
         this.buildFolders();
         const params = this.route.snapshot.queryParamMap;
-        const albumId = params.get('album');
+        const albumId = this.album?.id || (first ? params.get('album') : undefined);
         if (albumId) this.album = this.albums.find(album => album.id === albumId);
         this.linkedTrack = params.get('track') || undefined;
         this.artists = Array.from(new Set(this.albums.map(album => album.artist)));
-        this.filter();
+        this.filter(first && !quiet);
+        first = false;
       },
       error: response => {
         this.loading = this.scanning = false;
@@ -98,6 +110,42 @@ export class MusicComponent implements OnInit, OnDestroy {
         this.error = response.error?.error || 'No se pudo cargar Música.';
       }
     });
+  }
+
+  openCoverSearch(album: MusicAlbum): void {
+    this.coverAlbumId = album.id;
+    this.coverIsTrack = album.tracks.length === 1 && album.title === 'Sin álbum';
+    const track = this.coverIsTrack ? album.tracks[0] : undefined;
+    this.coverArtist = track?.artist || album.artist;
+    this.coverTitle = track?.title || album.title;
+    this.coverChoices = undefined;
+    this.coverError = '';
+    this.coverDialog.nativeElement.showModal();
+  }
+
+  searchCover(): void {
+    const id = this.coverAlbumId;
+    if (this.coverBusy || !id || !this.coverArtist.trim() || !this.coverTitle.trim()) return;
+    this.coverBusy = true;
+    this.coverError = '';
+    this.collectionRequests.add(this.music.searchArtwork(id, this.coverArtist.trim(), this.coverTitle.trim(), this.coverIsTrack).subscribe({
+      next: choices => { this.coverChoices = choices; this.coverBusy = false; },
+      error: () => { this.coverError = 'No se pudo consultar MusicBrainz.'; this.coverBusy = false; }
+    }));
+  }
+
+  chooseCover(choice: MusicArtworkCandidate): void {
+    const id = this.coverAlbumId;
+    if (this.coverBusy || !id) return;
+    this.coverBusy = true;
+    this.coverError = '';
+    this.collectionRequests.add(this.music.selectArtwork(id, choice).subscribe({
+      next: () => { this.coverBusy = false; this.coverDialog.nativeElement.close(); this.load(true); },
+      error: response => {
+        this.coverBusy = false;
+        this.coverError = response.error?.message || 'No se pudo guardar la portada.';
+      }
+    }));
   }
 
   get favoriteTracks(): MusicTrack[] { return this.resolveTracks([...this.favorites]); }
@@ -193,6 +241,7 @@ export class MusicComponent implements OnInit, OnDestroy {
   }
 
   private buildFolders(): void {
+    const previous = this.folderPath.slice(1).map(folder => folder.name);
     const root: MusicFolder = { name: 'Música', folders: new Map(), tracks: [] };
     for (const album of this.albums) {
       for (const track of album.tracks) {
@@ -210,12 +259,19 @@ export class MusicComponent implements OnInit, OnDestroy {
       }
     }
     this.openFolder(root, 0);
+    for (const name of previous) {
+      const folder = this.folderPath.at(-1)?.folders.get(name);
+      if (!folder) break;
+      this.openFolder(folder);
+    }
   }
 
-  filter(): void {
+  filter(resetLimits = true): void {
     const query = this.normalize(this.search);
-    this.resultsLimit = 36;
-    this.trackLimit = 20;
+    if (resetLimits) {
+      this.resultsLimit = 36;
+      this.trackLimit = 20;
+    }
     this.trackResults = [];
     this.results = this.albums.filter(album => {
       if (this.artist && album.artist !== this.artist) return false;

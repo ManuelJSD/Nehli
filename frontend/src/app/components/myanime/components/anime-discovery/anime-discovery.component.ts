@@ -16,7 +16,12 @@ export class AnimeDiscoveryComponent {
   readonly items = input.required<AnimeCard[]>();
   readonly loading = input(false);
   readonly error = input(false);
+  readonly errorMessage = input('');
+  readonly showEmpty = input(true);
   readonly rateLimited = input(false);
+  readonly compare = input(false);
+  readonly selectedIds = input<readonly number[]>([]);
+  readonly compareToggle = output<AnimeCard>();
   readonly reload = output<void>();
   readonly artwork = computed(() => this.loading() || this.error() ? [] : this.items().filter(item => item.cover).slice(0, 3));
 }

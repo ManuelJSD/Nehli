@@ -107,7 +107,7 @@
       <section class="album-detail" aria-labelledby="album-title">
         <div class="art album-art">
           <i class="pi pi-volume-up" aria-hidden="true"></i>
-          <img *ngIf="selected.hasArtwork" [src]="music.artwork(selected.id)" alt="" (error)="selected.hasArtwork = false">
+          <img *ngIf="selected.hasArtwork" [src]="music.artwork(selected.id, selected.artworkVersion)" alt="" (error)="selected.hasArtwork = false">
         </div>
         <div class="album-copy">
           <p>{{ selected.artist }}</p>
@@ -115,6 +115,10 @@
           <p>{{ selected.tracks.length }} {{ selected.tracks.length === 1 ? 'pista' : 'pistas' }}</p>
           <button type="button" class="music-button primary" (click)="player.play(selected)">
             <i class="pi pi-play" aria-hidden="true"></i> Reproducir álbum
+          </button>
+          <button *ngIf="login.isAdmin() && !selected.hasLocalArtwork" type="button" class="music-button cover-search"
+                  (click)="openCoverSearch(selected)">
+            <i class="pi pi-image" aria-hidden="true"></i> Buscar portada
           </button>
         </div>
       </section>
@@ -170,7 +174,7 @@
       <div class="album-grid">
         <button class="album-card" type="button" *ngFor="let entry of results | slice:0:resultsLimit" (click)="album = entry">
           <span class="art"><i class="pi pi-volume-up" aria-hidden="true"></i>
-            <img *ngIf="entry.hasArtwork" [src]="music.artwork(entry.id)" alt="" loading="lazy" (error)="entry.hasArtwork = false">
+            <img *ngIf="entry.hasArtwork" [src]="music.artwork(entry.id, entry.artworkVersion)" alt="" loading="lazy" (error)="entry.hasArtwork = false">
           </span>
           <strong>{{ entry.title }}</strong>
           <small>{{ entry.artist }}</small>
@@ -195,6 +199,34 @@
   <p *ngIf="collectionError" role="alert">{{ collectionError }}</p>
   <button class="music-button" type="button" (click)="choosePlaylist.close()">Cerrar</button>
   <button class="music-button primary" type="button" (click)="addToList()" [disabled]="!targetList || collectionBusy">Añadir</button>
+</dialog>
+
+<dialog #coverDialog class="playlist-dialog cover-dialog" aria-labelledby="cover-dialog-title"
+        (cancel)="coverBusy && $event.preventDefault()">
+  <h2 id="cover-dialog-title">Buscar portada</h2>
+  <form (ngSubmit)="searchCover()">
+    <label>Artista <input name="coverArtist" [(ngModel)]="coverArtist" maxlength="200" required></label>
+    <label>Título <input name="coverTitle" [(ngModel)]="coverTitle" maxlength="200" required></label>
+    <label>Buscar por
+      <select name="coverType" [(ngModel)]="coverIsTrack">
+        <option [ngValue]="false">Álbum</option>
+        <option [ngValue]="true">Canción</option>
+      </select>
+    </label>
+    <button class="music-button primary" type="submit" [disabled]="coverBusy">Buscar en MusicBrainz</button>
+  </form>
+  <p *ngIf="coverBusy" role="status">Consultando portada…</p>
+  <p *ngIf="coverError" role="alert">{{ coverError }}</p>
+  <p *ngIf="coverChoices?.length === 0">No se encontraron coincidencias.</p>
+  <ul class="cover-choices" *ngIf="coverChoices?.length">
+    <li *ngFor="let choice of coverChoices">
+      <button class="music-button cover-choice" type="button" [disabled]="coverBusy" (click)="chooseCover(choice)">
+        <img #preview [src]="music.artworkCandidate(choice)" alt="" loading="lazy" (error)="preview.hidden = true">
+        <span>{{ choice.title }}<small>{{ choice.artist }}</small></span>
+      </button>
+    </li>
+  </ul>
+  <button class="music-button" type="button" [disabled]="coverBusy" (click)="coverDialog.close()">Cerrar</button>
 </dialog>
 
 <ng-template #trackOptions let-track let-label="label" let-listIndex="listIndex">

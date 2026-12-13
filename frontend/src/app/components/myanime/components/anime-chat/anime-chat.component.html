@@ -38,7 +38,7 @@
         <div class="conversation" role="log" aria-label="Conversación de recomendaciones">
           @for (turn of turns(); track $index) {
             <p class="user-message">{{ turn.prompt }}</p>
-            <p class="model-message">{{ turn.reply }}</p>
+            <div class="model-message" [innerHTML]="turn.rendered"></div>
           }
         </div>
       }

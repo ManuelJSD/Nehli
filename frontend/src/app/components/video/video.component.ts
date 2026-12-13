@@ -969,6 +969,9 @@ export class VideoComponent implements OnInit, OnDestroy {
         controlBar: playerControls
       });
       this.player.el().append(this.overlay.nativeElement);
+      const player = this.player;
+      // Video.js restores its inactivity timeout when the pointer leaves the controls.
+      player.getChild('controlBar')?.on('mouseleave', (event: Event) => player.reportUserActivity(event));
       this.player.el().addEventListener('pointerup', this.detectDoubleTap as EventListener);
       const progress = this.player.el().querySelector<HTMLElement>('.vjs-progress-control');
       progress?.addEventListener('pointerdown', event => this.updateSeekPreview(event), true);

@@ -3,11 +3,21 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { Subscription, filter, finalize, map, startWith } from 'rxjs';
+import { Marked } from 'marked';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
 import { AnimeChatItem, MalService } from 'src/app/services/mal.service';
 import { AnimeChatWindowService } from 'src/app/services/anime-chat-window.service';
 import { MusicPlayerService } from 'src/app/services/music-player.service';
 import { AnimeDetailComponent } from '../anime-detail/anime-detail.component';
+
+const escapeMarkup = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const chatMarkdown = new Marked({
+  breaks: true,
+  renderer: {
+    html: token => escapeMarkup(token.raw),
+    image: token => escapeMarkup(token.text)
+  }
+});
 
 @Component({
   selector: 'app-anime-chat',
@@ -38,7 +48,7 @@ export class AnimeChatComponent implements OnDestroy {
   readonly expanded = signal(false);
   readonly error = signal('');
   readonly saveError = signal('');
-  readonly turns = signal<{ prompt: string; reply: string }[]>([]);
+  readonly turns = signal<{ prompt: string; reply: string; rendered: string }[]>([]);
   readonly items = signal<AnimeChatItem[]>([]);
   readonly saving = signal<number | null>(null);
   readonly videoLink = videoLink;
@@ -80,7 +90,8 @@ export class AnimeChatComponent implements OnDestroy {
       this.turns().at(-1)?.reply, this.recommendationStyle === 'variety')
       .pipe(finalize(() => this.busy.set(false))).subscribe({
       next: ({ reply, items }) => {
-        this.turns.update(turns => [...turns.slice(-4), { prompt, reply }]);
+        const rendered = chatMarkdown.parse(reply, { async: false });
+        this.turns.update(turns => [...turns.slice(-4), { prompt, reply, rendered }]);
         this.items.set(items);
         if (items.length) this.recent = items.map(({ id, title }) => ({ id, title: title.slice(0, 250) }));
         for (const item of items) {

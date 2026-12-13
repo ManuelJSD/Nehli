@@ -35,6 +35,31 @@ test('discovery and catalogue lookups use MyAnimeList IDs and metadata', async (
     assert.equal((await mal.discover({ kind: 'genre', genre: 10, page: 1 })).items[0].id, 123);
     assert.equal((await mal.discover({ kind: 'genre', genre: 8, page: 1 })).items.length, 0);
     assert.equal(calls.filter(url => url.pathname === '/v2/anime/ranking').length, 1);
+    await mal.discover({ kind: 'popular', page: 2 });
+    assert.equal(calls.at(-1).pathname, '/v2/anime/ranking');
+    assert.equal(calls.at(-1).searchParams.get('limit'), '24');
+    assert.equal(calls.at(-1).searchParams.get('offset'), '24');
+});
+
+test('seasonal discovery follows pagination and keeps unique titles in popularity order', async () => {
+    const offsets = [];
+    const items = ids => ids.map(id => ({ node: { id, title: 'Anime ' + id } }));
+    const mal = loadModule('../utils/mal', { '../models/malConnection': {}, '../config/mysql': {}, './malSettings': { read: () => ({ id: 'fixture' }) } }, {
+        process: { env: { MAL_CLIENT_ID: 'fixture' } },
+        async fetch(url) {
+            assert.equal(url.pathname, '/v2/anime/season/2024/winter');
+            assert.equal(url.searchParams.get('limit'), '500');
+            const offset = Number(url.searchParams.get('offset'));
+            offsets.push(offset);
+            return offset === 0
+                ? Response.json({ data: items([10, 4]), paging: { next: 'https://api.myanimelist.net/v2/anime/season/2024/winter?offset=2' } })
+                : Response.json({ data: items([4, 7]) });
+        }
+    });
+    const result = await mal.discover({ kind: 'season', year: 2024, season: 'winter' });
+    assert.deepEqual(offsets, [0, 2]);
+    assert.deepEqual(Array.from(result.items, item => item.id), [10, 4, 7]);
+    assert.equal(result.more, false);
 });
 
 test('Para ti explains recommendations and only shows unwatched sequels', async () => {

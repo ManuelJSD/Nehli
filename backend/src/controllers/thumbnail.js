@@ -632,11 +632,17 @@ async function localAnimeLinks(pending, canAccess, includeLibrary = false) {
                 const match = await localMalMatch(category, title).catch(() => undefined);
                 const id = match?.id;
                 if (!pending.has(id)) return;
-                const file = localEpisode(entry, pending.get(id), match?.season);
+                const number = pending.get(id);
+                const episodes = includeLibrary ? numberedEpisodes(entry, match?.season) : [];
+                const matching = episodes.filter(item => item.number === number);
+                const file = includeLibrary ? (matching.length === 1 ? matching[0].file : undefined) :
+                    localEpisode(entry, number, match?.season);
                 const link = file && { category, title, name: file.name, relPath: file.relPath, number: pending.get(id) };
                 if (includeLibrary) {
                     if (!link && !firstVideo(entry)) return;
-                    matches.set(id, { inLibrary: true, localEpisode: matches.has(id) ? undefined : link });
+                    const prior = matches.get(id);
+                    const localEpisodeNumbers = new Set([...(prior?.localEpisodeNumbers || []), ...episodes.map(item => item.number)]);
+                    matches.set(id, { inLibrary: true, localEpisode: prior ? undefined : link, localEpisodeNumbers });
                 } else {
                     matches.set(id, matches.has(id) ? undefined : link);
                 }
@@ -653,7 +659,11 @@ function calendarEpisodes(entries, canAccess) {
 }
 
 function recommendationLibrary(entries, canAccess) {
-    return localAnimeLinks(new Map(entries.map(item => [item.id, (item.tracking?.episodes ?? 0) + 1])), canAccess, true);
+    return localAnimeLinks(new Map(entries.map(item => {
+        const watched = item.tracking?.episodes ?? 0;
+        return [item.id, item.tracking?.status === 'completed' || (item.episodes && watched >= item.episodes) ? 0 : watched + 1];
+    })), canAccess, true).then(matches => new Map([...matches].map(([id, { localEpisodeNumbers, ...match }]) =>
+        [id, { ...match, localEpisodeCount: localEpisodeNumbers.size }])));
 }
 
 async function reviewTitle(category, title) {
