@@ -12,6 +12,7 @@ import { findPreferredTrack, trackPreference, TrackPreferences } from 'src/app/i
 import { TrackPreferencesService } from 'src/app/services/track-preferences.service';
 import { PlaybackDiagnostic, VideoService } from 'src/app/services/video.service';
 import { PlaybackProgress } from './playback-progress';
+import { PlaybackActivity } from './playback-activity';
 import { WatchProgressService } from 'src/app/services/watch-progress.service';
 import { ViewingService } from 'src/app/services/viewing.service';
 import { VideoPreparationService } from 'src/app/services/video-preparation.service';
@@ -80,11 +81,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   private readonly playbackProgress: PlaybackProgress;
   get seriesProgress() { return this.playbackProgress.episodes; }
   private seriesRequest?: Subscription;
-  private readonly playbackId = Array.from(crypto.getRandomValues(new Uint8Array(16)),
-    byte => byte.toString(16).padStart(2, '0')).join('');
-  private playbackSequence = 0;
-  private lastPlaybackReport = 0;
-  private playbackHeartbeat?: ReturnType<typeof setInterval>;
+  private readonly playbackActivity: PlaybackActivity;
   get matchingEpisodes(): TreeNode[] {
     const query = this.episodeQuery.trim().toLocaleLowerCase('es');
     return this.episodes.filter(node => (node.data?.name || node.label || '').toLocaleLowerCase('es').includes(query));
@@ -389,6 +386,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, private trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, private preparation: VideoPreparationService, private trakt: TraktService) {
     this.playbackProgress = new PlaybackProgress(this.progress);
+    this.playbackActivity = new PlaybackActivity(this.preparation);
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
     this.video = this.route.snapshot.params['video'];
@@ -431,7 +429,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.focusRequest?.unsubscribe();
-    this.stopPlaybackReport();
+    this.playbackActivity.stop();
     this.cancelCountdown();
     this.hideSeekPreview();
     clearTimeout(this.gestureTimer);
@@ -638,32 +636,12 @@ export class VideoComponent implements OnInit, OnDestroy {
   @HostListener('window:pagehide')
   releasePlayback(): void {
     this.saveProgress();
-    this.stopPlaybackReport();
+    this.playbackActivity.stop();
   }
 
   @HostListener('window:pageshow')
   restorePlaybackReport(): void {
-    if (this.player && !this.player.paused() && !this.player.ended()) this.startPlaybackReport();
-  }
-
-  private reportPlayback(): void {
-    this.lastPlaybackReport = Date.now();
-    this.preparation.reportPlayback(this.playbackId, true, ++this.playbackSequence);
-  }
-
-  private startPlaybackReport(): void {
-    if (this.playbackHeartbeat) return;
-    this.reportPlayback();
-    this.playbackHeartbeat = setInterval(() => {
-      if (Date.now() - this.lastPlaybackReport >= 5000) this.reportPlayback();
-    }, 5000);
-  }
-
-  private stopPlaybackReport(): void {
-    if (!this.playbackHeartbeat) return;
-    clearInterval(this.playbackHeartbeat);
-    this.playbackHeartbeat = undefined;
-    this.preparation.reportPlayback(this.playbackId, false, ++this.playbackSequence);
+    if (this.player && !this.player.paused() && !this.player.ended()) this.playbackActivity.start();
   }
 
   saveProgress(): void {
@@ -897,7 +875,7 @@ export class VideoComponent implements OnInit, OnDestroy {
         if ((event as PointerEvent).pointerType === 'touch') this.hideSeekPreview();
       }, true);
       this.player.on('error', () => {
-        this.stopPlaybackReport();
+        this.playbackActivity.stop();
         this.loadingVideo = false;
         this.playbackError = this.quality === 'automatic' ? 'No se pudo reproducir el vídeo.'
           : 'No se pudo cargar esta calidad. Prueba la opción automática.';
@@ -909,17 +887,17 @@ export class VideoComponent implements OnInit, OnDestroy {
           if (this.diagnosticOpen) this.refreshDiagnostic();
         }
       });
-      this.player.on('pause', () => { this.stopPlaybackReport(); this.saveProgress(); });
-      this.player.on('ended', () => { this.stopPlaybackReport(); this.episodeEnded(); });
+      this.player.on('pause', () => { this.playbackActivity.stop(); this.saveProgress(); });
+      this.player.on('ended', () => { this.playbackActivity.stop(); this.episodeEnded(); });
       this.player.on('play', () => {
-        this.startPlaybackReport();
+        this.playbackActivity.start();
         this.resumePosition = undefined;
         this.dismissNextEpisode();
       });
       this.player.on('seeked', () => this.saveProgress());
       this.player.on('timeupdate', () => {
         this.playerTime = this.player?.currentTime() ?? 0;
-        if (this.playbackHeartbeat && Date.now() - this.lastPlaybackReport >= 5000) this.reportPlayback();
+        this.playbackActivity.refresh();
         if (!this.player?.paused() && this.playbackProgress.shouldSavePeriodically()) this.saveProgress();
       });
       this.player.on('ratechange', () => {
