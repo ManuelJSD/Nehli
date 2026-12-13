@@ -19,7 +19,7 @@ import { ViewingService } from 'src/app/services/viewing.service';
 import { VideoPreparationService } from 'src/app/services/video-preparation.service';
 import { AnimePlaybackEpisode, MalService } from 'src/app/services/mal.service';
 import { exactTraktMatch, traktEpisode, traktKind, traktQuery, watchedOnTrakt, TraktEpisode, TraktService, TraktTitle } from 'src/app/services/trakt.service';
-import { environments } from 'src/environments/environments';
+import { streamUrl, videoSource } from './video-source';
 
 interface TreeNode {
   key: string;
@@ -128,7 +128,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     selected: () => this.selectedSubtitle(),
     episodePath: () => this.videoRelPath,
     player: () => this.pendingPlayback ? undefined : this.player,
-    url: query => this.streamUrl('subtitle', query)
+    url: query => streamUrl('subtitle', query)
   });
 
   get subtitleStatus(): string { return this.subtitlePlayback.subtitleStatus; }
@@ -814,13 +814,6 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private loadSource(playback: { time: number; paused: boolean }): void {
     this.hideSeekPreview();
-    const subtitle = this.selectedSubtitle();
-    const useHls = this.metadata?.duration && (!this.metadata.directPlay || subtitle?.image || this.quality !== 'automatic');
-    const query = new URLSearchParams({ path: this.videoRelPath });
-    if (this.currentAudioIndex !== undefined) query.set('audio', String(this.currentAudioIndex));
-    if (subtitle?.image) query.set('subtitle', String(subtitle.index));
-    if (this.quality !== 'automatic') query.set('quality', this.quality);
-
     if (!this.player) {
       // VHS otherwise starts at a 30-second goal and ramps up to its default 60-second cap.
       const { Vhs } = videojs as typeof videojs & { Vhs?: { GOAL_BUFFER_LENGTH: number } };
@@ -905,15 +898,16 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (this.isAdmin) {
       this.diagnosticId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
         byte.toString(16).padStart(2, '0')).join('');
-      query.set('diagnostic', this.diagnosticId);
       this.diagnosticStarted = performance.now();
     }
-    const source = {
-      src: this.streamUrl(useHls ? 'playlist' : 'play', query),
-      type: useHls ? 'application/x-mpegURL' : 'video/mp4',
-      withCredentials: true
-    };
-    player.src(source);
+    player.src(videoSource({
+      path: this.videoRelPath,
+      metadata: this.metadata,
+      audio: this.currentAudioIndex,
+      subtitle: this.selectedSubtitle(),
+      quality: this.quality,
+      diagnostic: this.isAdmin ? this.diagnosticId : undefined
+    }));
     void this.subtitlePlayback.loadSubtitle();
   }
 
@@ -921,9 +915,5 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (this.onSourceReady) this.player?.off('loadedmetadata', this.onSourceReady);
     this.onSourceReady = undefined;
     this.pendingPlayback = undefined;
-  }
-
-  private streamUrl(endpoint: string, query: URLSearchParams): string {
-    return environments.baseURL + '/api/stream/' + endpoint + '?' + query;
   }
 }
