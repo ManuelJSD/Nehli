@@ -121,13 +121,13 @@ async function loadPoster(key) {
     });
 }
 
-function discoverTitles({ type, chart, page, clientId, query = '' }) {
-    const key = JSON.stringify([type, query || chart, Boolean(query), page, clientId]);
+function discoverTitles({ type, chart, page, clientId, query = '', filters = {}, limit = discoveryLimit }) {
+    const key = JSON.stringify([type, query || chart, Boolean(query), page, clientId, filters, limit]);
     const cached = discoveryCache.get(key);
     if (cached && cached.expires > Date.now()) return cached.request;
     const request = (async () => {
         const url = new URL(query ? `/search/${type}` : `/${type}s/${chart}`, 'https://api.trakt.tv');
-        url.search = new URLSearchParams({ page: String(page), limit: String(discoveryLimit), extended: 'full', ...(query && { query }) });
+        url.search = new URLSearchParams({ page: String(page), limit: String(limit), extended: 'full', ...filters, ...(query && { query }) });
         const response = await fetch(url, {
             headers: { Accept: 'application/json', 'User-Agent': 'Nehli/1.0', 'trakt-api-key': clientId, 'trakt-api-version': '2' },
             redirect: 'error',
@@ -152,8 +152,9 @@ function discoverTitles({ type, chart, page, clientId, query = '' }) {
             });
         }
         const pageCount = Number(response.headers.get('x-pagination-page-count'));
-        const more = Number.isSafeInteger(pageCount) && pageCount > 0 ? page < pageCount : rows.length === discoveryLimit;
-        return { items: [...items.values()], more };
+        const more = Number.isSafeInteger(pageCount) && pageCount > 0 ? page < pageCount : rows.length === limit;
+        const total = Number(response.headers.get('x-pagination-item-count'));
+        return { items: [...items.values()], more, total: total > 0 ? total : undefined };
     })().catch(error => {
         if (discoveryCache.get(key)?.request === request) discoveryCache.delete(key);
         throw error;
@@ -164,4 +165,18 @@ function discoverTitles({ type, chart, page, clientId, query = '' }) {
     return request;
 }
 
-module.exports = { searchTitles, discoverTitles, loadPoster, mediaPoster };
+async function discoverAllTitles(options) {
+    const limit = 100;
+    const maxPages = 10;
+    const items = new Map();
+    for (let page = 1; page <= maxPages; page++) {
+        const batch = await discoverTitles({ ...options, page, limit });
+        if (batch.total > limit * maxPages || (page === maxPages && batch.more)) {
+            return { items: [], more: false, tooBroad: true };
+        }
+        for (const item of batch.items) if (!items.has(item.id)) items.set(item.id, item);
+        if (!batch.more) return { items: [...items.values()], more: false };
+    }
+}
+
+module.exports = { searchTitles, discoverTitles, discoverAllTitles, loadPoster, mediaPoster };

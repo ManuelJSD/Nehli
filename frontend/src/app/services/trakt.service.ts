@@ -113,9 +113,9 @@ export class TraktService {
   calendar(type: TraktKind, start: string) {
     return this.http.get<{ items: TraktCalendarItem[] }>(this.url + '/calendar/' + type, { params: { start } });
   }
-  discover(type: TraktKind, chart: TraktChart, page: number, query = '') {
-    return this.http.get<{ items: TraktDiscoveryTitle[]; more: boolean }>(this.url + '/discover',
-      { params: { type, chart, page, ...(query && { query }) } });
+  discover(type: TraktKind, chart: TraktChart, page: number, query = '', filters: Record<string, string | number> = {}) {
+    return this.http.get<{ items: TraktDiscoveryTitle[]; more: boolean; tooBroad?: boolean }>(this.url + '/discover',
+      { params: { type, chart, page, ...filters, ...(query && { query }) } });
   }
   tracking(section: TraktTrackingSection, page: number) {
     return this.http.get<{ items: TraktTrackingItem[]; pages: number }>(this.url + '/tracking/' + section, { params: { page } });
