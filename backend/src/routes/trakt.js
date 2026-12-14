@@ -107,13 +107,13 @@ async function traktRequest(config, token, path, body) {
 }
 
 router.get('/discover', writes, async (req, res) => {
-    const { type, chart, page = '1' } = req.query;
-    if (!['movie', 'show'].includes(type) || !['popular', 'trending'].includes(chart) ||
+    const { type, chart, page = '1', query = '' } = req.query;
+    if (typeof query !== 'string' || query.length > 120 || !['movie', 'show'].includes(type) || !['popular', 'trending'].includes(chart) ||
         typeof page !== 'string' || !/^\d{1,6}$/.test(page) || !positiveInteger(+page)) return res.sendStatus(400);
     const clientId = process.env.TRAKT_CLIENT_ID?.trim();
     if (!clientId) return res.status(503).json({ message: 'Trakt aún no está configurado.' });
     try {
-        res.json(await discoverTitles({ type, chart, page: +page, clientId }));
+        res.json(await discoverTitles({ type, chart, page: +page, clientId, query: query.trim() }));
     } catch (error) {
         if (error.status === 429) {
             if (/^\d+$/.test(error.retryAfter)) res.set('Retry-After', error.retryAfter);

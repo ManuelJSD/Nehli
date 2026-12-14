@@ -59,3 +59,65 @@
 .detail-copy { flex: 1 1 15rem; min-width: 0; overflow-wrap: anywhere; }
 .detail-copy h2 { margin: 0 0 .45rem; }
 .detail-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+
+.explorer-tools, .saved-views, .compare-panel {
+  margin-block-end: 1.15rem;
+  padding: clamp(.85rem, 2vw, 1.25rem);
+  border: 1px solid #2c405d;
+  border-radius: .85rem;
+  background: #111b2b;
+}
+.discovery-nav, .filter-actions, .view-list, .title-search > div, .results-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.discovery-controls {
+  padding-block-end: .85rem;
+  border-bottom: 1px solid #293a52;
+}
+.title-search { display: grid; gap: .35rem; margin-block: .8rem; }
+.title-search label, .filter-grid label { color: #b7c8e3; font-size: .85rem; }
+.title-search input { flex: 1 1 13rem; }
+.title-search input, .filter-grid :is(input, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.65rem;
+  padding: .5rem .7rem;
+  border: 1px solid #405474;
+  border-radius: .5rem;
+  background: #17273e;
+  color: #eef4ff;
+  font: inherit;
+}
+.title-search input:focus-visible, .filter-grid :is(input, select):focus-visible {
+  outline: 2px solid #a9cbff;
+  outline-offset: -2px;
+}
+.discovery-filters summary, .saved-views summary { cursor: pointer; color: #e4efff; }
+.saved-views summary span, .results-heading span { color: #b7c8e3; font-size: .85rem; }
+.filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .75rem;
+  margin-block: .85rem;
+}
+.filter-grid label { display: grid; gap: .35rem; min-width: 0; align-content: end; }
+.filter-actions { justify-content: space-between; }
+.view-list, .compare-panel ul { margin: 0; padding: 0; list-style: none; }
+.view-list li { display: flex; gap: .25rem; max-width: 100%; }
+.view-list li button:first-child { overflow-wrap: anywhere; min-width: 0; }
+.compare-panel h2, .results-heading h2 { margin: 0; font-size: clamp(1.3rem, 4vw, 1.7rem); }
+.compare-panel ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .65rem; margin-block-start: .7rem; }
+.compare-panel li { display: grid; gap: .5rem; padding: .7rem; border-radius: .5rem; background: #172337; overflow-wrap: anywhere; }
+.compare-panel li button { justify-self: start; }
+.results-heading { justify-content: space-between; margin-block: 1rem .7rem; }
+.card-genres { gap: .25rem .4rem; font-size: .75rem; }
+.card-copy .play { margin-block-start: auto; }
+@media (max-width: 520px) {
+  .discovery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .card-copy { padding: .6rem; }
+  .card-details .card-title { padding: .6rem .6rem 0; }
+  .discovery-nav .action { padding-inline: .55rem; }
+}

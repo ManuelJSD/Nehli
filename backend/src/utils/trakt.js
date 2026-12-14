@@ -121,13 +121,13 @@ async function loadPoster(key) {
     });
 }
 
-function discoverTitles({ type, chart, page, clientId }) {
-    const key = JSON.stringify([type, chart, page, clientId]);
+function discoverTitles({ type, chart, page, clientId, query = '' }) {
+    const key = JSON.stringify([type, query || chart, Boolean(query), page, clientId]);
     const cached = discoveryCache.get(key);
     if (cached && cached.expires > Date.now()) return cached.request;
     const request = (async () => {
-        const url = new URL(`/${type}s/${chart}`, 'https://api.trakt.tv');
-        url.search = new URLSearchParams({ page: String(page), limit: String(discoveryLimit), extended: 'full' });
+        const url = new URL(query ? `/search/${type}` : `/${type}s/${chart}`, 'https://api.trakt.tv');
+        url.search = new URLSearchParams({ page: String(page), limit: String(discoveryLimit), extended: 'full', ...(query && { query }) });
         const response = await fetch(url, {
             headers: { Accept: 'application/json', 'User-Agent': 'Nehli/1.0', 'trakt-api-key': clientId, 'trakt-api-version': '2' },
             redirect: 'error',
@@ -138,7 +138,7 @@ function discoverTitles({ type, chart, page, clientId }) {
         if (!Array.isArray(rows)) throw new TraktError(502);
         const items = new Map();
         for (const row of rows) {
-            const title = chart === 'trending' ? row?.[type] : row;
+            const title = query || chart === 'trending' ? row?.[type] : row;
             const id = title?.ids?.trakt;
             if (!Number.isSafeInteger(id) || id < 1 || typeof title.title !== 'string' || items.has(id)) continue;
             items.set(id, {
@@ -146,6 +146,8 @@ function discoverTitles({ type, chart, page, clientId }) {
                 overview: typeof title.overview === 'string' ? title.overview : '',
                 rating: Number.isFinite(title.rating) && title.rating > 0 ? title.rating : null,
                 runtime: Number.isInteger(title.runtime) && title.runtime > 0 ? title.runtime : null,
+                genres: Array.isArray(title.genres) ? [...new Set(title.genres.filter(genre => typeof genre === 'string'))] : [],
+                status: typeof title.status === 'string' ? title.status : null,
                 poster: mediaPoster(title, type)
             });
         }

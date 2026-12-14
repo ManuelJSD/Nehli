@@ -2,21 +2,124 @@
   <header>
     <div>
       <h1 id="trakt-discovery-heading">Descubrir</h1>
-      <p>Cine y series en Trakt</p>
+      <p>Explorar cine y series en Trakt</p>
     </div>
-    <a class="action" routerLink="/cine-y-series/seguimiento"><i class="pi pi-list-check" aria-hidden="true"></i> Seguimiento</a>
+    <nav class="discovery-nav" aria-label="Cine y series">
+      <a class="action" routerLink="/cine-y-series/seguimiento"><i class="pi pi-list-check" aria-hidden="true"></i> Seguimiento</a>
+      <a class="action" routerLink="/cine-y-series/calendario"><i class="pi pi-calendar" aria-hidden="true"></i> Calendario</a>
+      <a class="action" routerLink="/cine-y-series/estadisticas"><i class="pi pi-chart-bar" aria-hidden="true"></i> Estadísticas</a>
+    </nav>
   </header>
 
+  <section class="explorer-tools" aria-label="Búsqueda y filtros">
   <div class="discovery-controls">
     <div class="filters" role="group" aria-label="Tipo de título">
       <button class="action" type="button" [attr.aria-pressed]="type === 'movie'" (click)="select('movie', chart)">Películas</button>
       <button class="action" type="button" [attr.aria-pressed]="type === 'show'" (click)="select('show', chart)">Series</button>
     </div>
     <div class="filters" role="group" aria-label="Ranking de Trakt">
-      <button class="action" type="button" [attr.aria-pressed]="chart === 'popular'" (click)="select(type, 'popular')">Populares</button>
-      <button class="action" type="button" [attr.aria-pressed]="chart === 'trending'" (click)="select(type, 'trending')">En tendencia</button>
+      <button class="action" type="button" [attr.aria-pressed]="!activeQuery && chart === 'popular'" (click)="select(type, 'popular')">Populares</button>
+      <button class="action" type="button" [attr.aria-pressed]="!activeQuery && chart === 'trending'" (click)="select(type, 'trending')">En tendencia</button>
     </div>
   </div>
+
+  <form class="title-search" (ngSubmit)="search()">
+    <label for="trakt-title-search">Buscar por título</label>
+    <div>
+      <input id="trakt-title-search" name="query" type="search" maxlength="120" [(ngModel)]="query"
+             [placeholder]="type === 'movie' ? 'Buscar películas en Trakt' : 'Buscar series en Trakt'">
+      <button class="action play" type="submit"><i class="pi pi-search" aria-hidden="true"></i> Buscar</button>
+    </div>
+  </form>
+
+  <details class="discovery-filters" open>
+    <summary><i class="pi pi-filter" aria-hidden="true"></i> Filtros</summary>
+    <div class="filter-grid">
+      <label>Género
+        <select [(ngModel)]="filters.genre">
+          <option value="">Todos</option>
+          @for (genre of genreOptions; track genre) { <option [value]="genre">{{ genreName(genre) }}</option> }
+        </select>
+      </label>
+      <label>Desde <input type="number" min="1870" [(ngModel)]="filters.from" placeholder="Año"></label>
+      <label>Hasta <input type="number" min="1870" [(ngModel)]="filters.to" placeholder="Año"></label>
+      <label>Nota mínima <input type="number" min="0" max="10" step=".1" [(ngModel)]="filters.score" placeholder="De 0 a 10"></label>
+      <label>{{ type === 'movie' ? 'Duración máxima (min)' : 'Minutos por episodio' }}
+        <input type="number" min="1" [(ngModel)]="filters.minutes" placeholder="Sin límite">
+      </label>
+      @if (type === 'show') {
+        <label>Estado
+          <select [(ngModel)]="filters.status">
+            <option value="">Todos</option>
+            <option value="returning series">En emisión</option>
+            <option value="ended">Terminada</option>
+            <option value="canceled">Cancelada</option>
+            <option value="in production">En producción</option>
+          </select>
+        </label>
+      }
+      <label>Ordenar por
+        <select [(ngModel)]="filters.sort">
+          <option value="ranking">Orden de Trakt</option>
+          <option value="score">Mejor puntuación</option>
+          <option value="recent">Más recientes</option>
+          <option value="runtime">Menor duración</option>
+          <option value="title">Título de A a Z</option>
+        </select>
+      </label>
+    </div>
+    <div class="filter-actions">
+      <button class="action" type="button" [attr.aria-pressed]="filters.inLibrary" (click)="filters.inLibrary = !filters.inLibrary">
+        <i class="pi pi-folder" aria-hidden="true"></i> En mi biblioteca
+      </button>
+      <button class="action" type="button" (click)="clearFilters()">Limpiar filtros</button>
+    </div>
+    @if (filterError) { <p role="alert">{{ filterError }}</p> }
+  </details>
+  </section>
+
+  <details class="saved-views">
+    <summary><i class="pi pi-bookmark" aria-hidden="true"></i> Vistas guardadas <span>{{ views.length }}</span></summary>
+    <form class="title-search" (ngSubmit)="saveView()">
+      <label for="trakt-view-name">Nombre de la vista</label>
+      <div>
+        <input id="trakt-view-name" name="viewName" [(ngModel)]="viewName" maxlength="60">
+        <button class="action" type="submit" [disabled]="!viewName.trim() || !!filterError">Guardar vista</button>
+      </div>
+    </form>
+    @if (viewError) { <p role="alert">{{ viewError }}</p> }
+    <ul class="view-list">
+      @for (view of views; track view.name) {
+        <li>
+          <button class="action" type="button" (click)="openView(view)">{{ view.name }}</button>
+          <button class="action" type="button" (click)="removeView(view)" [attr.aria-label]="'Eliminar vista ' + view.name">
+            <i class="pi pi-times" aria-hidden="true"></i>
+          </button>
+        </li>
+      }
+    </ul>
+  </details>
+
+  @if (compared.length) {
+    <section class="compare-panel" aria-label="Comparar títulos">
+      <h2>Comparar títulos</h2>
+      <ul>
+        @for (item of compared; track titleKey(item)) {
+          <li>
+            <strong>{{ item.title }}</strong>
+            <p class="facts">
+              @if (item.year) { <span>{{ item.year }}</span> }
+              @if (item.rating !== null) { <span>{{ item.rating | number:'1.1-1' }}/10</span> }
+              @if (item.runtime) { <span>{{ item.runtime }} min{{ item.type === 'show' ? ' por episodio' : '' }}</span> }
+              @if (item.status) { <span>{{ statusName(item.status) }}</span> }
+            </p>
+            <p class="facts">@for (genre of item.genres ?? []; track genre) { <span>{{ genreName(genre) }}</span> }</p>
+            <button type="button" class="action" (click)="toggleComparison(item)" [attr.aria-label]="'Quitar ' + item.title + ' de la comparación'">Quitar</button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
 
   @if (catalogError) {
     <div class="notice" role="status">
@@ -30,9 +133,14 @@
     <p role="alert">{{ error }}</p>
     <button class="action" type="button" (click)="load()">Reintentar</button>
   } @else {
-    @if (items.length) {
+    @let results = visibleItems;
+    <div class="results-heading">
+      <h2>{{ activeQuery ? 'Resultados de «' + activeQuery + '»' : chart === 'popular' ? 'Populares' : 'En tendencia' }}</h2>
+      <span role="status">{{ results.length }} de {{ items.length }} títulos cargados</span>
+    </div>
+    @if (results.length) {
       <ul class="discovery-grid">
-        @for (item of items; track item.id) {
+        @for (item of results; track item.id) {
           <li>
             <button type="button" class="card-details" aria-haspopup="dialog"
                     [attr.aria-label]="'Ver ficha de ' + item.title" (click)="selected = item; detail.showModal()">
@@ -52,6 +160,9 @@
                   <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}/10</span>
                 }
               </p>
+              @if (item.genres?.length) {
+                <p class="facts card-genres">@for (genre of (item.genres ?? []).slice(0, 3); track genre) { <span>{{ genreName(genre) }}</span> }</p>
+              }
               @if (links.get(item.id); as link) {
                 <a class="action play" [routerLink]="link.url" [queryParams]="link.params"
                    [attr.aria-label]="'Reproducir ' + item.title + ' en Nehli'">
@@ -63,14 +174,15 @@
         }
       </ul>
     } @else {
-      <p>No hay títulos para esta selección.</p>
+      <p>Ningún título cargado coincide. Puedes cambiar los filtros o cargar más resultados.</p>
     }
-    @if (page > 1 || more) {
-      <nav class="pagination" aria-label="Páginas de Descubrir">
-        <button class="action" type="button" [disabled]="page <= 1" (click)="load(page - 1)">Anterior</button>
-        <span>Página {{ page }}</span>
-        <button class="action" type="button" [disabled]="!more" (click)="load(page + 1)">Siguiente</button>
-      </nav>
+    @if (moreError) { <p role="alert">{{ moreError }}</p> }
+    @if (more) {
+      <div class="pagination">
+        <button class="action" type="button" [disabled]="loadingMore" (click)="load(page + 1)">
+          {{ loadingMore ? 'Cargando…' : moreError ? 'Reintentar' : 'Cargar más títulos' }}
+        </button>
+      </div>
     }
   }
 </section>
@@ -95,6 +207,10 @@
             <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}/10 en Trakt</span>
           }
         </p>
+        <p class="facts">
+          @for (genre of item.genres ?? []; track genre) { <span>{{ genreName(genre) }}</span> }
+          @if (item.status) { <span>{{ statusName(item.status) }}</span> }
+        </p>
         <p>{{ item.overview || 'Trakt no ofrece una sinopsis para este título.' }}</p>
         <div class="detail-actions">
           @if (links.get(item.id); as link) {
@@ -102,6 +218,10 @@
               <i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli
             </a>
           }
+          <button class="action" type="button" [attr.aria-pressed]="isCompared(item)"
+                  [disabled]="compared.length >= 3 && !isCompared(item)" (click)="toggleComparison(item)">
+            {{ isCompared(item) ? 'En comparación' : 'Comparar' }}
+          </button>
           <a class="action" [href]="traktPage(item)" target="_blank" rel="noopener noreferrer">
             Ver en Trakt <i class="pi pi-external-link" aria-hidden="true"></i>
           </a>
