@@ -5,7 +5,6 @@ import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy
 import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
 import { ActivatedRoute } from '@angular/router';
 import { finalize, Subscription } from 'rxjs';
-import videojs from 'video.js';
 import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
 import { findPreferredTrack, trackPreference } from 'src/app/interfaces/track-preferences';
@@ -31,35 +30,8 @@ import { findUnwatchedTraktEpisode, type TraktEpisodePrompt } from './trakt-epis
 import { AnimePlaybackProgress } from './anime-playback-progress';
 import { SeekGestures } from './seek-gestures';
 import { playerShortcut } from './player-shortcuts';
-import { bindPlayerPointerControls } from './player-pointer-controls';
+import { VideoJsLifecycle, type VideoJsPlayer } from './video-js-lifecycle';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
-
-const playerSpanish = {
-  'Play': 'Reproducir',
-  'Pause': 'Pausar',
-  'Play Video': 'Reproducir vídeo',
-  'Mute': 'Silenciar',
-  'Unmute': 'Activar sonido',
-  'Volume Level': 'Volumen',
-  'Progress Bar': 'Progreso',
-  'Playback Rate': 'Velocidad de reproducción',
-  'Fullscreen': 'Pantalla completa',
-  'Exit Fullscreen': 'Salir de pantalla completa',
-  'Picture-in-Picture': 'Imagen en imagen',
-  'Exit Picture-in-Picture': 'Salir de imagen en imagen',
-  'Skip backward {1} seconds': 'Retroceder {1} segundos',
-  'Skip forward {1} seconds': 'Adelantar {1} segundos',
-  'Current Time': 'Tiempo transcurrido',
-  'Duration': 'Duración'
-};
-
-const playerControls = {
-  skipButtons: { backward: 10, forward: 10 },
-  volumePanel: { inline: false },
-  remainingTimeDisplay: false,
-  subsCapsButton: false,
-  playbackRateMenuButton: false
-};
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -119,8 +91,8 @@ export class VideoComponent implements OnInit, OnDestroy {
   hasTextSubtitles = false;
 
   private episodes: TreeNode[] = [];
-  private player?: ReturnType<typeof videojs>;
-  private pointerControls?: AbortController;
+  private readonly videoJs = new VideoJsLifecycle();
+  private get player(): VideoJsPlayer | undefined { return this.videoJs.player; }
   private readonly subtitlePlayback = new SubtitlePlayback({
     selected: () => this.selectedSubtitle(),
     episodePath: () => this.videoRelPath,
@@ -379,8 +351,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.catalogRequest?.unsubscribe();
     this.episodePlaybackLoad.cancel();
     this.subtitlePlayback.clearSubtitle();
-    this.pointerControls?.abort();
-    this.player?.dispose();
+    this.videoJs.dispose();
   }
 
   get titleLabel(): string {
@@ -609,62 +580,44 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.loadSource(this.sourceTransition.pending || { time: this.player.currentTime() ?? 0, paused: this.player.paused() });
   }
 
+  private bindPlaybackEvents(player: VideoJsPlayer): void {
+    player.on('error', () => {
+      this.playbackActivity.stop();
+      this.loadingVideo = false;
+      this.playbackError = this.quality === 'automatic' ? 'No se pudo reproducir el vídeo.'
+        : 'No se pudo cargar esta calidad. Prueba la opción automática.';
+    });
+    player.on('playing', () => {
+      if (this.player && !this.player.paused() && !this.player.ended()) this.playbackFocus.notifyStarted('video');
+      this.playbackDiagnostic.recordStart();
+    });
+    player.on('pause', () => { this.playbackActivity.stop(); this.saveProgress(); });
+    player.on('ended', () => { this.playbackActivity.stop(); this.episodeEnded(); });
+    player.on('play', () => {
+      this.playbackActivity.start();
+      this.resumePosition = undefined;
+      this.dismissNextEpisode();
+    });
+    player.on('seeked', () => this.saveProgress());
+    player.on('timeupdate', () => {
+      this.playerTime = this.player?.currentTime() ?? 0;
+      this.playbackActivity.refresh();
+      if (!this.player?.paused() && this.playbackProgress.shouldSavePeriodically()) this.saveProgress();
+    });
+    player.on('ratechange', () => {
+      const rate = this.player?.playbackRate();
+      if (rate) this.speed = rate;
+      if (rate && this.player?.defaultPlaybackRate() !== rate) this.player?.defaultPlaybackRate(rate);
+    });
+  }
+
   private loadSource(playback: PlaybackSnapshot): void {
     this.hideSeekPreview();
-    if (!this.player) {
-      // VHS otherwise starts at a 30-second goal and ramps up to its default 60-second cap.
-      const { Vhs } = videojs as typeof videojs & { Vhs?: { GOAL_BUFFER_LENGTH: number } };
-      if (Vhs) Vhs.GOAL_BUFFER_LENGTH = 60;
-      this.player = videojs('my-video', {
-        controls: true,
-        preload: 'auto',
-        preferFullWindow: true,
-        poster: 'assets/images/logo.webp',
-        aspectRatio: '16:9',
-        language: 'es',
-        languages: { es: playerSpanish },
-        playbackRates: this.speeds,
-        controlBar: playerControls
-      });
-      this.player.el().append(this.overlay.nativeElement);
-      const player = this.player;
-      // Video.js restores its inactivity timeout when the pointer leaves the controls.
-      player.getChild('controlBar')?.on('mouseleave', (event: Event) => player.reportUserActivity(event));
-      this.pointerControls = bindPlayerPointerControls(player.el(), {
-        tap: this.detectDoubleTap,
-        preview: event => this.updateSeekPreview(event),
-        hidePreview: () => this.hideSeekPreview()
-      });
-      this.player.on('error', () => {
-        this.playbackActivity.stop();
-        this.loadingVideo = false;
-        this.playbackError = this.quality === 'automatic' ? 'No se pudo reproducir el vídeo.'
-          : 'No se pudo cargar esta calidad. Prueba la opción automática.';
-      });
-      this.player.on('playing', () => {
-        if (this.player && !this.player.paused() && !this.player.ended()) this.playbackFocus.notifyStarted('video');
-        this.playbackDiagnostic.recordStart();
-      });
-      this.player.on('pause', () => { this.playbackActivity.stop(); this.saveProgress(); });
-      this.player.on('ended', () => { this.playbackActivity.stop(); this.episodeEnded(); });
-      this.player.on('play', () => {
-        this.playbackActivity.start();
-        this.resumePosition = undefined;
-        this.dismissNextEpisode();
-      });
-      this.player.on('seeked', () => this.saveProgress());
-      this.player.on('timeupdate', () => {
-        this.playerTime = this.player?.currentTime() ?? 0;
-        this.playbackActivity.refresh();
-        if (!this.player?.paused() && this.playbackProgress.shouldSavePeriodically()) this.saveProgress();
-      });
-      this.player.on('ratechange', () => {
-        const rate = this.player?.playbackRate();
-        if (rate) this.speed = rate;
-        if (rate && this.player?.defaultPlaybackRate() !== rate) this.player?.defaultPlaybackRate(rate);
-      });
-    }
-    const player = this.player;
+    const player = this.videoJs.ensure('my-video', this.overlay.nativeElement, this.speeds, {
+      tap: this.detectDoubleTap,
+      preview: event => this.updateSeekPreview(event),
+      hidePreview: () => this.hideSeekPreview()
+    }, player => this.bindPlaybackEvents(player));
     this.sourceTransition.cancel();
     this.subtitlePlayback.detachSubtitle();
     this.playbackError = '';
