@@ -1,7 +1,7 @@
 const router = require('express').Router();
 const { rateLimit } = require('express-rate-limit');
 const session = require('../middleware/session');
-const { searchTitles, discoverTitles, loadPoster, mediaPoster } = require('../utils/trakt');
+const { searchTitles, discoverTitles, discoverAllTitles, loadPoster, mediaPoster } = require('../utils/trakt');
 const { statistics } = require('../utils/traktStatistics');
 const oauth = require('../utils/traktOAuth');
 const Connection = require('../models/traktConnection');
@@ -106,14 +106,34 @@ async function traktRequest(config, token, path, body) {
     return response;
 }
 
+function discoveryFilters(query, type) {
+    const { genre, status, from, to, score, minutes } = query;
+    const validInteger = (value, min, max) => value === undefined ||
+        (typeof value === 'string' && /^\d{1,5}$/.test(value) && +value >= min && +value <= max);
+    if ((genre !== undefined && (typeof genre !== 'string' || !/^[a-z0-9-]{1,60}$/.test(genre))) ||
+        (status !== undefined && (type !== 'show' || !['returning series', 'ended', 'canceled', 'in production'].includes(status))) ||
+        !validInteger(from, 1870, 9999) || !validInteger(to, 1870, 9999) || (from && to && +from > +to) ||
+        !validInteger(minutes, 1, 10000) || !validInteger(score, 0, 100)) return;
+    return {
+        ...(genre && { genres: genre }),
+        ...(status && { status }),
+        ...((from || to) && { years: (from || '1870') + '-' + (to || '9999') }),
+        ...(minutes && { runtimes: '1-' + minutes }),
+        ...(score && { ratings: score + '-100' })
+    };
+}
+
 router.get('/discover', writes, async (req, res) => {
-    const { type, chart, page = '1', query = '' } = req.query;
-    if (typeof query !== 'string' || query.length > 120 || !['movie', 'show'].includes(type) || !['popular', 'trending'].includes(chart) ||
+    const { type, chart, page = '1', query = '', all } = req.query;
+    const filters = discoveryFilters(req.query, type);
+    if (!filters || (all !== undefined && all !== '1') || typeof query !== 'string' || query.length > 120 || !['movie', 'show'].includes(type) || !['popular', 'trending'].includes(chart) ||
         typeof page !== 'string' || !/^\d{1,6}$/.test(page) || !positiveInteger(+page)) return res.sendStatus(400);
     const clientId = process.env.TRAKT_CLIENT_ID?.trim();
     if (!clientId) return res.status(503).json({ message: 'Trakt aún no está configurado.' });
     try {
-        res.json(await discoverTitles({ type, chart, page: +page, clientId, query: query.trim() }));
+        const options = { type, chart, clientId, query: query.trim(), filters };
+        const result = all === '1' ? await discoverAllTitles(options) : await discoverTitles({ ...options, page: +page });
+        res.json(result);
     } catch (error) {
         if (error.status === 429) {
             if (/^\d+$/.test(error.retryAfter)) res.set('Retry-After', error.retryAfter);

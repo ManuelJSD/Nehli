@@ -77,6 +77,8 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   query = '';
   activeQuery = '';
   filters = defaultFilters();
+  private appliedFilters = defaultFilters();
+  resultLimit = 24;
   compared: TraktDiscoveryTitle[] = [];
   viewName = '';
   viewError = '';
@@ -92,7 +94,13 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   }
 
   get filterError(): string {
-    return this.filters.from !== null && this.filters.to !== null && this.filters.from > this.filters.to
+    const { from, to, score, minutes } = this.filters;
+    if ([from, to].some(year => year !== null && (!Number.isInteger(year) || year < 1870 || year > 9999)) ||
+        (score !== null && (score < 0 || score > 10)) ||
+        (minutes !== null && (!Number.isInteger(minutes) || minutes < 1 || minutes > 10000))) {
+      return 'Comprueba los años, la nota mínima y la duración.';
+    }
+    return from !== null && to !== null && from > to
       ? 'El año inicial debe ser anterior o igual al final.' : '';
   }
 
@@ -101,8 +109,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   titleKey(item: TraktDiscoveryTitle): string { return item.type + ':' + item.id; }
 
   get visibleItems(): TraktDiscoveryTitle[] {
-    const { genre, status, from, to, score, minutes, inLibrary, sort } = this.filters;
-    if (this.filterError) return [];
+    const { genre, status, from, to, score, minutes, inLibrary, sort } = this.appliedFilters;
     const items = this.items.filter(item =>
       (!genre || item.genres?.includes(genre)) &&
       (!status || this.type !== 'show' || item.status === status) &&
@@ -120,11 +127,29 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   }
 
   search(): void {
+    if (this.filterError) return;
     this.activeQuery = this.query.trim();
+    this.applyFilters();
+  }
+
+  applyFilters(): void {
+    if (this.filterError) return;
+    this.appliedFilters = { ...this.filters };
     this.load(1);
   }
 
-  clearFilters(): void { this.filters = defaultFilters(); }
+  clearFilters(): void {
+    this.filters = defaultFilters();
+    this.applyFilters();
+  }
+
+  showMore(): void {
+    if (this.resultLimit < this.visibleItems.length) this.resultLimit += 24;
+    else if (this.more) {
+      this.resultLimit = this.items.length + 24;
+      this.load(this.page + 1);
+    }
+  }
 
   isCompared(item: TraktDiscoveryTitle): boolean {
     return this.compared.some(entry => this.titleKey(entry) === this.titleKey(item));
@@ -138,7 +163,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   saveView(): void {
     const name = this.viewName.trim();
     if (!name || this.filterError) return;
-    const view = { name, type: this.type, chart: this.chart, query: this.activeQuery, filters: { ...this.filters } };
+    const view = { name, type: this.type, chart: this.chart, query: this.activeQuery, filters: { ...this.appliedFilters } };
     this.writeViews([...this.views.filter(item => item.name !== name), view].slice(-20));
     if (!this.viewError) this.viewName = '';
   }
@@ -149,7 +174,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
     this.chart = view.chart;
     this.query = this.activeQuery = view.query;
     this.filters = { ...defaultFilters(), ...view.filters };
-    this.load(1);
+    this.applyFilters();
   }
 
   removeView(view: DiscoveryView): void { this.writeViews(this.views.filter(item => item !== view)); }
@@ -187,7 +212,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
     this.chart = chart;
     this.query = this.activeQuery = '';
     if (type !== 'show') this.filters.status = '';
-    this.load(1);
+    this.applyFilters();
   }
 
   traktPage(title: TraktDiscoveryTitle): string {
@@ -200,8 +225,26 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
     this.loading = !append;
     this.loadingMore = append;
     this.error = this.moreError = '';
-    this.request = this.trakt.discover(this.type, this.chart, page, this.activeQuery).subscribe({
-      next: ({ items, more }) => {
+    if (!append) this.resultLimit = 24;
+    const { genre, status, from, to, score, minutes, inLibrary, sort } = this.appliedFilters;
+    const parameters = {
+      ...(genre && { genre }),
+      ...(status && this.type === 'show' && { status }),
+      ...(from !== null && { from }),
+      ...(to !== null && { to }),
+      ...(score !== null && { score: Math.floor(score * 10) }),
+      ...(minutes !== null && { minutes }),
+      ...((inLibrary || sort !== 'ranking') && { all: '1' })
+    };
+    this.request = this.trakt.discover(this.type, this.chart, page, this.activeQuery, parameters).subscribe({
+      next: ({ items, more, tooBroad }) => {
+        if (tooBroad) {
+          this.loading = this.loadingMore = false;
+          this.items = [];
+          this.more = false;
+          this.error = 'Hay más de 1.000 coincidencias. Añade un género, un intervalo de años o una nota mínima para revisar todos los resultados de esa selección.';
+          return;
+        }
         const merged = new Map((append ? this.items : []).map(item => [item.id, item]));
         for (const item of items) if (!merged.has(item.id)) merged.set(item.id, item);
         this.items = [...merged.values()];
