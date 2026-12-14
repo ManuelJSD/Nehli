@@ -36,3 +36,21 @@
 .compare-grid dl { display: grid; grid-template-columns: auto 1fr; gap: .35rem .65rem; font-size: .85rem; }
 .compare-grid dd { margin: 0; }
 .explorer-pagination { display: flex; justify-content: center; margin-block-start: 1rem; }
+
+.tag-group {
+  min-inline-size: 0;
+  margin: 0;
+  padding: .2rem .15rem .35rem;
+  border: 0;
+}
+
+.tag-group + .tag-group {
+  margin-block-start: .35rem;
+}
+
+.tag-group legend {
+  padding: .3rem .25rem .1rem;
+  color: #b7cbe5;
+  font-size: .75rem;
+  font-weight: 600;
+}
