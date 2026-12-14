@@ -12,12 +12,15 @@ const settingsFile = path.resolve(process.env.VIDEO_PREPARATION_SETTINGS_FILE ||
     path.join(os.homedir(), '.config', 'nehli', 'video-preparation.json'));
 let directory = defaultDirectory;
 let previousDirectories = [];
+let autoNext = false;
+const autoNextLimit = 2;
 try {
     const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
     if (typeof saved?.directory === 'string' && path.isAbsolute(saved.directory) && Array.isArray(saved.previousDirectories) &&
         saved.previousDirectories.every(value => typeof value === 'string' && path.isAbsolute(value))) {
         directory = saved.directory;
         previousDirectories = saved.previousDirectories;
+        autoNext = saved.autoNext === true;
     }
 } catch (error) {
     if (error.code !== 'ENOENT') console.error('Preparación de vídeo: no se pudo leer la ubicación configurada.');
@@ -68,7 +71,7 @@ function persist(target = directory) {
     writeJson(path.join(target, 'queue.json'), jobs);
 }
 
-function storageLocation() { return { directory, previousDirectories: [...previousDirectories] }; }
+function storageLocation() { return { directory, previousDirectories: [...previousDirectories], autoNext, autoNextLimit }; }
 
 function changeLocation(value) {
     const error = (status, message) => Object.assign(new Error(message), { status });
@@ -100,7 +103,7 @@ function changeLocation(value) {
     try {
         persist(target);
         wroteJournal = true;
-        writeJson(settingsFile, { directory: target, previousDirectories: retained });
+        writeJson(settingsFile, { directory: target, previousDirectories: retained, autoNext });
     } catch {
         if (wroteJournal && !known.includes(target)) {
             try { fs.unlinkSync(path.join(target, 'queue.json')); } catch {}
@@ -237,9 +240,27 @@ async function enqueueVideos(entries, resolveFile) {
     }));
 }
 
+function setAutoNext(enabled) {
+    writeJson(settingsFile, { directory, previousDirectories, autoNext: enabled });
+    autoNext = enabled;
+    return storageLocation();
+}
+
+function enqueueNext(entry) {
+    if (!autoNext || jobs.some(job => job.path === entry.path)) return 0;
+    const count = jobs.filter(job => job.automatic && job.category === entry.category && job.title === entry.title &&
+        (pending(job) || (job.state === 'ready' && job.copy !== false))).length;
+    if (count >= autoNextLimit) return 0;
+    return enqueue([{ ...entry, automatic: true }]);
+}
+
+function nextQueued() {
+    return jobs.find(job => job.state === 'queued' && !job.automatic) || jobs.find(job => job.state === 'queued');
+}
+
 function retry(id) {
     const failed = jobs.filter(job => job.state === 'failed' && (id === undefined || job.id === id));
-    return enqueue(failed.map(({ path, category, title, name }) => ({ path, category, title, name })));
+    return enqueue(failed.map(({ path, category, title, name, automatic }) => ({ path, category, title, name, automatic })));
 }
 
 function cancel(id) {
@@ -262,7 +283,7 @@ function cancel(id) {
 async function state() {
     const space = await refreshStorage();
     const usage = space === null ? null : await preparedUsage();
-    const next = jobs.find(job => job.state === 'queued');
+    const next = nextQueued();
     const requiredBytes = (next && storageBlockedJob?.id === next.id)
         ? storageBlockedJob.requiredBytes : minimumFreeBytes;
     const storagePause = space === null ? 'unavailable' : space < requiredBytes ? 'low' : null;
@@ -491,7 +512,7 @@ async function prepare(job, task) {
 
 function sync() {
     const busy = blocked();
-    const next = jobs.find(job => job.state === 'queued');
+    const next = nextQueued();
     if (active || next) void refreshStorage();
     if (active) {
         if (active.cancelled) return;
@@ -555,4 +576,4 @@ function start(resolveVideo) {
     }
 }
 
-module.exports = { enqueue, enqueueVideos, retry, cancel, state, prepared, playback, start, removeCopy, clearHistory, copies, currentCopy, replacement, storageLocation, changeLocation, watchedCopies, cleanWatched };
+module.exports = { enqueue, enqueueVideos, enqueueNext, setAutoNext, retry, cancel, state, prepared, playback, start, removeCopy, clearHistory, copies, currentCopy, replacement, storageLocation, changeLocation, watchedCopies, cleanWatched };

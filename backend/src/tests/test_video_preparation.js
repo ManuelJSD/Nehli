@@ -232,3 +232,35 @@ test('replacement keeps the original recoverable and requires matching tracks', 
     assert.equal(fs.readFileSync(original, 'utf8'), 'original');
     assert.deepEqual(fs.readdirSync(directory).sort(), ['episode.mp4', 'prepared.mp4']);
 });
+
+test('automatic preparation is opt-in, persists and limits concurrent or saved copies per title', () => {
+    const written = new Map();
+    const files = {
+        readFileSync(name) {
+            if (written.has(name)) return written.get(name);
+            throw Object.assign(new Error('Missing fixture'), { code: 'ENOENT' });
+        },
+        mkdirSync() {},
+        writeFileSync(name, data) { written.set(name, data); },
+        renameSync(from, to) { written.set(to, written.get(from)); written.delete(from); },
+        existsSync: name => written.has(name)
+    };
+    const dependencies = { 'node:fs': files, './metadataCache': { playbackBusy: () => false } };
+    const globals = { process: { platform: 'linux', env: { VIDEO_PREPARATION_FOLDER: '/prepared',
+        VIDEO_PREPARATION_SETTINGS_FILE: '/settings.json' } } };
+    const entry = { category: 'Series', title: 'Serie', name: 'Episodio', path: 'one' };
+    const queue = loadQueue(dependencies, globals);
+    assert.equal(queue.enqueueNext(entry), 0);
+    assert.equal(queue.setAutoNext(true).autoNext, true);
+    assert.equal(queue.enqueueNext(entry), 1);
+    assert.equal(queue.enqueueNext(entry), 0);
+    assert.equal(queue.enqueueNext({ ...entry, path: 'two' }), 1);
+    assert.equal(queue.enqueueNext({ ...entry, path: 'three' }), 0);
+    assert.equal(queue.enqueueNext({ ...entry, title: 'Otra serie', path: 'four' }), 1);
+    assert.equal(queue.enqueue([{ ...entry, path: 'manual' }]), 1);
+    const reloaded = loadQueue(dependencies, globals);
+    assert.equal(reloaded.storageLocation().autoNext, true);
+    assert.equal(reloaded.enqueueNext({ ...entry, path: 'five' }), 0);
+    reloaded.setAutoNext(false);
+    assert.equal(loadQueue(dependencies, globals).storageLocation().autoNext, false);
+});

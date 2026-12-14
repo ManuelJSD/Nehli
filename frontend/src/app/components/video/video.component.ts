@@ -287,7 +287,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private readonly sourceTransition = new SourceTransition();
 
-  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, mal: MalService, preparation: VideoPreparationService, private trakt: TraktService) {
+  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, mal: MalService, private preparation: VideoPreparationService, private trakt: TraktService) {
     this.playbackProgress = new PlaybackProgress(this.progress);
     this.playbackActivity = new PlaybackActivity(preparation);
     this.preparedCopy = new PlayerPreparedCopy(preparation);
@@ -399,6 +399,10 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private episodeEnded(): void {
     this.saveProgress();
+    const upcoming = this.nextEpisode?.data?.relPath;
+    if (upcoming) {
+      this.preparation.prepareNext(this.category, this.subcategory, this.videoRelPath, upcoming).subscribe({ error: () => {} });
+    }
     if (this.category.normalize('NFC').toLowerCase() === 'anime') this.checkMalProgress();
     const episode = traktKind(this.category) === 'show' && traktEpisode(this.video, this.videoRelPath);
     if (episode && !this.traktPrompt && !this.traktSaving) {

@@ -205,6 +205,16 @@ export class VideoPreparationComponent implements OnDestroy {
     }));
   }
 
+  setAutoNext(enabled: boolean): void {
+    if (!this.location || this.locationBusy) return;
+    this.locationBusy = true;
+    this.locationError = '';
+    this.requests.add(this.preparation.setAutoNext(enabled).pipe(finalize(() => this.locationBusy = false)).subscribe({
+      next: location => { this.location = location; },
+      error: () => { this.locationError = 'No se pudo guardar la preparación automática.'; }
+    }));
+  }
+
   saveLocation(): void {
     if (!this.directoryInput.trim() || this.locationBusy || this.saving) return;
     this.locationBusy = true;

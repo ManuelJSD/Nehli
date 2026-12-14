@@ -23,7 +23,7 @@ export interface PreparationStorage {
 }
 export interface PreparedVideoCopy { id: string; category: string; title: string; name: string; size: number; }
 
-export interface PreparationLocation { directory: string; previousDirectories: string[]; }
+export interface PreparationLocation { directory: string; previousDirectories: string[]; autoNext: boolean; autoNextLimit: number; }
 export interface WatchedCopyPreview { ids: string[]; bytes: number; total: number; }
 
 export interface ReplacementCheck {
@@ -50,6 +50,10 @@ export class VideoPreparationService {
   }
   location() { return this.http.get<PreparationLocation>(this.url + '/location'); }
   saveLocation(directory: string) { return this.http.put<PreparationLocation>(this.url + '/location', { directory }); }
+  setAutoNext(enabled: boolean) { return this.http.put<PreparationLocation>(this.url + '/auto-next', { enabled }); }
+  prepareNext(category: string, title: string, current: string, upcoming: string) {
+    return this.http.post<void>(this.url + '/auto-next', { category, title, current, upcoming });
+  }
   watchedCopies() { return this.http.get<WatchedCopyPreview>(this.url + '/copies/watched'); }
   removeWatchedCopies(ids: string[]) {
     return this.http.post<{ removed: number; bytes: number; remaining: number }>(this.url + '/copies/watched', { confirmed: true, ids });

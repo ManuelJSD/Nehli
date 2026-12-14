@@ -613,7 +613,10 @@
 }
 .episode-tree-list { max-height: 60vh; overflow: auto; margin-top: .45rem; }
 .episode-tree summary { padding: .5rem; cursor: pointer; }
-.episode-tree details { padding-inline-start: .45rem; }
+.episode-tree details { min-inline-size: 0; padding-inline-start: .45rem; }
+.episode-tree input,
+.episode-tree button { box-sizing: border-box; max-inline-size: 100%; }
+
 .episode-tree button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -632,5 +635,31 @@
 .episode-tree button:hover, .episode-tree button[aria-current="true"] { background: #243650; }
 .episode-tree button[aria-current="true"] { box-shadow: inset 3px 0 var(--watch-blue); }
 .episode-watched { color: #9cddc7; font-size: .72rem; white-space: nowrap; }
-.episode-tree progress { grid-column: 1 / -1; width: 100%; height: .3rem; accent-color: var(--watch-blue); }
+.episode-tree progress { grid-column: 1 / -1; width: 100%; min-width: 0; height: .3rem; accent-color: var(--watch-blue); }
 @media (max-width: 920px) { .episode-tree-list { max-height: none; } }
+
+@media (max-width: 520px) {
+  .episode-navigation {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+  }
+
+  .episode-navigation button {
+    justify-content: space-between;
+    min-inline-size: 0;
+    min-block-size: 2.75rem;
+  }
+
+  .episode-navigation button > :last-child {
+    min-inline-size: 0;
+  }
+
+  .episode-tree button {
+    padding-inline: .4rem;
+  }
+
+  .episode-tree details {
+    padding-inline-start: .25rem;
+  }
+}
