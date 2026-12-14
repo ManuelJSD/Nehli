@@ -2,6 +2,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const diagnostics = require('../utils/playbackDiagnostics');
+const { directPlayback, canUseUnfilteredHls, segmentCut } = require('../utils/streamPlaybackPlan');
 const segmentCache = require('../utils/segmentCache');
 const metadataCache = require('../utils/metadataCache');
 const preparation = require('../utils/videoPreparation');
@@ -473,7 +474,7 @@ function remuxSegment(file, media, tracks, start, duration, signal, prepared) {
 const getPlaylist = mediaHandler(async (req, res, file, media) => {
     const quality = pickQuality(req.query.quality);
     const originalTracks = pickTracks(media, req.query);
-    const prepared = quality === standardQuality && !originalTracks.subtitle && await preparation.prepared(file);
+    const prepared = canUseUnfilteredHls(quality === standardQuality, originalTracks.subtitle) && await preparation.prepared(file);
     const selectedAudio = originalTracks.audio && media.audioStreams.indexOf(originalTracks.audio);
     if (prepared) {
         file = prepared;
@@ -482,7 +483,7 @@ const getPlaylist = mediaHandler(async (req, res, file, media) => {
     const tracks = prepared ? pickTracks(media, { audio: selectedAudio?.toString() }) : originalTracks;
     if (!media.duration) throw httpError(422, 'No se pudo determinar la duración del video');
 
-    const cuts = quality === standardQuality && !tracks.subtitle && await remuxPlan(file, media, Boolean(prepared));
+    const cuts = canUseUnfilteredHls(quality === standardQuality, tracks.subtitle) && await remuxPlan(file, media, Boolean(prepared));
     const target = cuts ? Math.ceil(cuts.reduce((max, cut) => Math.max(max, cut.duration), 0)) : segmentLength;
     const lines = [
         '#EXTM3U', '#EXT-X-VERSION:3', '#EXT-X-PLAYLIST-TYPE:VOD',
@@ -501,7 +502,7 @@ const getPlaylist = mediaHandler(async (req, res, file, media) => {
     if (cuts) query.set('remux', file.version);
     const count = cuts ? cuts.length : Math.ceil(media.duration / segmentLength);
     for (let segment = 0; segment < count; segment++) {
-        const length = cuts ? cuts[segment].duration : Math.min(segmentLength, media.duration - segment * segmentLength);
+        const length = segmentCut(segment, media.duration, segmentLength, cuts || undefined).duration;
         // FFmpeg starts a new transport-stream timeline for each independently seekable segment.
         if (segment > 0) lines.push('#EXT-X-DISCONTINUITY');
         query.set('segment', String(segment));
@@ -515,7 +516,7 @@ const getSegment = mediaHandler(async (req, res, file, media) => {
     if (segment === undefined) throw httpError(400, 'Falta el índice de segmento');
     const quality = pickQuality(req.query.quality);
     if (req.query.prepared !== undefined) {
-        const prepared = quality === standardQuality && req.query.subtitle === undefined && await preparation.prepared(file);
+        const prepared = canUseUnfilteredHls(quality === standardQuality, req.query.subtitle !== undefined) && await preparation.prepared(file);
         if (!prepared || prepared.version !== req.query.prepared) {
             throw httpError(409, 'El vídeo preparado cambió. Vuelve a cargar la lista.');
         }
@@ -523,16 +524,13 @@ const getSegment = mediaHandler(async (req, res, file, media) => {
         media = await probeVideo(prepared);
     }
     const tracks = pickTracks(media, req.query);
-    let cut;
+    let cuts;
     if (req.query.remux !== undefined) {
         if (req.query.remux !== file.version) throw httpError(409, 'El vídeo cambió. Vuelve a cargar la lista');
-        const cuts = quality === standardQuality && !tracks.subtitle && await remuxPlan(file, media, req.query.prepared !== undefined);
+        cuts = canUseUnfilteredHls(quality === standardQuality, tracks.subtitle) && await remuxPlan(file, media, req.query.prepared !== undefined);
         if (!cuts) throw httpError(409, 'Vuelve a cargar la lista de reproducción');
-        cut = cuts[segment];
-    } else {
-        const start = segment * segmentLength;
-        if (start < media.duration) cut = { start, duration: Math.min(segmentLength, media.duration - start) };
     }
+    const cut = segmentCut(segment, media.duration, segmentLength, cuts);
     if (!cut) throw httpError(404, 'Segmento no encontrado');
 
     const { start, duration } = cut;
@@ -571,9 +569,9 @@ const streamVideo = mediaHandler(async (req, res, file, media, next) => {
     }
     const tracks = pickTracks(media, req.query);
     const quality = pickQuality(req.query.quality);
-    const prepared = !media.directPlay && media.audioStreams.length <= 1 && start === 0 && !tracks.subtitle &&
-        quality === standardQuality && await preparation.prepared(file);
-    if ((media.directPlay || prepared) && start === 0 && !tracks.subtitle && quality === standardQuality) {
+    const direct = directPlayback(media, start, tracks.subtitle, quality === standardQuality);
+    const prepared = direct === 'prepared' && await preparation.prepared(file);
+    if (direct === 'original' || prepared) {
         diagnostics.record(req, 'direct', started);
         res.type('video/mp4').sendFile(prepared ? prepared.filename : file.filename, error => {
             if (error && !res.destroyed) next(error);
