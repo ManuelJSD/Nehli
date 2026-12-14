@@ -20,30 +20,40 @@
           </select>
         </label>
         <div class="filter-field">
-          <span class="filter-label">Incluir géneros o temáticas</span>
+          <span class="filter-label">Incluir categorías de anime</span>
           <details class="choice-menu" name="explorer-choices">
             @let includeNames = selectionNames(filters.include, tags, 'Cualquiera');
-            <summary [attr.aria-label]="'Incluir géneros o temáticas: ' + includeNames" [title]="includeNames"><span class="choice-names">{{ includeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+            <summary [attr.aria-label]="'Incluir categorías de anime: ' + includeNames" [title]="includeNames"><span class="choice-names">{{ includeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
             <div class="choice-list">
-              @for (tag of tags; track tag.id) {
-                <label><input type="checkbox" [checked]="filters.include.includes(tag.id)" (change)="toggle(filters.include, tag.id, filters.exclude)"> {{ tag.name }}</label>
+              @for (group of tagGroups; track group.label) {
+                <fieldset class="tag-group">
+                  <legend>{{ group.label }}</legend>
+                  @for (tag of group.tags; track tag.id) {
+                    <label><input type="checkbox" [checked]="filters.include.includes(tag.id)" (change)="toggle(filters.include, tag.id, filters.exclude)"> {{ tag.name }}</label>
+                  }
+                </fieldset>
               }
             </div>
           </details>
         </div>
         <div class="filter-field">
-          <span class="filter-label">Excluir géneros o temáticas</span>
+          <span class="filter-label">Excluir categorías de anime</span>
           <details class="choice-menu" name="explorer-choices">
             @let excludeNames = selectionNames(filters.exclude, tags, 'Ninguno');
-            <summary [attr.aria-label]="'Excluir géneros o temáticas: ' + excludeNames" [title]="excludeNames"><span class="choice-names">{{ excludeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+            <summary [attr.aria-label]="'Excluir categorías de anime: ' + excludeNames" [title]="excludeNames"><span class="choice-names">{{ excludeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
             <div class="choice-list">
-              @for (tag of tags; track tag.id) {
-                <label><input type="checkbox" [checked]="filters.exclude.includes(tag.id)" (change)="toggle(filters.exclude, tag.id, filters.include)"> {{ tag.name }}</label>
+              @for (group of tagGroups; track group.label) {
+                <fieldset class="tag-group">
+                  <legend>{{ group.label }}</legend>
+                  @for (tag of group.tags; track tag.id) {
+                    <label><input type="checkbox" [checked]="filters.exclude.includes(tag.id)" (change)="toggle(filters.exclude, tag.id, filters.include)"> {{ tag.name }}</label>
+                  }
+                </fieldset>
               }
             </div>
           </details>
         </div>
-        <label class="filter-field"><span class="filter-label">Coincidencia de géneros</span>
+        <label class="filter-field"><span class="filter-label">Coincidencia de categorías</span>
           <select name="match" [(ngModel)]="filters.match">
             <option value="all">Todos los incluidos</option><option value="any">Cualquiera de los incluidos</option>
           </select>

@@ -7,6 +7,7 @@ import { environments } from 'src/environments/environments';
 import { LoginService } from 'src/app/services/login.service';
 import { MalAnime, animeFormats } from 'src/app/services/mal.service';
 import { AnimeCard } from 'src/app/services/myanime.service';
+import { animeTagGroups } from './anime-tag-groups';
 import { AnimeDiscoveryComponent } from '../../components/anime-discovery/anime-discovery.component';
 
 interface Filters {
@@ -35,14 +36,8 @@ export class ExplorarComponent implements OnDestroy {
   readonly maxYears = 10;
   readonly thisYear = new Date().getFullYear();
   readonly formats = animeFormats;
-  readonly tags = [
-    { id: 1, name: 'Acción' }, { id: 2, name: 'Aventuras' }, { id: 4, name: 'Comedia' },
-    { id: 24, name: 'Ciencia ficción' }, { id: 30, name: 'Deportes' }, { id: 8, name: 'Drama' },
-    { id: 23, name: 'Escolar' }, { id: 10, name: 'Fantasía' }, { id: 62, name: 'Isekai' },
-    { id: 18, name: 'Mecha' }, { id: 7, name: 'Misterio' }, { id: 19, name: 'Música' },
-    { id: 40, name: 'Psicológico' }, { id: 36, name: 'Recuentos de la vida' }, { id: 22, name: 'Romance' },
-    { id: 37, name: 'Sobrenatural' }, { id: 14, name: 'Terror' }, { id: 41, name: 'Thriller' }
-  ];
+  readonly tagGroups = animeTagGroups;
+  readonly tags = animeTagGroups.flatMap(group => group.tags);
   filters = this.defaults();
   visible: AnimeCard[] = [];
   compared: AnimeCard[] = [];

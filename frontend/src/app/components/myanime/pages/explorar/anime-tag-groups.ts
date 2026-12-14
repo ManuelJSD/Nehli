@@ -1,0 +1,100 @@
+export const animeTagGroups = [
+  {
+    label: 'Géneros',
+    tags: [
+      { id: 1, name: 'Acción' },
+      { id: 2, name: 'Aventuras' },
+      { id: 28, name: 'Boys’ Love' },
+      { id: 24, name: 'Ciencia ficción' },
+      { id: 4, name: 'Comedia' },
+      { id: 30, name: 'Deportes' },
+      { id: 8, name: 'Drama' },
+      { id: 10, name: 'Fantasía' },
+      { id: 47, name: 'Gastronomía' },
+      { id: 26, name: 'Girls’ Love' },
+      { id: 7, name: 'Misterio' },
+      { id: 36, name: 'Recuentos de la vida' },
+      { id: 22, name: 'Romance' },
+      { id: 37, name: 'Sobrenatural' },
+      { id: 41, name: 'Suspense' },
+      { id: 14, name: 'Terror' },
+      { id: 5, name: 'Vanguardia' }
+    ]
+  },
+  {
+    label: 'Temáticas',
+    tags: [
+      { id: 51, name: 'Antropomorfismo' },
+      { id: 70, name: 'Artes escénicas' },
+      { id: 17, name: 'Artes marciales' },
+      { id: 80, name: 'Artes visuales' },
+      { id: 65, name: 'Cambio de sexo mágico' },
+      { id: 3, name: 'Carreras' },
+      { id: 52, name: 'Chicas haciendo cosas adorables (CGDCT)' },
+      { id: 66, name: 'Chicas mágicas (Mahou Shoujo)' },
+      { id: 68, name: 'Crimen organizado' },
+      { id: 53, name: 'Cuidado infantil' },
+      { id: 69, name: 'Cultura otaku' },
+      { id: 55, name: 'Delincuentes juveniles' },
+      { id: 54, name: 'Deportes de combate' },
+      { id: 77, name: 'Deportes de equipo' },
+      { id: 39, name: 'Detectives' },
+      { id: 56, name: 'Educativo' },
+      { id: 48, name: 'Entorno laboral' },
+      { id: 23, name: 'Escolar' },
+      { id: 29, name: 'Espacio' },
+      { id: 82, name: 'Fantasía urbana' },
+      { id: 58, name: 'Gore' },
+      { id: 35, name: 'Harén' },
+      { id: 73, name: 'Harén inverso' },
+      { id: 13, name: 'Histórico' },
+      { id: 57, name: 'Humor absurdo' },
+      { id: 60, name: 'Idols femeninas' },
+      { id: 61, name: 'Idols masculinos' },
+      { id: 62, name: 'Isekai' },
+      { id: 63, name: 'Iyashikei' },
+      { id: 59, name: 'Juegos de alto riesgo' },
+      { id: 11, name: 'Juegos de estrategia' },
+      { id: 71, name: 'Mascotas' },
+      { id: 18, name: 'Mecha' },
+      { id: 67, name: 'Medicina' },
+      { id: 38, name: 'Militar' },
+      { id: 6, name: 'Mitología' },
+      { id: 75, name: 'Mundo del espectáculo' },
+      { id: 19, name: 'Música' },
+      { id: 20, name: 'Parodia' },
+      { id: 64, name: 'Polígono amoroso' },
+      { id: 46, name: 'Premiados' },
+      { id: 50, name: 'Protagonistas adultos' },
+      { id: 40, name: 'Psicológico' },
+      { id: 72, name: 'Reencarnación' },
+      { id: 21, name: 'Samuráis' },
+      { id: 74, name: 'Subtexto romántico' },
+      { id: 31, name: 'Superpoderes' },
+      { id: 76, name: 'Supervivencia' },
+      { id: 81, name: 'Travestismo' },
+      { id: 32, name: 'Vampiros' },
+      { id: 78, name: 'Viajes en el tiempo' },
+      { id: 79, name: 'Videojuegos' },
+      { id: 83, name: 'Villanas' }
+    ]
+  },
+  {
+    label: 'Demografías',
+    tags: [
+      { id: 15, name: 'Infantil (Kodomo)' },
+      { id: 43, name: 'Josei' },
+      { id: 42, name: 'Seinen' },
+      { id: 25, name: 'Shōjo' },
+      { id: 27, name: 'Shōnen' }
+    ]
+  },
+  {
+    label: 'Contenido explícito',
+    tags: [
+      { id: 9, name: 'Ecchi' },
+      { id: 49, name: 'Erótica' },
+      { id: 12, name: 'Hentai' }
+    ]
+  }
+];
