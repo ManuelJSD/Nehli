@@ -591,9 +591,14 @@ export class VideoComponent implements OnInit, OnDestroy {
       if (this.player && !this.player.paused() && !this.player.ended()) this.playbackFocus.notifyStarted('video');
       this.playbackDiagnostic.recordStart();
     });
-    player.on('pause', () => { this.playbackActivity.stop(); this.saveProgress(); });
+    player.on('pause', () => {
+      if (!this.sourceTransition.pending) this.playbackDiagnostic.pausePlayback();
+      this.playbackActivity.stop();
+      this.saveProgress();
+    });
     player.on('ended', () => { this.playbackActivity.stop(); this.episodeEnded(); });
     player.on('play', () => {
+      this.playbackDiagnostic.requestPlayback();
       this.playbackActivity.start();
       this.resumePosition = undefined;
       this.dismissNextEpisode();
@@ -630,7 +635,7 @@ export class VideoComponent implements OnInit, OnDestroy {
       this.subtitlePlayback.attachSubtitle();
       if (!playback.paused) player.play()?.catch(() => {});
     });
-    const diagnostic = this.playbackDiagnostic.begin(this.isAdmin);
+    const diagnostic = this.playbackDiagnostic.begin(this.isAdmin, playback.paused);
     player.src(videoSource({
       path: this.videoRelPath,
       metadata: this.metadata,

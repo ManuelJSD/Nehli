@@ -33,4 +33,22 @@ describe('VideoPlaybackDiagnostic', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(diagnostic.startupMs).toBeUndefined();
   });
+
+  it('starts the measurement when a paused source is played and discards a cancelled attempt', () => {
+    const diagnostic = new VideoPlaybackDiagnostic(jasmine.createSpy('fetch'));
+    const now = spyOn(performance, 'now').and.returnValue(100);
+    diagnostic.begin(true, true);
+    now.and.returnValue(20000);
+    diagnostic.recordStart();
+    expect(diagnostic.startupMs).toBeUndefined();
+
+    diagnostic.requestPlayback();
+    now.and.returnValue(21000);
+    diagnostic.pausePlayback();
+    now.and.returnValue(30000);
+    diagnostic.requestPlayback();
+    now.and.returnValue(30150);
+    diagnostic.recordStart();
+    expect(diagnostic.startupMs).toBe(150);
+  });
 });
