@@ -11,6 +11,7 @@ const source = fs.readFileSync(require.resolve('../utils/videoPreparation'), 'ut
 
 function loadQueue(dependencies, globals = {}) {
     const module = { exports: {} };
+    dependencies = { './videoOriginalReplacement': require('../utils/videoOriginalReplacement'), ...dependencies };
     vm.runInNewContext(source, {
         module, console, process, ...globals,
         require: name => Object.hasOwn(dependencies, name) ? dependencies[name] : require(name)
@@ -177,4 +178,57 @@ test('watched cleanup preserves originals and manages copies after changing the 
     assert.equal(fs.readFileSync(original('watched'), 'utf8'), 'watched ORIGINAL');
     assert.equal(fs.readFileSync(original('promoted') + '.nehli-original', 'utf8'), 'BACKUP');
     assert.equal((await queue.copies(resolveVideo)).length, 2);
+});
+
+test('replacement keeps the original recoverable and requires matching tracks', async t => {
+    const { backupName, replaceOriginal } = require('../utils/videoOriginalReplacement');
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'nehli-replacement-'));
+    t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const original = path.join(directory, 'episode.mp4');
+    const copy = path.join(directory, 'prepared.mp4');
+    const backup = backupName(original);
+    fs.writeFileSync(original, 'original');
+    fs.writeFileSync(copy, 'prepared');
+    const audio = { codec_type: 'audio', codec_name: 'aac', channels: 2, tags: { language: 'spa' } };
+    const subtitle = { codec_type: 'subtitle', codec_name: 'mov_text', tags: { language: 'spa' } };
+    const media = {
+        container: 'mov,mp4', duration: 60, chapters: [],
+        streams: [{ codec_type: 'video' }, audio, subtitle], audioStreams: [audio], subtitleStreams: [subtitle]
+    };
+    const options = {
+        job: { path: 'episode', copy: 'prepared.mp4' },
+        resolveFile: async () => ({ filename: original, version: '1' }),
+        probe: async () => media,
+        copyFilename: async () => copy,
+        output: () => copy,
+        isBusy: () => false,
+        isCurrent: () => true,
+        persist() { assert.fail('Copy identity is already stored'); }
+    };
+    const blocked = await replaceOriginal({
+        ...options,
+        action: 'replace',
+        probe: async file => file.filename === original ? media : { ...media, subtitleStreams: [] }
+    });
+    assert.equal(blocked.state, 'blocked');
+    assert.equal(fs.existsSync(backup), false);
+    assert.deepEqual(await replaceOriginal({ ...options, action: 'replace' }), {
+        state: 'replaced', audio: 1, subtitles: 1
+    });
+    assert.equal(fs.readFileSync(original, 'utf8'), 'prepared');
+    assert.equal(fs.readFileSync(backup, 'utf8'), 'original');
+
+    const denied = Object.assign(new Error('rename failed'), { code: 'EACCES' });
+    const restoreRename = t.mock.method(fs, 'renameSync', () => { throw denied; });
+    await assert.rejects(replaceOriginal({ ...options, action: 'restore' }), error => error === denied);
+    restoreRename.mock.restore();
+    assert.equal(fs.readFileSync(backup, 'utf8'), 'original');
+    assert.deepEqual(await replaceOriginal({ ...options, action: 'restore' }), { state: 'restored' });
+    assert.equal(fs.readFileSync(original, 'utf8'), 'original');
+
+    const replaceRename = t.mock.method(fs, 'renameSync', () => { throw denied; });
+    await assert.rejects(replaceOriginal({ ...options, action: 'replace' }), error => error === denied);
+    replaceRename.mock.restore();
+    assert.equal(fs.readFileSync(original, 'utf8'), 'original');
+    assert.deepEqual(fs.readdirSync(directory).sort(), ['episode.mp4', 'prepared.mp4']);
 });
