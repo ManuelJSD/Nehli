@@ -230,7 +230,7 @@
           </div>
         </section>
 
-        <div class="episode-actions" *ngIf="nextEpisode">
+        <div class="episode-actions episode-navigation" *ngIf="nextEpisode">
           <button type="button" class="autoplay-switch" role="switch" [attr.aria-checked]="autoplay"
                   [disabled]="!autoplayReady" (click)="setAutoplay(!autoplay)">
             <span class="autoplay-track" aria-hidden="true"></span>

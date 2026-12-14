@@ -3,6 +3,7 @@ const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const WatchProgress = require('../models/watchProgress');
 const queue = require('../utils/videoPreparation');
+const { canAccessCategory } = require('../utils/accessPolicy');
 const { preparationInput, findVideo, probeVideo } = require('../controllers/stream');
 const { getVideos } = require('../controllers/video');
 
@@ -115,6 +116,29 @@ router.delete(['/', '/:id'], admin, (req, res) => {
 function files(entry) {
     return [...(entry.videos || []), ...Object.values(entry.folders || {}).flatMap(files)];
 }
+
+router.put('/auto-next', admin, (req, res, next) => {
+    if (typeof req.body?.enabled !== 'boolean') return res.sendStatus(400);
+    try { res.json(queue.setAutoNext(req.body.enabled)); }
+    catch (error) { next(error); }
+});
+
+router.post('/auto-next', async (req, res, next) => {
+    if (!queue.storageLocation().autoNext) return res.sendStatus(204);
+    const { category, title, current, upcoming } = req.body || {};
+    if ([category, title, current, upcoming].some(value => typeof value !== 'string' || !value || value.length > 4096) ||
+        current === upcoming) return res.sendStatus(400);
+    if (!canAccessCategory(req, category)) return res.sendStatus(403);
+    try {
+        const catalog = await getVideos();
+        if (!Object.hasOwn(catalog, category) || !Object.hasOwn(catalog[category], title)) return res.sendStatus(404);
+        const entries = files(catalog[category][title]);
+        const episode = entries.find(file => file.relPath === upcoming);
+        if (!episode || !entries.some(file => file.relPath === current)) return res.sendStatus(404);
+        queue.enqueueNext({ category, title, name: episode.name, path: episode.relPath });
+        res.sendStatus(204);
+    } catch (error) { next(error); }
+});
 
 router.post('/', admin, async (req, res, next) => {
     const { category, title, path } = req.body || {};

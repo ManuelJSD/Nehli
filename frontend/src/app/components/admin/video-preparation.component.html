@@ -105,6 +105,15 @@
         </label>
         <button type="submit" [disabled]="locationBusy || saving || !directoryInput.trim() || directoryInput.trim() === location?.directory">Guardar ruta</button>
       </form>
+      @if (location; as settings) {
+        <div class="queue-actions">
+          <button type="button" role="switch" [attr.aria-checked]="settings.autoNext" [disabled]="locationBusy"
+                  (click)="setAutoNext(!settings.autoNext)">
+            Preparar el siguiente episodio · {{ settings.autoNext ? 'Activado' : 'Desactivado' }}
+          </button>
+        </div>
+        <p>Al terminar un episodio, se añade el siguiente a la cola. Límite de {{ settings.autoNextLimit }} copias automáticas por título, contando las pendientes. La cola manual tiene prioridad.</p>
+      }
       @if (location?.previousDirectories?.length) {
         <p>Ubicaciones anteriores con copias gestionadas:</p>
         <ul class="preparation-locations">
