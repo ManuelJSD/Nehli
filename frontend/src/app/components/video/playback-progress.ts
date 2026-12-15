@@ -33,6 +33,7 @@ export class PlaybackProgress {
   }
 
   save(path: string, current: number | undefined, duration: number | undefined, completed: boolean): void {
+    if (this.episodes.get(path)?.completed) return;
     if (!duration || !Number.isFinite(duration) || current === undefined || !Number.isFinite(current)) return;
 
     const position = Math.max(0, Math.min(current, duration));

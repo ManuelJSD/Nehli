@@ -672,3 +672,7 @@
 .episode-card-body small { color: #b6c8e0; }
 .episode-card-body details, .episode-card-body summary { padding-inline: 0; }
 .episode-card-body p { margin: 0; }
+
+.episode-actions .episode-watch-toggle.is-watched,
+.episode-watch-toggle + [role="status"] { color: #9cddc7; }
+.episode-actions .episode-watch-toggle:disabled { opacity: .65; cursor: default; }
