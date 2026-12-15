@@ -545,6 +545,11 @@ async function drainYouTubeQueue() {
                 job.state = controller.signal.aborted ? 'cancelled' : 'finished';
                 if (!controller.signal.aborted) job.message = err.status ? err.message : 'No se pudo leer la lista.';
             } finally {
+                if (job.state === 'finished') {
+                    const failed = Boolean(job.message || job.playlistMessage || job.failures.length);
+                    record('nehli', failed ? 'error' : 'info', failed ? 'La importación de YouTube terminó con errores.' : 'Importación de YouTube completada.',
+                        failed ? { count: job.failures.length } : {});
+                }
                 job.controller = undefined;
                 job.progress = undefined;
                 active--;
@@ -640,6 +645,7 @@ router.post('/youtube/jobs/:id/:action', async (req, res, next) => {
 });
 
 const serverHealth = require('../utils/serverHealth');
+const { record } = require('../utils/activityLog');
 router.get('/health', session, admin, async (req, res, next) => {
     try {
         const [storage, hardware] = await Promise.all([serverHealth.storage(), serverHealth.hardware()]);

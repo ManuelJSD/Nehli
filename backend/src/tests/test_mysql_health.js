@@ -54,6 +54,8 @@ test('the HTTP listener waits for MySQL and readiness returns a sanitized 503', 
         'swagger-ui-express': { setup() {} },
         './docs/swagger': {},
         './routes': {},
+        './utils/activityLog': { observe() {}, record() {} },
+        './utils/activityStorage': { start() {} },
         './config/mysql': {
             dbConnectMySql: () => startup,
             mysqlHealth: createMySqlHealth(async () => {

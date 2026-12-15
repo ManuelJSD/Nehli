@@ -25,6 +25,7 @@ import { MusicPlayerComponent } from './music/music-player.component';
 import { MusicImportComponent } from './admin/music-import.component';
 import { MusicFilesComponent } from './admin/music-files.component';
 import { BackupPanelComponent } from './admin/backup-panel.component';
+import { ActivityLogComponent } from './admin/activity-log.component';
 import { AdminComponent } from './admin/admin.component';
 import { VideoPreparationComponent } from './admin/video-preparation.component';
 
@@ -59,6 +60,7 @@ import { VideoPreparationComponent } from './admin/video-preparation.component';
     MenuTrigger,
     TrackMenuPopover,
     FormsModule,
+    ActivityLogComponent,
     RouterModule,
     MyanimeModule,
   ],

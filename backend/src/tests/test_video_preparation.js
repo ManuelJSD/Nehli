@@ -11,7 +11,7 @@ const source = fs.readFileSync(require.resolve('../utils/videoPreparation'), 'ut
 
 function loadQueue(dependencies, globals = {}) {
     const module = { exports: {} };
-    dependencies = { './videoOriginalReplacement': require('../utils/videoOriginalReplacement'), ...dependencies };
+    dependencies = { './activityLog': { record() {} }, './videoOriginalReplacement': require('../utils/videoOriginalReplacement'), ...dependencies };
     vm.runInNewContext(source, {
         module, console, process, ...globals,
         require: name => Object.hasOwn(dependencies, name) ? dependencies[name] : require(name)
