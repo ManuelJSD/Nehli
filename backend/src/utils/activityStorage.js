@@ -19,15 +19,18 @@ async function inspect(location) {
     return disk(location);
 }
 
+function locations() {
+    return [
+        ['Sistema', path.parse(process.cwd()).root],
+        ['Biblioteca de vídeo', path.resolve(process.env.VIDEO_FOLDER || './videos')],
+        ['Biblioteca de música', path.resolve(process.env.MUSIC_FOLDER || './musica')],
+        ['Copias preparadas', storageLocation().directory]
+    ];
+}
+
 function sample() {
     active ??= (async () => {
-        const locations = [
-            ['Sistema', path.parse(process.cwd()).root],
-            ['Biblioteca de vídeo', path.resolve(process.env.VIDEO_FOLDER || './videos')],
-            ['Biblioteca de música', path.resolve(process.env.MUSIC_FOLDER || './musica')],
-            ['Copias preparadas', storageLocation().directory]
-        ];
-        volumes = await Promise.all(locations.map(async ([name, location]) => {
+        volumes = await Promise.all(locations().map(async ([name, location]) => {
             const usage = await inspect(location);
             const state = !usage ? 'unavailable' : usage.free < 5 * gib ? 'low' : 'ok';
             const previous = last.get(name);
@@ -49,4 +52,4 @@ function start() {
     setInterval(tick, 60_000).unref();
 }
 
-module.exports = { start, current: () => volumes, sample };
+module.exports = { start, current: () => volumes, sample, locations };

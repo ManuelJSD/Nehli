@@ -1,7 +1,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 
 const file = path.resolve(process.env.ACTIVITY_LOG_FILE || path.join(os.homedir(), '.local', 'share', 'nehli', 'activity.jsonl'));
 const maxBytes = 512 * 1024;
@@ -17,21 +17,41 @@ function record(category, level, message, details = {}) {
         }
         fs.appendFileSync(file, line, { mode: 0o600 });
         warned = false;
+        return true;
     } catch {
         if (!warned) console.error('No se pudo escribir el registro de Nehli.');
         warned = true;
+        return false;
     }
 }
 
-async function list({ category, level, before }) {
+async function readEntries() {
     const pages = await Promise.all([file, file + '.previous'].map(name =>
         fs.promises.readFile(name, 'utf8').catch(error => {
             if (error.code !== 'ENOENT') throw error;
             return '';
         })));
-    const items = pages.flatMap(data => data.trim().split('\n').reverse().flatMap(line => {
+    return pages.flatMap(data => data.trim().split('\n').reverse().flatMap(line => {
         try { return [JSON.parse(line)]; } catch { return []; }
     }));
+}
+
+let imported;
+async function importEvents(events) {
+    imported ??= new Set((await readEntries()).filter(entry => ['pm2', 'system'].includes(entry.category)).map(entry => entry.id));
+    for (const { key, category, at, level, message } of events.sort((a, b) => a.at - b.at)) {
+        const digest = createHash('sha256').update(key).digest('hex').slice(0, 32);
+        const id = digest.replace(/^(\w{8})(\w{4})(\w{4})(\w{4})(\w{12})$/, '$1-$2-$3-$4-$5');
+        if (imported.has(id)) continue;
+        if (record(category, level, message, { id, at: new Date(at).toISOString() })) {
+            if (imported.size >= 4096) imported.delete(imported.keys().next().value);
+            imported.add(id);
+        }
+    }
+}
+
+async function list({ category, level, before }) {
+    const items = (await readEntries()).sort((a, b) => b.at.localeCompare(a.at));
     const start = before ? items.findIndex(item => item.id === before) + 1 : 0;
     const matches = items.slice(start).filter(item => (!category || item.category === category) && (!level || item.level === level));
     const entries = matches.slice(0, 40);
@@ -83,4 +103,4 @@ function observe(req, res, next) {
     next();
 }
 
-module.exports = { record, list, observe };
+module.exports = { record, list, observe, importEvents };

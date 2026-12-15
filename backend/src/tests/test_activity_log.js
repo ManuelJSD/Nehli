@@ -46,4 +46,12 @@ test('activity records only safe request fields and pages persisted results newe
     assert.equal(first.entries[0].message, 'Estado 40');
     assert.deepEqual(second.entries.map(entry => entry.message), ['Estado 0']);
     assert.equal(second.next, null);
+    const event = { key: 'kernel:source-1', category: 'system', level: 'warning', at: Date.now() - 10_000,
+        message: 'Desconexión USB' };
+    await activity.importEvents([event]);
+    await activity.importEvents([event]);
+    const system = await activity.list({ category: 'system' });
+    assert.equal(system.entries.length, 1);
+    assert.equal(system.entries[0].at, new Date(event.at).toISOString());
+    assert.doesNotMatch(await fs.readFile(filename, 'utf8'), /kernel:source-1/);
 });

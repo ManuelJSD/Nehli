@@ -12,6 +12,7 @@ const { sequelize, dbConnectMySql, mysqlHealth } = require('./config/mysql');
 
 const activity = require('./utils/activityLog');
 const activityStorage = require('./utils/activityStorage');
+const activitySystem = require('./utils/activitySystem');
 const app = express();
 app.use(activity.observe);
 let mysqlReady;
@@ -90,6 +91,7 @@ async function start() {
   });
   activity.record('nehli', 'info', 'Nehli ha arrancado.');
   activityStorage.start();
+  activitySystem.start();
   console.log(`Servidor escuchando en http://${host}:${port}`);
 }
 
