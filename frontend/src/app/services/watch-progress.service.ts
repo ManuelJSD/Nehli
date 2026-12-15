@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { defer, map, switchMap } from 'rxjs';
+import { defer, firstValueFrom, map, switchMap, timeout } from 'rxjs';
 import { WatchProgress } from '../interfaces/video.interface';
 import { LoginService } from './login.service';
 import { environments } from 'src/environments/environments';
@@ -28,7 +28,18 @@ export class WatchProgressService {
   }
 
   mark(category: string, title: string, path: string, completed: boolean) {
-    return this.http.patch<void>(this.url + '/series', { path, completed }, { params: { category, title } });
+    return defer(() => {
+      const account = this.login.accountId;
+      const token = this.login.getToken();
+      const write = this.flush(path).then(() => {
+        if (!token || this.login.getToken() !== token) throw new Error('La sesión ha cambiado.');
+        return firstValueFrom(this.http.patch<void>(this.url + '/series', { path, completed }, {
+          params: { category, title }
+        }).pipe(timeout(5000)));
+      });
+      this.trackWrite(write.then(() => true, () => false), account, path);
+      return write;
+    });
   }
 
   get(path: string) {
@@ -48,9 +59,13 @@ export class WatchProgressService {
 
   save(progress: WatchProgress, observedAt: number): Promise<boolean> {
     const request = this.send(progress, observedAt + this.clockOffset);
-    this.pending.set(request, { account: this.login.accountId, path: progress.path });
-    void request.finally(() => this.pending.delete(request));
+    this.trackWrite(request, this.login.accountId, progress.path);
     return request;
+  }
+
+  private trackWrite(request: Promise<boolean>, account: LoginService['accountId'], path: string): void {
+    this.pending.set(request, { account, path });
+    void request.then(() => this.pending.delete(request));
   }
 
   private flush(path?: string) {

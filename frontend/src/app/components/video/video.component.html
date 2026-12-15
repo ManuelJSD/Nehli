@@ -91,6 +91,15 @@
                   <i class="pi pi-replay" aria-hidden="true"></i> Volver al inicio
                 </button>
 
+                @if (selectedNode) {
+                  <button type="button" class="player-restart" [disabled]="loadingVideo || updatingWatch"
+                          (click)="toggleCurrentEpisodeWatched()">
+                    <i class="pi pi-check" aria-hidden="true"></i>
+                    {{ updatingWatch ? 'Guardando…' : currentEpisodeWatched ? 'Desmarcar como visto en Nehli' : 'Marcar como visto en Nehli' }}
+                  </button>
+                  @if (watchError) { <span role="alert">{{ watchError }}</span> }
+                }
+
                 <section class="watch-options"
                          *ngIf="audios.length > 1 || subtitles.length"
                          aria-label="Audio y subtítulos">
@@ -189,6 +198,18 @@
             <span>{{ playbackError }}</span>
           </div>
         </div>
+
+        @if (selectedNode) {
+          <div class="episode-actions">
+            <button type="button" class="episode-watch-toggle" [class.is-watched]="currentEpisodeWatched"
+                    [disabled]="loadingVideo || updatingWatch" (click)="toggleCurrentEpisodeWatched()">
+              <i class="pi" [class.pi-check-circle]="currentEpisodeWatched" [class.pi-check]="!currentEpisodeWatched" aria-hidden="true"></i>
+              {{ updatingWatch ? 'Guardando…' : currentEpisodeWatched ? 'Desmarcar como visto' : 'Marcar como visto' }}
+            </button>
+            @if (currentEpisodeWatched) { <span role="status">Visto en Nehli</span> }
+            @if (watchError && !settingsOpen) { <span role="alert">{{ watchError }}</span> }
+          </div>
+        }
 
         <p *ngIf="traktMessage" role="status">{{ traktMessage }}</p>
         <div *ngIf="animeProgress.episode || animeProgress.feedback || animeProgress.error" class="episode-actions">

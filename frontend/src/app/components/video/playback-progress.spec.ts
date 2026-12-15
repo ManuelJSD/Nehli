@@ -9,6 +9,16 @@ describe('PlaybackProgress', () => {
     expect(progress.restore(episode, 25)).toBe(0);
   });
 
+  it('keeps a watched episode marked when playback is restarted', () => {
+    const save = jasmine.createSpy('save').and.resolveTo(true);
+    const progress = new PlaybackProgress({ save });
+    const episode = { path: 'one', position: 0, duration: 60, completed: true };
+    progress.restore(episode, 60);
+    progress.save('one', 20, 60, false);
+    expect(save).not.toHaveBeenCalled();
+    expect(progress.episodes.get('one')).toEqual(episode);
+  });
+
   it('saves completion even if the last recorded position is unchanged', () => {
     const save = jasmine.createSpy('save').and.resolveTo(true);
     const progress = new PlaybackProgress({ save });

@@ -4,7 +4,7 @@ import { LoginService } from 'src/app/services/login.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
 import { ActivatedRoute } from '@angular/router';
-import { finalize, Subscription } from 'rxjs';
+import { finalize, firstValueFrom, Subscription } from 'rxjs';
 import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
 import { findPreferredTrack, trackPreference } from 'src/app/interfaces/track-preferences';
@@ -58,6 +58,10 @@ export class VideoComponent implements OnInit, OnDestroy {
   openEpisodeGroups = new Set<string>();
   private readonly playbackProgress: PlaybackProgress;
   get seriesProgress() { return this.playbackProgress.episodes; }
+  private readonly watchChanges = new Set<string>();
+  watchError = '';
+  get currentEpisodeWatched(): boolean { return this.seriesProgress.get(this.videoRelPath)?.completed === true; }
+  get updatingWatch(): boolean { return this.watchChanges.has(this.videoRelPath); }
   private seriesRequest?: Subscription;
   private readonly playbackActivity: PlaybackActivity;
   get matchingEpisodes(): TreeNode[] {
@@ -402,7 +406,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   private episodeEnded(): void {
-    this.saveProgress();
+    this.saveProgress(true);
     const upcoming = this.nextEpisode?.data?.relPath;
     if (upcoming) {
       this.preparation.prepareNext(this.category, this.subcategory, this.videoRelPath, upcoming).subscribe({ error: () => {} });
@@ -469,10 +473,29 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (this.player && !this.player.paused() && !this.player.ended()) this.playbackActivity.start();
   }
 
-  saveProgress(): void {
+  async toggleCurrentEpisodeWatched(): Promise<void> {
+    const path = this.videoRelPath;
+    if (!path || this.loadingVideo || this.updatingWatch) return;
+    const completed = !this.currentEpisodeWatched;
+    const duration = this.seriesProgress.get(path)?.duration || this.metadata?.duration || 1;
+    this.watchChanges.add(path);
+    this.watchError = '';
+    try {
+      await firstValueFrom(this.progress.mark(this.category, this.subcategory, path, completed));
+      this.seriesProgress.set(path, { path, completed, position: 0, duration });
+      if (path === this.videoRelPath) this.playbackProgress.startEpisode();
+    } catch {
+      if (path === this.videoRelPath) this.watchError = 'No se pudo actualizar el estado del episodio.';
+    } finally {
+      this.watchChanges.delete(path);
+    }
+  }
+
+  saveProgress(completed = false): void {
     const player = this.player;
-    if (!player || !this.metadata || this.sourceTransition.pending || this.loadingVideo || this.resumePosition !== undefined) return;
-    this.playbackProgress.save(this.videoRelPath, player.currentTime(), player.duration(), player.ended());
+    if (!player || !this.metadata || this.sourceTransition.pending || this.loadingVideo ||
+        this.resumePosition !== undefined || this.updatingWatch || (player.ended() && !completed)) return;
+    this.playbackProgress.save(this.videoRelPath, player.currentTime(), player.duration(), completed);
   }
 
   @HostListener('document:visibilitychange')
@@ -485,6 +508,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.traktRequest?.unsubscribe();
     this.traktPrompt = undefined;
     this.traktError = this.traktMessage = '';
+    this.watchError = '';
     this.dismissNextEpisode();
     this.saveProgress();
     this.resumePosition = undefined;
