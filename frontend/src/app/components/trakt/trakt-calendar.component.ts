@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { CinemaNavComponent } from './cinema-nav.component';
 import { Subscription } from 'rxjs';
 import { TraktCalendarItem, TraktKind, TraktService } from '../../services/trakt.service';
 
@@ -21,7 +21,7 @@ interface CalendarDay {
 
 @Component({
   selector: 'app-trakt-calendar',
-  imports: [RouterLink],
+  imports: [CinemaNavComponent],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './trakt-calendar.component.html',
   styleUrls: ['./trakt-tracking.component.css', './trakt-calendar.component.css']

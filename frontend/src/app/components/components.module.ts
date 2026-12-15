@@ -1,6 +1,8 @@
 import { MalSettingsComponent } from './admin/mal-settings.component';
 import { LocalModelSettingsComponent } from './admin/local-model-settings.component';
 import { YouTubeMusicComponent } from './music/youtube-music.component';
+import { SynopsisComponent } from './synopsis.component';
+import { SynopsisPreferenceComponent } from './synopsis-preference.component';
 import { TraktComponent } from './trakt/trakt.component';
 import { NgModule } from '@angular/core';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '@angular/aria/menu';
@@ -48,6 +50,8 @@ import { VideoPreparationComponent } from './admin/video-preparation.component';
     MusicPlayerComponent,
   ],
   imports: [
+    SynopsisComponent,
+    SynopsisPreferenceComponent,
     VideoPreparationComponent,
     CommonModule,
     TraktComponent,

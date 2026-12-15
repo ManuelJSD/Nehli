@@ -2,12 +2,13 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input, OnChanges, OnDestroy, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { SynopsisComponent } from '../synopsis.component';
 import { Subscription, finalize } from 'rxjs';
 import { exactTraktMatch, traktEpisode, traktKind, traktQuery, watchedOnTrakt, TraktEpisode, TraktKind, TraktPersonal, TraktService, TraktTitle } from '../../services/trakt.service';
 
 @Component({
   selector: 'app-trakt',
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [SynopsisComponent, CommonModule, FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './trakt.component.html',
   styleUrl: './trakt.component.css'

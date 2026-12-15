@@ -162,7 +162,7 @@ async function searchSeries(title) {
     const response = await request('https://api.tvmaze.com/search/shows?q=' + encodeURIComponent(title));
     return (Array.isArray(response) ? response : []).map(({ show }) => ({
         titles: [show.name], year: Number(show.premiered?.slice(0, 4)),
-        synopsis: stripMarkup(show.summary), rating: show.rating?.average,
+        synopsis: stripMarkup(show.summary), synopsisLanguage: 'en', rating: show.rating?.average,
         genres: show.genres, coverUrl: show.image?.original || show.image?.medium
     }));
 }
@@ -174,6 +174,7 @@ async function searchStore(title, movie, country) {
         titles: [movie ? result.trackName : result.artistName, result.collectionName],
         year: Number(result.releaseDate?.slice(0, 4)),
         synopsis: result.longDescription || result.description,
+        synopsisLanguage: country === 'ES' ? 'es' : undefined,
         genres: result.primaryGenreName ? [result.primaryGenreName] : [],
         coverUrl: result.artworkUrl100?.replace('100x100bb', '600x600bb')
     }));
@@ -471,9 +472,19 @@ async function titleInfo(category, title, { fields, cover }, edited) {
     const pinned = pinnedMatch(edited);
     const match = pinned || (fields?.synopsis && cover ? undefined
         : await lookupMetadata(category, title, fields, edited));
+    const synopsis = edited.synopsis || pinned?.synopsis || fields?.synopsis || match?.synopsis || null;
+    const externalSynopsis = synopsis && !edited.synopsis && (pinned?.synopsis || !fields?.synopsis);
+    let synopsisLanguage;
+    if (externalSynopsis) {
+        synopsisLanguage = match?.synopsisLanguage;
+        if (match?.provider === 'mal' || match?.sourceUrl?.startsWith('https://en.wikipedia.org/') ||
+            match?.coverUrl?.startsWith('https://static.tvmaze.com/')) synopsisLanguage = 'en';
+        if (match?.sourceUrl?.startsWith('https://es.wikipedia.org/')) synopsisLanguage = 'es';
+    }
     return {
         title: edited.title || pinned?.title || fields?.title || (match?.provider === 'mal' ? match.titles?.[0] : undefined) || title,
-        synopsis: edited.synopsis || pinned?.synopsis || fields?.synopsis || match?.synopsis || null,
+        synopsis,
+        synopsisLanguage,
         year: pinned?.year || fields?.year || match?.year || null,
         rating: match?.rating ?? null,
         genres: pinned?.genres || fields?.genres || match?.genres || [],

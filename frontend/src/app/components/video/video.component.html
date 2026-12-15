@@ -317,7 +317,7 @@
                       @if (episodeCard.details?.overview; as overview) {
                         <details>
                           <summary>Mostrar sinopsis</summary>
-                          <p>{{ overview }}</p>
+                          <app-synopsis [text]="overview" language="en" />
                         </details>
                       } @else if (episodeCard.loading) {
                         <small role="status">Cargando ficha…</small>

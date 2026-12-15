@@ -68,11 +68,11 @@ export class NavbarComponent implements OnDestroy {
       },
       musicItem,
       {
-        label: 'Explorar Cine y series',
+        label: 'Explorar cine y series',
         icon: 'pi pi-video',
         items: [
-          { label: 'Seguimiento', icon: 'pi pi-list-check', routerLink: '/cine-y-series/seguimiento' },
           { label: 'Descubrir', icon: 'pi pi-compass', routerLink: '/cine-y-series/descubrir' },
+          { label: 'Seguimiento', icon: 'pi pi-list-check', routerLink: '/cine-y-series/seguimiento' },
           { label: 'Calendario', icon: 'pi pi-calendar', routerLink: '/cine-y-series/calendario' },
           { label: 'Estadísticas', icon: 'pi pi-chart-bar', routerLink: '/cine-y-series/estadisticas' }
         ]

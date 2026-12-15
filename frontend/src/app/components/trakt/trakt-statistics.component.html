@@ -1,10 +1,10 @@
 <section class="tracking" aria-labelledby="trakt-stats-heading">
-  <header>
+  <app-cinema-nav />
+  <header class="cinema-heading">
     <div>
       <h1 id="trakt-stats-heading">Estadísticas</h1>
       <p>Tu actividad en Trakt</p>
     </div>
-    <a class="action" routerLink="/cine-y-series/seguimiento"><i class="pi pi-list-check" aria-hidden="true"></i> Seguimiento</a>
   </header>
 
   @if (loading) {

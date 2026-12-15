@@ -14,15 +14,16 @@ router.get('/', async (req, res, next) => {
         const rows = await Preferences.findAll({ where: { accountId: req.user.id } });
         res.json({
             autoplay: rows.some(row => row.key === 'autoplay'),
+            translateSynopsis: rows.some(row => row.key === 'translate-synopsis'),
             watchlist: rows.filter(row => row.category && canAccessCategory(req, row.category))
                 .map(({ category, title }) => ({ category, title }))
         });
     } catch (error) { next(error); }
 });
 
-router.put('/autoplay', async (req, res, next) => {
+for (const key of ['autoplay', 'translate-synopsis']) router.put('/' + key, async (req, res, next) => {
     if (typeof req.body?.enabled !== 'boolean') return res.sendStatus(400);
-    const entry = { accountId: req.user.id, key: 'autoplay' };
+    const entry = { accountId: req.user.id, key };
     try {
         if (req.body.enabled) await Preferences.upsert(entry);
         else await Preferences.destroy({ where: entry });

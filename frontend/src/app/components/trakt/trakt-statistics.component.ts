@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { CinemaNavComponent } from './cinema-nav.component';
 import { Subscription } from 'rxjs';
 import { TraktService, TraktStatistics } from '../../services/trakt.service';
 
 @Component({
   selector: 'app-trakt-statistics',
-  imports: [DecimalPipe, RouterLink],
+  imports: [CinemaNavComponent, DecimalPipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './trakt-statistics.component.html',
   styleUrls: ['./trakt-tracking.component.css', './trakt-statistics.component.css']
