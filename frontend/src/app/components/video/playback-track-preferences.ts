@@ -14,11 +14,10 @@ export class PlaybackTrackPreferences {
   ) {}
 
   load() {
-    if (this.preferences) return of(this.preferences);
     return this.service.get(this.category, this.series).pipe(
       timeout(2500),
-      tap(preferences => { this.preferences ??= preferences; }),
-      catchError(() => of(undefined))
+      tap(preferences => { this.preferences = preferences; }),
+      catchError(() => of(this.preferences))
     );
   }
 

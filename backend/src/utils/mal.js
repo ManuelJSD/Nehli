@@ -461,6 +461,12 @@ async function update(id, values, token) {
     return result;
 }
 
+async function episodeDetails(episode, token) {
+    const node = await request('anime/' + episode.id, { query: { fields: 'my_list_status' }, token });
+    const tracking = listStatus(node?.my_list_status);
+    return { ...episode, watched: tracking ? tracking.status === 'completed' || tracking.episodes >= episode.number : null };
+}
+
 async function episodeProgress(episode, token, save = false) {
     const node = await request('anime/' + episode.id, { query: { fields: 'num_episodes,my_list_status' }, token });
     const tracking = listStatus(node?.my_list_status);
@@ -627,4 +633,4 @@ async function discover({ kind, year, season, genre, page }) {
     }));
 }
 
-module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, franchise, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, forYou, userAnimeList, chatCatalogue, withoutPrequels, statistics, calendar, update, episodeProgress, MalError };
+module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, franchise, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, forYou, userAnimeList, chatCatalogue, withoutPrequels, statistics, calendar, update, episodeProgress, episodeDetails, MalError };

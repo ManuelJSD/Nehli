@@ -155,6 +155,10 @@ export class MalService {
   playbackEpisode({ category, title, path }: AnimePlaybackPath) {
     return this.http.get<AnimePlaybackEpisode | null>(this.url + '/playback', { params: { category, title, path } });
   }
+  playbackEpisodeDetails({ category, title, path }: AnimePlaybackPath) {
+    return this.http.get<(AnimePlaybackEpisode & { watched: boolean | null }) | null>(this.url + '/playback',
+      { params: { category, title, path, details: '1' } });
+  }
   markPlaybackEpisode(episode: AnimePlaybackPath) {
     return this.http.post<AnimePlaybackEpisode | null>(this.url + '/playback', episode);
   }

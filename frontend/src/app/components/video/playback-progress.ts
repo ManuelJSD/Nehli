@@ -22,7 +22,7 @@ export class PlaybackProgress {
   }
 
   restore(saved: WatchProgress | null, duration: number): number {
-    if (saved && !this.episodes.has(saved.path)) this.episodes.set(saved.path, saved);
+    if (saved) this.episodes.set(saved.path, saved);
     const position = saved && !saved.completed && saved.position < duration ? saved.position : 0;
     if (position > 0) this.lastProgress = { position, completed: false };
     return position;

@@ -367,6 +367,7 @@ async function playbackProgress(req, res, save = false) {
     return withToken(req, res, async token => {
         const episode = await playbackMalEpisode(category, title, path);
         if (!episode) return null;
+        if (!save && req.query.details === '1') return mal.episodeDetails(episode, token);
         return save ? writeProgress(req.user.id, episode.id, () => mal.episodeProgress(episode, token, true))
             : mal.episodeProgress(episode, token);
     });

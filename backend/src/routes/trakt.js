@@ -263,6 +263,28 @@ router.get('/tracking/:section', writes, async (req, res) => {
     }
 });
 
+router.get('/episode/:id/:season/:episode', writes, async (req, res) => {
+    const [id, season, episode] = ['id', 'season', 'episode'].map(key => {
+        const value = req.params[key];
+        return /^\d+$/.test(value) ? Number(value) : NaN;
+    });
+    if (!positiveInteger(id) || !Number.isSafeInteger(season) || season < 0 || !positiveInteger(episode)) {
+        return res.sendStatus(400);
+    }
+    const clientId = process.env.TRAKT_CLIENT_ID?.trim();
+    if (!clientId) return res.sendStatus(503);
+    try {
+        const response = await traktRequest({ clientId }, null, `/shows/${id}/seasons/${season}/episodes/${episode}?extended=full`);
+        const detail = await response.json();
+        res.json({
+            title: typeof detail.title === 'string' ? detail.title : '',
+            overview: typeof detail.overview === 'string' ? detail.overview : ''
+        });
+    } catch (error) {
+        res.sendStatus([404, 429].includes(error.status) ? error.status : 502);
+    }
+});
+
 router.get('/personal/:type/:id', writes, async (req, res) => {
     const { type } = req.params;
     const id = Number(req.params.id);
