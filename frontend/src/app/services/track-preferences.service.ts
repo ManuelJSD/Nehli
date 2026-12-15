@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { defer, firstValueFrom, switchMap, timeout } from 'rxjs';
+import { defer, switchMap } from 'rxjs';
 import { TrackPreferences } from '../interfaces/track-preferences';
 import { LoginService } from './login.service';
 import { environments } from 'src/environments/environments';
@@ -26,9 +26,14 @@ export class TrackPreferencesService {
     const previous = this.pending.get(key) ?? Promise.resolve(true);
     const request = previous.then(() => {
       if (!token || this.login.getToken() !== token) return false;
-      return firstValueFrom(this.http.put<void>(this.url, { kind, preference }, {
-        params: { category, title }
-      }).pipe(timeout(5000))).then(() => true, () => false);
+      const url = this.url + '?' + new URLSearchParams({ category, title });
+      return fetch(url, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ kind, preference }),
+        keepalive: true,
+        signal: AbortSignal.timeout(5000)
+      }).then(response => response.ok, () => false);
     });
     this.pending.set(key, request);
     void request.then(() => {

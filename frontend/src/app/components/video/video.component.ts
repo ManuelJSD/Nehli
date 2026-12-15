@@ -31,6 +31,7 @@ import { AnimePlaybackProgress } from './anime-playback-progress';
 import { SeekGestures } from './seek-gestures';
 import { playerShortcut } from './player-shortcuts';
 import { VideoJsLifecycle, type VideoJsPlayer } from './video-js-lifecycle';
+import { EpisodeCard } from './episode-card';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
 
 @Component({
@@ -48,6 +49,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   video = '';
   videoRelPath = '';
   readonly preparedCopy: PlayerPreparedCopy;
+  readonly episodeCard: EpisodeCard;
   filesTree: TreeNode[] = [];
   episodeCount = 0;
   nextEpisode?: TreeNode;
@@ -293,6 +295,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.preparedCopy = new PlayerPreparedCopy(preparation);
     this.category = this.route.snapshot.params['category'];
     this.subcategory = this.route.snapshot.params['subcategory'];
+    this.episodeCard = new EpisodeCard(videoService, trakt, mal, this.category, this.subcategory);
     this.animeProgress = new AnimePlaybackProgress(mal, this.category, this.subcategory);
     this.playbackTrackPreferences = new PlaybackTrackPreferences(trackPreferences, this.category, this.subcategory);
     this.episodePlaybackLoad = new EpisodePlaybackLoad(this.videoService, this.progress, this.playbackTrackPreferences);
@@ -343,6 +346,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.seriesRequest?.unsubscribe();
     this.traktRequest?.unsubscribe();
     this.animeProgress.dispose();
+    this.episodeCard.close();
     this.viewingRequest?.unsubscribe();
     this.playbackDiagnostic.dispose();
     this.preparedCopy.dispose();
@@ -492,6 +496,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.video = node.data.name;
     this.videoRelPath = node.data.relPath;
     this.animeProgress.select(this.videoRelPath);
+    this.episodeCard.close();
     this.preparedCopy.load(this.isAdmin ? this.videoRelPath : undefined);
     this.selectedNode = node;
     revealEpisode(this.filesTree, node, this.openEpisodeGroups);

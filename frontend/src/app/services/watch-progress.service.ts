@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { defer, switchMap } from 'rxjs';
+import { defer, map, switchMap } from 'rxjs';
 import { WatchProgress } from '../interfaces/video.interface';
 import { LoginService } from './login.service';
 import { environments } from 'src/environments/environments';
@@ -9,12 +9,13 @@ import { environments } from 'src/environments/environments';
 export class WatchProgressService {
   private readonly url = environments.baseURL + '/api/progress';
 
-  private readonly pending = new Set<Promise<boolean>>();
+  private clockOffset = 0;
+  private readonly pending = new Map<Promise<boolean>, { account: LoginService['accountId']; path: string }>();
 
   constructor(private http: HttpClient, private login: LoginService) {}
 
   list(library = false) {
-    return defer(() => Promise.all(this.pending)).pipe(switchMap(() => this.http.get<WatchProgress[]>(this.url,
+    return defer(() => this.flush()).pipe(switchMap(() => this.http.get<WatchProgress[]>(this.url,
       library ? { params: { library: '1' } } : {})));
   }
 
@@ -31,14 +32,32 @@ export class WatchProgressService {
   }
 
   get(path: string) {
-    return this.http.get<WatchProgress | null>(this.url, { params: { path } });
+    return defer(() => this.flush(path)).pipe(switchMap(() => {
+      const sentAt = Date.now();
+      return this.http.get<WatchProgress | null>(this.url, { params: { path }, observe: 'response' }).pipe(
+        map(response => {
+          const serverTime = Number(response.headers.get('X-Nehli-Time'));
+          if (serverTime > 0 && Number.isSafeInteger(serverTime)) {
+            this.clockOffset = serverTime - Math.round((sentAt + Date.now()) / 2);
+          }
+          return response.body;
+        })
+      );
+    }));
   }
 
   save(progress: WatchProgress, observedAt: number): Promise<boolean> {
-    const request = this.send(progress, observedAt);
-    this.pending.add(request);
+    const request = this.send(progress, observedAt + this.clockOffset);
+    this.pending.set(request, { account: this.login.accountId, path: progress.path });
     void request.finally(() => this.pending.delete(request));
     return request;
+  }
+
+  private flush(path?: string) {
+    const account = this.login.accountId;
+    return Promise.all([...this.pending]
+      .filter(([, write]) => write.account === account && (path === undefined || write.path === path))
+      .map(([request]) => request));
   }
 
   private async send(progress: WatchProgress, observedAt: number): Promise<boolean> {

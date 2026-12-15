@@ -30,9 +30,13 @@ export function findPreferredTrack(tracks: VideoTrack[], preference?: PreferredT
   if (!preference) return;
   const language = languageTag(preference.language);
   const title = descriptiveTitle(preference.title);
-  const candidates = tracks.filter(track => language && language !== 'und'
-    ? languageTag(track.language).split('-')[0] === language.split('-')[0]
-    : !!title && descriptiveTitle(track.title) === title);
+  const candidates = tracks.filter(track => {
+    const candidateLanguage = languageTag(track.language);
+    if (language && language !== 'und') return candidateLanguage.split('-')[0] === language.split('-')[0];
+    if (title) return descriptiveTitle(track.title) === title;
+    return (!candidateLanguage || candidateLanguage === 'und') && !descriptiveTitle(track.title) &&
+      track.index === preference.index && track.codec === preference.codec && !!track.image === preference.image;
+  });
   const score = (track: VideoTrack) =>
     (languageTag(track.language) === language ? 16 : 0) +
     (title && descriptiveTitle(track.title) === title ? 8 : 0) +

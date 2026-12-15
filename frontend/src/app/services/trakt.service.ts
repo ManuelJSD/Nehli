@@ -124,6 +124,9 @@ export class TraktService {
   connect() { return this.http.post<{ status: 'pending' | 'connected' | 'expired' | 'denied' }>(this.url + '/connection', {}); }
   disconnect() { return this.http.delete<void>(this.url + '/connection'); }
   search(type: TraktKind, query: string) { return this.http.get<TraktTitle[]>(this.url + '/search', { params: { type, query } }); }
+  episodeDetails(show: number, { season, episode }: TraktEpisode) {
+    return this.http.get<{ title: string; overview: string }>(`${this.url}/episode/${show}/${season}/${episode}`);
+  }
   personal(title: TraktTitle, progressOnly = false) {
     return this.http.get<TraktPersonal>(this.url + '/personal/' + title.type + '/' + title.id,
       { params: { progressOnly: progressOnly ? '1' : '0' } });

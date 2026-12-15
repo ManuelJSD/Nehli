@@ -28,6 +28,8 @@ router.get('/', async (req, res, next) => {
             const key = episodeKey(req.query.path);
             if (!key) return res.sendStatus(400);
             const progress = await WatchProgress.findOne({ where: { ...where, episode_key: key }, attributes });
+            res.append('Access-Control-Expose-Headers', 'X-Nehli-Time');
+            res.set('X-Nehli-Time', String(Date.now()));
             return res.json(progress);
         }
         if (req.query.library === '1') {

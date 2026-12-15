@@ -265,15 +265,47 @@
                 <ng-container *ngTemplateOutlet="nodes; context: { $implicit: node.children }"></ng-container>
               </details>
               <ng-template #episode>
-                <button type="button" [attr.aria-current]="selectedNode?.key === node.key ? 'true' : null"
-                        (click)="seleccionarCapitulo({ node })">
-                  <span class="episode-name" [attr.title]="node.label">{{ node.label }}</span>
-                  <ng-container *ngIf="seriesProgress.get(node.data.relPath) as progress">
-                    <span *ngIf="progress.completed" class="episode-watched"><i class="pi pi-check" aria-hidden="true"></i> Visto</span>
-                    <progress *ngIf="!progress.completed && progress.position > 0 && progress.duration > 0"
-                              [value]="progress.position" [max]="progress.duration" [attr.aria-label]="'Progreso de ' + node.label"></progress>
-                  </ng-container>
-                </button>
+                <div class="episode-row">
+                  <button type="button" [attr.aria-current]="selectedNode?.key === node.key ? 'true' : null"
+                          (click)="seleccionarCapitulo({ node })">
+                    <span class="episode-name" [attr.title]="node.label">{{ node.label }}</span>
+                    <ng-container *ngIf="seriesProgress.get(node.data.relPath) as progress">
+                      <span *ngIf="progress.completed" class="episode-watched"><i class="pi pi-check" aria-hidden="true"></i> Visto</span>
+                      <progress *ngIf="!progress.completed && progress.position > 0 && progress.duration > 0"
+                                [value]="progress.position" [max]="progress.duration" [attr.aria-label]="'Progreso de ' + node.label"></progress>
+                    </ng-container>
+                  </button>
+                  <button class="episode-info-button" type="button" [attr.aria-expanded]="episodeCard.node === node"
+                          [attr.aria-label]="'Ficha de ' + node.label" (click)="episodeCard.toggle(node)">
+                    <i class="pi pi-info-circle" aria-hidden="true"></i>
+                  </button>
+                </div>
+                @if (episodeCard.node === node) {
+                  <div class="episode-card">
+                    @if (episodeCard.preview.url; as image) { <img [src]="image" alt=""> }
+                    <div class="episode-card-body">
+                      @if (episodeCard.details?.number; as number) { <small>{{ number }}</small> }
+                      <strong>{{ episodeCard.details?.title || node.label }}</strong>
+                      @if (seriesProgress.get(node.data.relPath); as progress) {
+                        @if (progress.completed) { <small>Visto en Nehli</small> }
+                        @else if (progress.position > 0) { <small>En curso en Nehli</small> }
+                      }
+                      @if (episodeCard.details?.tracking; as tracking) {
+                        <small>{{ tracking.watched ? 'Visto' : 'Pendiente' }} en {{ tracking.provider }}</small>
+                      }
+                      @if (episodeCard.details?.overview; as overview) {
+                        <details>
+                          <summary>Mostrar sinopsis</summary>
+                          <p>{{ overview }}</p>
+                        </details>
+                      } @else if (episodeCard.loading) {
+                        <small role="status">Cargando ficha…</small>
+                      } @else {
+                        <small>Sin sinopsis disponible.</small>
+                      }
+                    </div>
+                  </div>
+                }
               </ng-template>
             </ng-container>
           </ng-template>
