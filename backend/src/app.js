@@ -10,7 +10,11 @@ const swaggerUI = require('swagger-ui-express');
 const openApiConfigration = require('./docs/swagger');
 const { sequelize, dbConnectMySql, mysqlHealth } = require('./config/mysql');
 
+const activity = require('./utils/activityLog');
+const activityStorage = require('./utils/activityStorage');
 const app = express();
+app.use(activity.observe);
+let mysqlReady;
 let revision;
 try {
   const commit = fs.readFileSync(path.join(__dirname, '..', 'REVISION'), 'utf8').trim();
@@ -60,6 +64,10 @@ app.use('/api', globalLimiter);
 
 app.get('/api/health/ready', async (_req, res) => {
   const ready = await mysqlHealth();
+  if (ready !== mysqlReady && (mysqlReady !== undefined || !ready)) {
+    activity.record('nehli', ready ? 'info' : 'error', ready ? 'Conexión con MySQL recuperada.' : 'MySQL no responde.');
+  }
+  mysqlReady = ready;
   res.set('Cache-Control', 'no-store').status(ready ? 200 : 503)
     .json({ status: ready ? 'ready' : 'unavailable', mysql: ready ? 'up' : 'down', revision });
 });
@@ -80,10 +88,13 @@ async function start() {
     const server = app.listen(port, host, resolve);
     server.once('error', reject);
   });
+  activity.record('nehli', 'info', 'Nehli ha arrancado.');
+  activityStorage.start();
   console.log(`Servidor escuchando en http://${host}:${port}`);
 }
 
 start().catch(async error => {
+  activity.record('nehli', 'error', 'Nehli no pudo arrancar.');
   console.error('Nehli no pudo arrancar:', error.code || error.name);
   process.exitCode = 1;
   await sequelize.close().catch(() => {});

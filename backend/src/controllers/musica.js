@@ -7,7 +7,7 @@ const disk = require('../utils/metadataCache');
 const onlineArt = require('../utils/musicArtwork');
 
 const root = path.resolve(process.env.MUSIC_FOLDER || './musica');
-const scanner = require('../utils/scannerStatus').createScannerStatus(root);
+const scanner = require('../utils/scannerStatus').createScannerStatus(root, 'Música');
 const run = promisify(execFile);
 const collator = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const containers = new Map([

@@ -203,6 +203,8 @@
         <app-local-model-settings></app-local-model-settings>
       </section>
 
+      <app-activity-log *ngIf="section === 'registro'" />
+
       <section *ngIf="visited.has('sistema')" [hidden]="section !== 'sistema'" class="admin-workspace" aria-labelledby="workspace-sistema">
         <h2 class="workspace-heading" id="workspace-sistema">Sistema</h2>
         <section class="account-panel review-panel" aria-labelledby="health-heading">

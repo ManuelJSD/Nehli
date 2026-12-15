@@ -115,4 +115,4 @@ async function duringVideoConversion(work) {
     finally { activeVideo--; }
 }
 
-module.exports = { storage, hardware, duringVideoConversion, videoConversions: () => activeVideo };
+module.exports = { disk, storage, hardware, duringVideoConversion, videoConversions: () => activeVideo };

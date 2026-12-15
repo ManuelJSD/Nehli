@@ -1,0 +1,97 @@
+import { CommonModule } from '@angular/common';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Subscription } from 'rxjs';
+import { environments } from 'src/environments/environments';
+
+type Category = 'nehli' | 'disk' | 'admin';
+type Level = 'info' | 'warning' | 'error';
+
+interface Entry {
+  id: string;
+  at: string;
+  category: Category;
+  level: Level;
+  message: string;
+  actor?: string;
+  actorId?: number;
+  target?: number;
+  method?: string;
+  endpoint?: string;
+  status?: number;
+  free?: number;
+  count?: number;
+}
+
+interface Volume {
+  name: string;
+  state: 'ok' | 'low' | 'unavailable';
+  total?: number;
+  free?: number;
+}
+
+interface ActivityPage {
+  entries: Entry[];
+  next: string | null;
+  volumes: Volume[];
+}
+
+@Component({
+  selector: 'app-activity-log',
+  imports: [CommonModule, FormsModule],
+  changeDetection: ChangeDetectionStrategy.Eager,
+  templateUrl: './activity-log.component.html',
+  styleUrl: './activity-log.component.css'
+})
+export class ActivityLogComponent implements OnInit, OnDestroy {
+  private readonly http = inject(HttpClient);
+  private request?: Subscription;
+  private cursor: string | null = null;
+  readonly categories = { nehli: 'Nehli', disk: 'Disco', admin: 'Administración' };
+  readonly levels = { info: 'Información', warning: 'Aviso', error: 'Error' };
+  readonly states = { ok: 'Disponible', low: 'Poco espacio', unavailable: 'No disponible' };
+  category: Category | '' = '';
+  level: Level | '' = '';
+  loading = false;
+  error = '';
+  entries: Entry[] = [];
+  volumes: Volume[] = [];
+  next: string | null = null;
+
+  ngOnInit(): void { this.load(); }
+  ngOnDestroy(): void { this.request?.unsubscribe(); }
+
+  load(before: string | null = null): void {
+    this.request?.unsubscribe();
+    this.cursor = before;
+    this.loading = true;
+    this.error = '';
+    if (!before) {
+      this.entries = [];
+      this.next = null;
+    }
+    let params = new HttpParams();
+    if (this.category) params = params.set('category', this.category);
+    if (this.level) params = params.set('level', this.level);
+    if (before) params = params.set('before', before);
+    this.request = this.http.get<ActivityPage>(environments.baseURL + '/api/activity', { params }).subscribe({
+      next: page => {
+        this.entries = before ? [...this.entries, ...page.entries] : page.entries;
+        this.volumes = page.volumes;
+        this.next = page.next;
+        this.loading = false;
+      },
+      error: () => {
+        this.error = 'No se pudo consultar el registro.';
+        this.loading = false;
+      }
+    });
+  }
+
+  retry(): void { this.load(this.cursor); }
+
+  size(bytes: number): string {
+    return (bytes / 1024 ** 3).toLocaleString('es', { maximumFractionDigits: 1 }) + ' GiB';
+  }
+}

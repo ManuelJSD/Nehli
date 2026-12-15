@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node ./src/app.js",
     "dev": "nodemon ./src/app.js",
-    "test": "node --test src/tests/test_mal.js src/tests/test_anime_chat.js src/tests/test_access_policy.js src/tests/test_video_preparation.js src/tests/test_mysql_health.js src/tests/test_youtube_import_failure.js src/tests/test_stream_playback_plan.js src/tests/test_trakt_discovery.js"
+    "test": "node --test src/tests/test_mal.js src/tests/test_anime_chat.js src/tests/test_access_policy.js src/tests/test_video_preparation.js src/tests/test_mysql_health.js src/tests/test_youtube_import_failure.js src/tests/test_stream_playback_plan.js src/tests/test_trakt_discovery.js src/tests/test_activity_log.js"
   },
   "author": "Lorwik",
   "license": "ISC",

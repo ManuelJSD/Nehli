@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const { record } = require('./activityLog');
 const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
@@ -11,6 +12,7 @@ const minimumFreeBytes = 5 * 1024 ** 3;
 const settingsFile = path.resolve(process.env.VIDEO_PREPARATION_SETTINGS_FILE ||
     path.join(os.homedir(), '.config', 'nehli', 'video-preparation.json'));
 let directory = defaultDirectory;
+let diskPaused = false;
 let previousDirectories = [];
 let autoNext = false;
 const autoNextLimit = 2;
@@ -514,6 +516,13 @@ function sync() {
     const busy = blocked();
     const next = nextQueued();
     if (active || next) void refreshStorage();
+    const required = storageBlockedJob?.requiredBytes ?? minimumFreeBytes;
+    const waitingForDisk = Boolean(storageCheckedAt && (active || next) && (freeBytes === null || freeBytes < required));
+    if (waitingForDisk !== diskPaused) {
+        diskPaused = waitingForDisk;
+        if (waitingForDisk) record('disk', 'warning', 'Preparación pausada por falta de espacio o disco no disponible.', { free: freeBytes ?? undefined });
+        else if (active || next) record('disk', 'info', 'La cola de preparación vuelve a tener espacio disponible.');
+    }
     if (active) {
         if (active.cancelled) return;
         const { child, job } = active;
@@ -546,6 +555,7 @@ function sync() {
         if (task.cancelled) return;
         job.state = result;
         job.progress = result === 'ready' ? 100 : 0;
+        if (result === 'ready' && task.published) record('nehli', 'info', 'Copia de vídeo preparada.');
     }).catch(error => {
         if (task.cancelled) return;
         if (outOfSpace(error, task)) {
@@ -558,6 +568,7 @@ function sync() {
         job.state = 'failed';
         job.progress = 0;
         job.failureReason = failureReason(error, task);
+        record('nehli', 'error', job.failureReason);
     }).finally(() => {
         active = undefined;
         try { persist(); }

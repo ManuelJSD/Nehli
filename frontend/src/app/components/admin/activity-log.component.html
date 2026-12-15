@@ -1,0 +1,80 @@
+<section class="log" aria-labelledby="activity-heading">
+  <h2 id="activity-heading">Registro</h2>
+
+  @if (volumes.length) {
+    <section aria-labelledby="storage-heading">
+      <h3 id="storage-heading">Estado de los discos</h3>
+      <ul class="volumes">
+        @for (volume of volumes; track volume.name) {
+          <li>
+            <strong>{{ volume.name }}</strong>
+            <span [class.warning]="volume.state !== 'ok'">{{ states[volume.state] }}</span>
+            @if (volume.free !== undefined && volume.total !== undefined) {
+              <small>{{ size(volume.free) }} libres de {{ size(volume.total) }}</small>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <section class="events" aria-labelledby="events-heading">
+    <h3 id="events-heading">Eventos</h3>
+    <div class="filters">
+      <label>Origen
+        <select [(ngModel)]="category" (ngModelChange)="load()">
+          <option value="">Todos</option>
+          <option value="nehli">Nehli</option>
+          <option value="disk">Disco</option>
+          <option value="admin">Administración</option>
+        </select>
+      </label>
+      <label>Nivel
+        <select [(ngModel)]="level" (ngModelChange)="load()">
+          <option value="">Todos</option>
+          <option value="info">Información</option>
+          <option value="warning">Avisos</option>
+          <option value="error">Errores</option>
+        </select>
+      </label>
+      <button type="button" class="button" [disabled]="loading" (click)="load()">
+        <i class="pi pi-refresh" aria-hidden="true"></i> Actualizar
+      </button>
+    </div>
+
+    <ol class="timeline">
+      @for (entry of entries; track entry.id) {
+        <li>
+          <div class="event-label">
+            <span class="badge" [class.warning]="entry.level === 'warning'" [class.error]="entry.level === 'error'">
+              {{ levels[entry.level] }}
+            </span>
+            <small>{{ categories[entry.category] }}</small>
+          </div>
+          <div>
+            <strong>{{ entry.message }}</strong>
+            <div class="details">
+              @if (entry.actorId) { <span>{{ entry.actor || 'Cuenta' }} · #{{ entry.actorId }}</span> }
+              @if (entry.target) { <span>Cuenta afectada #{{ entry.target }}</span> }
+              @if (entry.endpoint) { <code>{{ entry.method }} {{ entry.endpoint }} · {{ entry.status }}</code> }
+              @if (entry.free !== undefined) { <span>{{ size(entry.free) }} libres</span> }
+              @if (entry.count !== undefined) { <span>{{ entry.count }} archivos</span> }
+            </div>
+          </div>
+          <time [attr.datetime]="entry.at">{{ entry.at | date:'dd/MM/yyyy HH:mm:ss' }}</time>
+        </li>
+      }
+    </ol>
+
+    @if (error) {
+      <p role="alert">{{ error }}</p>
+      <button type="button" class="button" (click)="retry()">Reintentar</button>
+    } @else if (loading) {
+      <p role="status">Cargando eventos…</p>
+    } @else if (!entries.length) {
+      <p role="status">No hay eventos con estos filtros.</p>
+    } @else if (next) {
+      <button type="button" class="button" (click)="load(next)">Ver eventos anteriores</button>
+    }
+  </section>
+</section>

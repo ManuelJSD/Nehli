@@ -29,7 +29,7 @@ let lastCacheTime = 0;
 const CACHE_TTL = 300000; // 5 minutos
 let refreshPromise = null;
 let probeCache = new Map();
-const scanner = require('../utils/scannerStatus').createScannerStatus(videoFolder);
+const scanner = require('../utils/scannerStatus').createScannerStatus(videoFolder, 'Vídeo');
 const index = require('../utils/catalogIndex').indexStore('video', videoFolder);
 const catalogIds = tree => Object.values(tree).flatMap(group => Object.values(group).flatMap(function ids(entry) {
   return [...entry.videos.map(file => file.relPath), ...Object.values(entry.folders).flatMap(ids)];
