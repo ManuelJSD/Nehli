@@ -5,7 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { environments } from 'src/environments/environments';
 
-type Category = 'nehli' | 'disk' | 'admin';
+type Category = 'nehli' | 'disk' | 'admin' | 'pm2' | 'system';
 type Level = 'info' | 'warning' | 'error';
 
 interface Entry {
@@ -48,7 +48,7 @@ export class ActivityLogComponent implements OnInit, OnDestroy {
   private readonly http = inject(HttpClient);
   private request?: Subscription;
   private cursor: string | null = null;
-  readonly categories = { nehli: 'Nehli', disk: 'Disco', admin: 'Administración' };
+  readonly categories = { nehli: 'Nehli', disk: 'Disco', admin: 'Administración', pm2: 'PM2', system: 'Sistema' };
   readonly levels = { info: 'Información', warning: 'Aviso', error: 'Error' };
   readonly states = { ok: 'Disponible', low: 'Poco espacio', unavailable: 'No disponible' };
   category: Category | '' = '';
