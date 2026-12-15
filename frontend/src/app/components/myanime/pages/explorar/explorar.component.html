@@ -1,10 +1,10 @@
-<app-anime-discovery title="Explorador de anime" description="Busca en el catálogo de MyAnimeList por años y combina tus filtros."
+<app-anime-discovery title="Explorar anime" description="Encuentra anime en MyAnimeList por año, género, temática o estudio."
   [compare]="true" [selectedIds]="compareIds" (compareToggle)="toggleComparison($event)"
   [items]="visible" [loading]="loading" [error]="!!error" [rateLimited]="rateLimited" [errorMessage]="error"
   [showEmpty]="hasSearched" (reload)="search()">
   <div animeControls class="explorer">
     <form class="explorer-form" (ngSubmit)="search()" #exploration="ngForm">
-      <div class="explorer-fields">
+      <div class="explorer-fields explorer-primary">
         <label class="filter-field"><span class="filter-label">Desde</span>
           <input name="from" type="number" min="1917" [max]="thisYear + 2" required [(ngModel)]="filters.from">
         </label>
@@ -19,85 +19,102 @@
             <option value="popular">Popularidad</option><option value="score">Nota MAL: de mayor a menor</option><option value="score_asc">Nota MAL: de menor a mayor</option><option value="newest">Año más reciente</option>
           </select>
         </label>
+      </div>
+      @if (yearError) { <p class="explorer-range" role="alert">{{ yearError }}</p> }
+      <div class="explorer-fields explorer-categories">
         <div class="filter-field">
-          <span class="filter-label">Incluir categorías de anime</span>
+          <span class="filter-label">Incluir géneros o temáticas</span>
           <details class="choice-menu" name="explorer-choices">
             @let includeNames = selectionNames(filters.include, tags, 'Cualquiera');
-            <summary [attr.aria-label]="'Incluir categorías de anime: ' + includeNames" [title]="includeNames"><span class="choice-names">{{ includeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+            <summary [attr.aria-label]="'Incluir géneros o temáticas: ' + includeNames" [title]="includeNames"><span class="choice-names">{{ includeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
             <div class="choice-list">
-              @for (group of tagGroups; track group.label) {
+              <input class="tag-search" type="search" aria-label="Buscar género o temática" placeholder="Buscar categoría" #includeSearch (keydown.enter)="$event.preventDefault()" [value]="includeTagQuery" (input)="includeTagQuery = includeSearch.value">
+              @for (group of matchingTags(includeTagQuery); track group.label) {
                 <fieldset class="tag-group">
                   <legend>{{ group.label }}</legend>
                   @for (tag of group.tags; track tag.id) {
                     <label><input type="checkbox" [checked]="filters.include.includes(tag.id)" (change)="toggle(filters.include, tag.id, filters.exclude)"> {{ tag.name }}</label>
                   }
                 </fieldset>
+              } @empty {
+                <small class="tag-empty">No hay categorías con ese nombre.</small>
               }
             </div>
           </details>
         </div>
         <div class="filter-field">
-          <span class="filter-label">Excluir categorías de anime</span>
+          <span class="filter-label">Excluir géneros o temáticas</span>
           <details class="choice-menu" name="explorer-choices">
             @let excludeNames = selectionNames(filters.exclude, tags, 'Ninguno');
-            <summary [attr.aria-label]="'Excluir categorías de anime: ' + excludeNames" [title]="excludeNames"><span class="choice-names">{{ excludeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+            <summary [attr.aria-label]="'Excluir géneros o temáticas: ' + excludeNames" [title]="excludeNames"><span class="choice-names">{{ excludeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
             <div class="choice-list">
-              @for (group of tagGroups; track group.label) {
+              <input class="tag-search" type="search" aria-label="Buscar género o temática" placeholder="Buscar categoría" #excludeSearch (keydown.enter)="$event.preventDefault()" [value]="excludeTagQuery" (input)="excludeTagQuery = excludeSearch.value">
+              @for (group of matchingTags(excludeTagQuery); track group.label) {
                 <fieldset class="tag-group">
                   <legend>{{ group.label }}</legend>
                   @for (tag of group.tags; track tag.id) {
                     <label><input type="checkbox" [checked]="filters.exclude.includes(tag.id)" (change)="toggle(filters.exclude, tag.id, filters.include)"> {{ tag.name }}</label>
                   }
                 </fieldset>
+              } @empty {
+                <small class="tag-empty">No hay categorías con ese nombre.</small>
               }
             </div>
           </details>
         </div>
-        <label class="filter-field"><span class="filter-label">Coincidencia de categorías</span>
-          <select name="match" [(ngModel)]="filters.match">
-            <option value="all">Todos los incluidos</option><option value="any">Cualquiera de los incluidos</option>
-          </select>
-        </label>
-        <div class="filter-field">
-          <span class="filter-label">Formato</span>
-          <details class="choice-menu" name="explorer-choices">
-            @let formatsNames = selectionNames(filters.formats, formats, 'Todos');
-            <summary [attr.aria-label]="'Formato: ' + formatsNames" [title]="formatsNames"><span class="choice-names">{{ formatsNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
-            <div class="choice-list">
-              @for (format of formats; track format.id) {
-                <label><input type="checkbox" [checked]="filters.formats.includes(format.id)" (change)="toggle(filters.formats, format.id)"> {{ format.name }}</label>
-              }
-            </div>
-          </details>
-        </div>
-        <label class="filter-field"><span class="filter-label">Máximo de episodios</span>
-          <input name="episodes" type="number" min="1" max="9999" placeholder="Sin límite" [(ngModel)]="filters.maxEpisodes">
-        </label>
-        <label class="filter-field"><span class="filter-label">Duración total (min)</span>
-          <input name="minutes" type="number" min="1" max="60000" placeholder="Sin límite" [(ngModel)]="filters.maxMinutes">
-        </label>
-        <label class="filter-field"><span class="filter-label">Nota mínima en MAL</span>
-          <input name="score" type="number" min="1" max="10" placeholder="Cualquiera" [(ngModel)]="filters.minScore">
-        </label>
-        <label class="filter-field"><span class="filter-label">Emisión</span>
-          <select name="airing" [(ngModel)]="filters.airing">
-            <option value="">Todas</option><option value="finished_airing">Terminada</option>
-            <option value="currently_airing">En emisión</option><option value="not_yet_aired">Aún sin estrenar</option>
-          </select>
-        </label>
-        <label class="filter-field"><span class="filter-label">Mi lista de MAL</span>
-          <select name="list" [(ngModel)]="filters.list">
-            <option value="">Todos</option><option value="unseen">Ocultar completados</option><option value="unlisted">Fuera de mi lista</option>
-            <option value="plan_to_watch">Pendientes</option><option value="watching">Viendo</option>
-            <option value="completed">Completados</option><option value="on_hold">En pausa</option><option value="dropped">Abandonados</option>
-          </select>
-        </label>
       </div>
-      <p class="explorer-range">Hasta {{ maxYears }} años consecutivos por búsqueda, ambos años incluidos.</p>
+      <details class="explorer-advanced">
+        <summary>
+          <i class="pi pi-sliders-h" aria-hidden="true"></i> Más filtros
+          @if (advancedFilterCount) { <span class="advanced-count">{{ advancedFilterCount }} activos</span> }
+          <i class="pi pi-chevron-down disclosure" aria-hidden="true"></i>
+        </summary>
+        <div class="explorer-fields">
+          <label class="filter-field"><span class="filter-label">Coincidencia de categorías</span>
+            <select name="match" [(ngModel)]="filters.match">
+              <option value="all">Todos los incluidos</option><option value="any">Cualquiera de los incluidos</option>
+            </select>
+          </label>
+          <div class="filter-field">
+            <span class="filter-label">Formato</span>
+            <details class="choice-menu" name="explorer-choices">
+              @let formatsNames = selectionNames(filters.formats, formats, 'Todos');
+              <summary [attr.aria-label]="'Formato: ' + formatsNames" [title]="formatsNames"><span class="choice-names">{{ formatsNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i></summary>
+              <div class="choice-list">
+                @for (format of formats; track format.id) {
+                  <label><input type="checkbox" [checked]="filters.formats.includes(format.id)" (change)="toggle(filters.formats, format.id)"> {{ format.name }}</label>
+                }
+              </div>
+            </details>
+          </div>
+          <label class="filter-field"><span class="filter-label">Máximo de episodios</span>
+            <input name="episodes" type="number" min="1" max="9999" placeholder="Sin límite" [(ngModel)]="filters.maxEpisodes">
+          </label>
+          <label class="filter-field"><span class="filter-label">Duración total (min)</span>
+            <input name="minutes" type="number" min="1" max="60000" placeholder="Sin límite" [(ngModel)]="filters.maxMinutes">
+          </label>
+          <label class="filter-field"><span class="filter-label">Nota mínima en MAL</span>
+            <input name="score" type="number" min="1" max="10" placeholder="Cualquiera" [(ngModel)]="filters.minScore">
+          </label>
+          <label class="filter-field"><span class="filter-label">Emisión</span>
+            <select name="airing" [(ngModel)]="filters.airing">
+              <option value="">Todas</option><option value="finished_airing">Terminada</option>
+              <option value="currently_airing">En emisión</option><option value="not_yet_aired">Aún sin estrenar</option>
+            </select>
+          </label>
+          <label class="filter-field"><span class="filter-label">Mi lista de MAL</span>
+            <select name="list" [(ngModel)]="filters.list">
+              <option value="">Todos</option><option value="unseen">Ocultar completados</option><option value="unlisted">Fuera de mi lista</option>
+              <option value="plan_to_watch">Pendientes</option><option value="watching">Viendo</option>
+              <option value="completed">Completados</option><option value="on_hold">En pausa</option><option value="dropped">Abandonados</option>
+            </select>
+          </label>
+        </div>
+      </details>
       <div class="explorer-actions">
         <label class="filter-library-option"><input name="library" type="checkbox" [(ngModel)]="filters.library"> En mi biblioteca</label>
         <button type="button" (click)="clear()">Limpiar filtros</button>
-        <button class="explorer-search" type="submit" [disabled]="loading || exploration.invalid">
+        <button class="explorer-search" type="submit" [disabled]="loading || exploration.invalid || !!yearError">
           <i class="pi pi-search" aria-hidden="true"></i> Buscar
         </button>
       </div>
@@ -108,7 +125,7 @@
         <label class="filter-field"><span class="filter-label">Nombre de la vista</span>
           <input name="viewName" maxlength="60" [(ngModel)]="viewName" placeholder="Ciencia ficción corta">
         </label>
-        <button type="submit" [disabled]="!viewName.trim() || exploration.invalid">Guardar filtros actuales</button>
+        <button type="submit" [disabled]="!viewName.trim() || exploration.invalid || !!yearError">Guardar filtros actuales</button>
       </form>
       @if (viewMessage) { <p class="view-message" role="status">{{ viewMessage }}</p> }
       @if (saved.length) {
@@ -129,7 +146,9 @@
         <div class="compare-grid">
           @for (anime of compared; track anime.id) {
             <article>
-              <header><h3>{{ anime.title }}</h3><button type="button" (click)="toggleComparison(anime)"
+              <header>
+                @if (anime.cover) { <img [src]="anime.cover" alt="" loading="lazy" (error)="$any($event.target).hidden = true"> }
+                <h3>{{ anime.title }}</h3><button type="button" (click)="toggleComparison(anime)"
                 [attr.aria-label]="'Quitar ' + anime.title"><i class="pi pi-times" aria-hidden="true"></i></button></header>
               <dl>
                 <dt>Nota MAL</dt><dd>{{ anime.score == null ? 'Sin nota' : (anime.score | number:'1.0-2') + '/10' }}</dd>
@@ -143,8 +162,11 @@
         </div>
       </section>
     }
-    @if (hasSearched && !loading && !error) {
-      <p class="explorer-count" role="status">{{ count }} {{ count === 1 ? 'título' : 'títulos' }}</p>
+    @if (hasSearched && !loading && !error && count) {
+      <div class="explorer-results">
+        <h2>Resultados</h2>
+        <span role="status">{{ visible.length }} de {{ count }} títulos</span>
+      </div>
     }
   </div>
   <div animePagination class="explorer-pagination">

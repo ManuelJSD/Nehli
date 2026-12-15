@@ -29,13 +29,13 @@
   padding: .3rem .42rem; border-radius: .36rem; background: #0a111eeb; color: #ffe1a3; font-size: .75rem; font-weight: 650;
 }
 .card-score i { font-size: .64rem; }
-.card-body { display: grid; gap: .2rem; grid-template-rows: 2.45rem minmax(1rem, auto); align-content: start; padding: .62rem .66rem; }
+.card-body { display: grid; gap: .2rem; grid-template-rows: minmax(2.44rem, auto) minmax(1rem, auto); align-content: start; padding: .62rem .66rem; }
 .card-genres {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
   overflow: hidden; overflow-wrap: anywhere; color: #c3d5ed; font-size: .74rem; line-height: 1.15;
 }
 .card-title {
-  display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  display: block;
   font-size: .92rem; font-weight: 650; line-height: 1.22rem; overflow-wrap: anywhere;
 }
 .card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .18rem .48rem; color: var(--anime-muted); font-size: .74rem; }

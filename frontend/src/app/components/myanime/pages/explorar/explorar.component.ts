@@ -38,6 +38,8 @@ export class ExplorarComponent implements OnDestroy {
   readonly formats = animeFormats;
   readonly tagGroups = animeTagGroups;
   readonly tags = animeTagGroups.flatMap(group => group.tags);
+  includeTagQuery = '';
+  excludeTagQuery = '';
   filters = this.defaults();
   visible: AnimeCard[] = [];
   compared: AnimeCard[] = [];
@@ -68,6 +70,30 @@ export class ExplorarComponent implements OnDestroy {
 
   get count(): number { return this.results.length; }
 
+  get yearError(): string {
+    const { from, to } = this.filters;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1917 || to > this.thisYear + 2 || to < from) {
+      return 'Introduce un intervalo válido entre 1917 y ' + (this.thisYear + 2) + '.';
+    }
+    return to - from >= this.maxYears ? 'Elige hasta ' + this.maxYears + ' años consecutivos.' : '';
+  }
+
+  get advancedFilterCount(): number {
+    const { include, match, formats, maxEpisodes, maxMinutes, minScore, airing, list } = this.filters;
+    return [include.length > 1 && match === 'any', formats.length, maxEpisodes, maxMinutes, minScore, airing, list]
+      .filter(Boolean).length;
+  }
+
+  matchingTags(query: string) {
+    const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+    const search = normalize(query);
+    if (!search) return this.tagGroups;
+    return this.tagGroups.map(group => ({
+      ...group,
+      tags: group.tags.filter(tag => normalize(tag.name).includes(search))
+    })).filter(group => group.tags.length);
+  }
+
   private defaults(): Filters {
     return { from: this.thisYear, to: this.thisYear, include: [], exclude: [], match: 'all', formats: [],
       studio: '', maxEpisodes: null, maxMinutes: null, airing: '', list: '', library: false, minScore: null, sort: 'score' };
@@ -90,6 +116,8 @@ export class ExplorarComponent implements OnDestroy {
   clear(): void {
     this.request?.unsubscribe();
     this.filters = this.defaults();
+    this.includeTagQuery = this.excludeTagQuery = '';
+    this.rateLimited = false;
     this.results = this.orderedResults = this.visible = [];
     this.error = '';
     this.loading = this.hasSearched = false;
@@ -102,10 +130,9 @@ export class ExplorarComponent implements OnDestroy {
     this.rateLimited = false;
     this.error = '';
     this.results = this.orderedResults = this.visible = [];
-    const { from, to, maxEpisodes, maxMinutes, minScore } = this.filters;
-    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1917 || to > this.thisYear + 2 ||
-        to < from || to - from >= this.maxYears) {
-      this.error = 'Selecciona un intervalo de hasta ' + this.maxYears + ' años consecutivos.';
+    const { maxEpisodes, maxMinutes, minScore } = this.filters;
+    if (this.yearError) {
+      this.error = this.yearError;
       return;
     }
     this.loading = true;

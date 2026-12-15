@@ -54,3 +54,38 @@
   font-size: .75rem;
   font-weight: 600;
 }
+
+.explorer-primary { grid-template-columns: repeat(2, minmax(0, .7fr)) minmax(0, 1.4fr) minmax(0, 1.35fr); }
+.explorer-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block-start: .8rem; }
+.explorer-advanced { margin-block-start: .8rem; border-block: 1px solid var(--anime-line); }
+.explorer-advanced > summary {
+  display: flex; align-items: center; gap: .55rem; min-height: 2.75rem;
+  color: #dce8f8; cursor: pointer; list-style: none;
+}
+.explorer-advanced > summary::-webkit-details-marker { display: none; }
+.explorer-advanced > summary .disclosure { margin-inline-start: auto; font-size: .75rem; }
+.explorer-advanced[open] > summary .disclosure { transform: rotate(180deg); }
+.explorer-advanced .explorer-fields { padding-block: .2rem .85rem; }
+.choice-list .tag-search {
+  position: sticky; inset-block-start: 0; z-index: 1; box-sizing: border-box;
+  width: 100%; height: 2.5rem; padding: .5rem; border: 1px solid #405474;
+  border-radius: .4rem; background: #101a2b; color: #eef4ff; font: inherit; font-size: .85rem;
+}
+.tag-empty { padding: .55rem; color: var(--anime-muted); }
+.explorer-results { display: flex; gap: .4rem 1rem; align-items: baseline; justify-content: space-between; flex-wrap: wrap; margin-block: 1.4rem .65rem; }
+.explorer-results h2 { margin: 0; font-size: clamp(1.25rem, 4vw, 1.7rem); }
+.explorer-results span { color: var(--anime-muted); font-size: .85rem; }
+.compare-grid header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; margin-block-end: .6rem; }
+.compare-grid header:not(:has(img)) { grid-template-columns: minmax(0, 1fr) auto; }
+.compare-grid header img { width: 2.35rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .25rem; }
+@media (max-width: 700px) {
+  .explorer-primary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .explorer-categories { grid-template-columns: minmax(0, 1fr); }
+  .explorer .choice-list { position: static; margin-block-start: .3rem; }
+  .explorer-actions > .filter-library-option { flex-basis: 100%; }
+  .explorer-actions .explorer-search { margin-inline-start: auto; }
+}
+
+.advanced-count { padding: .18rem .4rem; border-radius: .35rem; background: #223550; color: var(--anime-active); font-size: .75rem; }
