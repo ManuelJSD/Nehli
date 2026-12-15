@@ -33,6 +33,7 @@ interface TitleInfo {
   synopsis?: string;
   rating?: number | null;
   provider?: 'mal';
+  synopsisLanguage?: 'en' | 'es';
   sourceUrl?: string;
   coverUrl?: string;
   year?: number;

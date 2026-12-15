@@ -29,16 +29,12 @@
           <p role="status">{{ error() }}</p>
           <button type="button" class="detail-button" (click)="load(item.id)">Reintentar</button>
         } @else {
-          <div class="synopsis-heading">
-            <h3>Sinopsis</h3>
-            @if (info?.synopsis) {
-              <button type="button" class="detail-button" [disabled]="translating()" (click)="toggleTranslation(item.id)">
-                {{ translating() ? 'Traduciendo…' : showTranslation() ? 'Ver original' : 'Traducir al español' }}
-              </button>
-            }
-          </div>
-          <p class="synopsis" [attr.lang]="info?.synopsis && !showTranslation() ? 'en' : null">{{ showTranslation() ? translated() : info?.synopsis || 'Sin sinopsis disponible.' }}</p>
-          @if (translationError()) { <p role="status">{{ translationError() }}</p> }
+          <div class="synopsis-heading"><h3>Sinopsis</h3></div>
+          @if (info?.synopsis) {
+            <app-synopsis [text]="info?.synopsis" language="en" />
+          } @else {
+            <p class="synopsis">Sin sinopsis disponible.</p>
+          }
         }
         <details class="franchise" (toggle)="franchisePanel.open && loadFranchise(item.id)" #franchisePanel>
           <summary>Franquicia y orden de visionado</summary>

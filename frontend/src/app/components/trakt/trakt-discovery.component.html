@@ -1,14 +1,24 @@
 <section class="tracking" aria-labelledby="trakt-discovery-heading">
-  <header>
-    <div>
-      <h1 id="trakt-discovery-heading">Descubrir</h1>
-      <p>Explorar cine y series en Trakt</p>
+  <app-cinema-nav />
+  <header class="cinema-hero">
+    <div class="hero-art" aria-hidden="true">
+      @for (item of heroPosters; track item.id) {
+        <img [src]="trakt.poster(item.poster!)" alt="" (error)="failedPosters.add(item.id)">
+      }
     </div>
-    <nav class="discovery-nav" aria-label="Cine y series">
-      <a class="action" routerLink="/cine-y-series/seguimiento"><i class="pi pi-list-check" aria-hidden="true"></i> Seguimiento</a>
-      <a class="action" routerLink="/cine-y-series/calendario"><i class="pi pi-calendar" aria-hidden="true"></i> Calendario</a>
-      <a class="action" routerLink="/cine-y-series/estadisticas"><i class="pi pi-chart-bar" aria-hidden="true"></i> Estadísticas</a>
-    </nav>
+    <div class="hero-content">
+      <h1 id="trakt-discovery-heading">Explorar cine y series</h1>
+      <p>Descubre qué ver en Trakt y encuentra lo que ya tienes en Nehli.</p>
+      <form class="title-search hero-search" (ngSubmit)="search()">
+        <label for="trakt-title-search" class="visually-hidden">Buscar por título</label>
+        <div>
+          <i class="pi pi-search" aria-hidden="true"></i>
+          <input id="trakt-title-search" name="query" type="search" maxlength="120" [(ngModel)]="query"
+                 [placeholder]="type === 'movie' ? 'Buscar una película' : 'Buscar una serie'">
+          <button class="action play" type="submit">Buscar</button>
+        </div>
+      </form>
+    </div>
   </header>
 
   <section class="explorer-tools" aria-label="Búsqueda y filtros">
@@ -23,17 +33,11 @@
     </div>
   </div>
 
-  <form class="title-search" (ngSubmit)="search()">
-    <label for="trakt-title-search">Buscar por título</label>
-    <div>
-      <input id="trakt-title-search" name="query" type="search" maxlength="120" [(ngModel)]="query"
-             [placeholder]="type === 'movie' ? 'Buscar películas en Trakt' : 'Buscar series en Trakt'">
-      <button class="action play" type="submit"><i class="pi pi-search" aria-hidden="true"></i> Buscar</button>
-    </div>
-  </form>
-
-  <details class="discovery-filters" open>
-    <summary><i class="pi pi-filter" aria-hidden="true"></i> Filtros</summary>
+  <details class="discovery-filters">
+    <summary><i class="pi pi-filter" aria-hidden="true"></i> Filtros y orden
+      @if (activeFilterCount) { <span class="filter-count">{{ activeFilterCount }}</span> }
+      <i class="pi pi-chevron-down disclosure" aria-hidden="true"></i>
+    </summary>
     <div class="filter-grid">
       <label>Género
         <select [(ngModel)]="filters.genre">
@@ -151,15 +155,16 @@
                 } @else {
                   <i class="pi pi-video" aria-hidden="true"></i>
                 }
+                @if (item.rating !== null) {
+                  <span class="poster-score"><i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}<span class="visually-hidden"> de 10</span></span>
+                }
               </span>
               <span class="card-title">{{ item.title }}</span>
             </button>
             <div class="card-copy">
               <p class="facts">
                 @if (item.year) { <span>{{ item.year }}</span> }
-                @if (item.rating !== null) {
-                  <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}/10</span>
-                }
+                @if (item.runtime) { <span>{{ item.runtime }} min{{ item.type === 'show' ? ' / ep.' : '' }}</span> }
               </p>
               @if (item.genres?.length) {
                 <p class="facts card-genres">@for (genre of (item.genres ?? []).slice(0, 3); track genre) { <span>{{ genreName(genre) }}</span> }</p>
@@ -212,7 +217,11 @@
           @for (genre of item.genres ?? []; track genre) { <span>{{ genreName(genre) }}</span> }
           @if (item.status) { <span>{{ statusName(item.status) }}</span> }
         </p>
-        <p>{{ item.overview || 'Trakt no ofrece una sinopsis para este título.' }}</p>
+        @if (item.overview) {
+          <app-synopsis [text]="item.overview" language="en" />
+        } @else {
+          <p>Sin sinopsis disponible.</p>
+        }
         <div class="detail-actions">
           @if (links.get(item.id); as link) {
             <a class="action play" [routerLink]="link.url" [queryParams]="link.params">

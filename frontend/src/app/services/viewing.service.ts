@@ -10,8 +10,9 @@ export class ViewingService {
 
   constructor(private http: HttpClient) {}
 
-  get() { return this.http.get<{ autoplay: boolean; watchlist: SavedTitle[] }>(this.url); }
+  get() { return this.http.get<{ autoplay: boolean; translateSynopsis?: boolean; watchlist: SavedTitle[] }>(this.url); }
   autoplay(enabled: boolean) { return this.http.put<void>(this.url + '/autoplay', { enabled }); }
+  translateSynopsis(enabled: boolean) { return this.http.put<void>(this.url + '/translate-synopsis', { enabled }); }
   save(entry: SavedTitle, saved: boolean) {
     return this.http.put<void>(this.url + '/watchlist', { category: entry.category, title: entry.title, saved });
   }

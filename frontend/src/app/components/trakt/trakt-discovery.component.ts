@@ -3,6 +3,8 @@ import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LoginService } from '../../services/login.service';
 import { RouterLink } from '@angular/router';
+import { SynopsisComponent } from '../synopsis.component';
+import { CinemaNavComponent } from './cinema-nav.component';
 import { Subscription } from 'rxjs';
 import { videoFiles, videoLink } from '../../interfaces/catalog-navigation';
 import { Video } from '../../interfaces/video.interface';
@@ -49,7 +51,7 @@ function defaultFilters(): DiscoveryFilters {
 }
 
 @Component({
-  imports: [DecimalPipe, FormsModule, RouterLink],
+  imports: [SynopsisComponent, CinemaNavComponent, DecimalPipe, FormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './trakt-discovery.component.html',
   styleUrls: ['./trakt-tracking.component.css', './trakt-discovery.component.css']
@@ -87,6 +89,15 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   moreError = '';
 
   private readonly titleOrder = new Intl.Collator('es', { numeric: true });
+
+  get heroPosters(): TraktDiscoveryTitle[] {
+    return this.items.filter(item => item.poster && !this.failedPosters.has(item.id)).slice(0, 3);
+  }
+
+  get activeFilterCount(): number {
+    const { genre, status, from, to, score, minutes, inLibrary, sort } = this.appliedFilters;
+    return [genre, status, from !== null || to !== null, score !== null, minutes !== null, inLibrary, sort !== 'ranking'].filter(Boolean).length;
+  }
 
   get genreOptions(): string[] {
     const available = new Set([...Object.keys(genres), ...this.items.flatMap(item => item.genres ?? [])]);

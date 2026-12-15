@@ -671,3 +671,5 @@ button:focus-visible {
   .dialog-heading { padding-right: 0; }
   .dialog-heading h2 { margin-bottom: 0; }
 }
+
+.featured-copy app-synopsis, .dialog-copy app-synopsis { display: block; max-width: 37rem; margin-top: .65rem; color: #cad5e7; }

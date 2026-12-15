@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CinemaNavComponent } from './cinema-nav.component';
 import { Subscription } from 'rxjs';
 import { videoFiles, videoLink } from '../../interfaces/catalog-navigation';
 import { Video } from '../../interfaces/video.interface';
@@ -9,7 +10,7 @@ import { findTraktLibraryTitle, traktLibrary } from './trakt-library';
 
 @Component({
   selector: 'app-trakt-tracking',
-  imports: [RouterLink],
+  imports: [CinemaNavComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './trakt-tracking.component.html',
   styleUrl: './trakt-tracking.component.css'

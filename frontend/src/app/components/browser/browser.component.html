@@ -19,7 +19,7 @@
         <div class="featured-copy">
           <span class="featured-category">{{ featured.category }}</span>
           <h2>{{ titleDisplay(featured, featuredInfo?.title) }}</h2>
-          <p *ngIf="featuredInfo?.synopsis">{{ featuredInfo?.synopsis }}</p>
+          <app-synopsis *ngIf="featuredInfo?.synopsis" [text]="featuredInfo?.synopsis" [language]="featuredInfo?.synopsisLanguage" [compact]="true" />
           <a *ngIf="featuredInfo?.sourceUrl as source"
              class="metadata-source" [href]="source" target="_blank" rel="noopener noreferrer">{{ featuredInfo?.provider === 'mal' ? 'MyAnimeList' : 'Wikipedia · CC BY-SA' }}</a>
           <div class="catalog-actions" [class.featured-rotation]="canRotateFeatured">
@@ -160,7 +160,7 @@
       <ng-container *ngIf="!editing; else editor">
         <div class="dialog-summary">
         <p *ngIf="loadingDetails" role="status">Cargando información…</p>
-        <p *ngIf="!loadingDetails && selectedInfo?.synopsis">{{ selectedInfo?.synopsis }}</p>
+        <app-synopsis *ngIf="!loadingDetails && selectedInfo?.synopsis" [text]="selectedInfo?.synopsis" [language]="selectedInfo?.synopsisLanguage" />
         <a *ngIf="selectedInfo?.sourceUrl as source"
            class="metadata-source" [href]="source" target="_blank" rel="noopener noreferrer">{{ selectedInfo?.provider === 'mal' ? 'MyAnimeList' : 'Wikipedia · CC BY-SA' }}</a>
         <ng-container *ngIf="selectedInfo?.provider === 'mal'">

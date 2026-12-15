@@ -1,11 +1,11 @@
 <section class="tracking" aria-labelledby="trakt-tracking-heading">
-  <header>
+  <app-cinema-nav />
+  <header class="cinema-heading">
     <div>
-      <h1 id="trakt-tracking-heading">Cine y series</h1>
-      <p>Seguimiento de Trakt</p>
+      <h1 id="trakt-tracking-heading">Seguimiento</h1>
+      <p>Tus series en curso, películas pendientes y puntuaciones.</p>
     </div>
-    <div class="filters">
-      <a class="action" routerLink="/cine-y-series/descubrir">Descubrir</a>
+    <div class="heading-actions">
       <a class="action" routerLink="/trakt">
         <i class="pi pi-link" aria-hidden="true"></i> {{ connected ? 'Cuenta de Trakt' : 'Vincular Trakt' }}
       </a>

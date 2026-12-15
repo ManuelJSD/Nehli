@@ -4,22 +4,22 @@
 .stat-panel {
   min-width: 0;
   padding: clamp(.85rem, 3vw, 1.3rem);
-  border: 1px solid #2c405d;
+  border: 1px solid var(--cinema-border);
   border-radius: .75rem;
-  background: #131e30;
+  background: var(--cinema-panel);
 }
 .stat-panel h2 { margin: 0; font-size: 1.15rem; }
-.stat-panel p, .time-summary dt { color: #b7c8e3; font-size: .88rem; }
+.stat-panel p, .time-summary dt { color: var(--cinema-muted); font-size: .88rem; }
 .stat-panel p { margin: .35rem 0 1rem; }
 .time-summary dd { margin: .4rem 0 0; font-size: clamp(1.25rem, 3vw, 1.9rem); font-weight: 700; }
-.total-time { background: #1b2b44; }
+.total-time { background: #392b36; }
 .monthly-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.monthly-table th, .monthly-table td { border-bottom: 1px solid #2c405d; padding: .48rem .3rem; text-align: start; }
+.monthly-table th, .monthly-table td { border-bottom: 1px solid var(--cinema-border); padding: .48rem .3rem; text-align: start; }
 .monthly-table th { font-size: .84rem; font-weight: 600; }
 .monthly-table th:first-child { width: 26%; }
 .monthly-table td, .rating-bars dd { color: #ebf3ff; font-variant-numeric: tabular-nums; position: relative; }
 .monthly-table td { padding-inline-end: .4rem; text-align: end; }
-.movies-key { --bar-color: #83b9ff; color: #b5d7ff; }
+.movies-key { --bar-color: #ffd19a; color: #ffe1bd; }
 .episodes-key { --bar-color: #75dfba; color: #a7efda; }
 .rating-key { --bar-color: #f0c77b; }
 .bar {
@@ -33,7 +33,7 @@
 }
 .rating-bars { margin: 0; }
 .rating-bars div { display: grid; grid-template-columns: 2.8rem minmax(0, 1fr); align-items: center; gap: .5rem; padding-block: .35rem; }
-.rating-bars dt { font-size: .9rem; color: #b7c8e3; }
+.rating-bars dt { font-size: .9rem; color: var(--cinema-muted); }
 .rating-bars dd { margin: 0; text-align: end; }
 @media (max-width: 730px) {
   .stats-grid { grid-template-columns: minmax(0, 1fr); }

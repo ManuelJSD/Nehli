@@ -1,3 +1,4 @@
+import { SynopsisComponent } from '../../../synopsis.component';
 import { DecimalPipe } from '@angular/common';
 import { Component, ElementRef, Pipe, PipeTransform, inject, signal, viewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
@@ -24,7 +25,7 @@ class FranchiseGroupPipe implements PipeTransform {
 
 @Component({
   selector: 'app-anime-detail',
-  imports: [DecimalPipe, RouterLink, FranchiseGroupPipe],
+  imports: [SynopsisComponent, DecimalPipe, RouterLink, FranchiseGroupPipe],
   templateUrl: './anime-detail.component.html',
   styleUrl: './anime-detail.component.css'
 })
@@ -46,10 +47,6 @@ export class AnimeDetailComponent {
   readonly failedCover = signal<string | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
-  readonly translated = signal('');
-  readonly showTranslation = signal(false);
-  readonly translating = signal(false);
-  readonly translationError = signal('');
 
   open(anime: AnimePreview, enlarged = false) {
     this.requests.unsubscribe();
@@ -61,10 +58,6 @@ export class AnimeDetailComponent {
     this.franchiseError.set('');
     this.enlarged.set(enlarged);
     this.failedCover.set(null);
-    this.translated.set('');
-    this.showTranslation.set(false);
-    this.translating.set(false);
-    this.translationError.set('');
     const dialog = this.dialog().nativeElement;
     if (!dialog.open) dialog.showModal();
     this.load(anime.id);
@@ -86,26 +79,6 @@ export class AnimeDetailComponent {
     this.requests.add(this.mal.franchise(id).subscribe({
       next: data => { this.franchise.set(data); this.franchiseLoading.set(false); },
       error: () => { this.franchiseError.set('No se pudo cargar la franquicia.'); this.franchiseLoading.set(false); }
-    }));
-  }
-
-  toggleTranslation(id: number) {
-    if (this.translated()) {
-      this.showTranslation.update(value => !value);
-      return;
-    }
-    this.translating.set(true);
-    this.translationError.set('');
-    this.requests.add(this.mal.translateSynopsis(id).subscribe({
-      next: ({ synopsis }) => {
-        this.translated.set(synopsis);
-        this.showTranslation.set(true);
-        this.translating.set(false);
-      },
-      error: () => {
-        this.translationError.set('La traducción no está disponible en este momento.');
-        this.translating.set(false);
-      }
     }));
   }
 

@@ -43,7 +43,7 @@
       <span *ngIf="match.rating as score"><i class="pi pi-star" aria-hidden="true"></i> {{ score | number:'1.1-1' }}/10 en Trakt</span>
       <span *ngIf="match.runtime">{{ match.runtime }} min</span>
     </div>
-    <p *ngIf="!hasSynopsis && match.overview">{{ match.overview }}</p>
+    <app-synopsis *ngIf="!hasSynopsis && match.overview" [text]="match.overview" language="en" />
   </div>
   <p *ngIf="busy && !selected && !showSearch" role="status">Buscando en Trakt…</p>
   <p *ngIf="!busy && !selected && !showSearch && results">Elige una coincidencia para ver los datos de Trakt.</p>
