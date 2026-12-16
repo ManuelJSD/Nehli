@@ -286,6 +286,17 @@ export class MusicComponent implements OnInit, OnDestroy {
     });
   }
 
+  startRadio(seed: MusicTrack): void {
+    const album = this.albums.find(item => item.tracks.some(track => track.id === seed.id));
+    if (!album) return;
+    const artist = this.normalize(seed.artist);
+    const related = this.albums.flatMap(item => item.tracks)
+      .filter(track => artist && this.normalize(track.artist) === artist);
+    const tracks = [...new Map([seed, ...album.tracks, ...related].map(track => [track.id, track])).values()].slice(0, 30);
+    this.player.play({ ...album, tracks });
+    this.queueStatus = tracks.length > 1 ? 'Radio iniciada: ' + seed.title : 'No hay más pistas relacionadas en la biblioteca.';
+  }
+
   addTrack(track: MusicTrack): void {
     this.player.add(track);
     this.queueStatus = 'Pista añadida a la cola: ' + track.title;
