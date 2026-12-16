@@ -107,6 +107,10 @@ export class MusicPlayerService {
     this.start(album.tracks, index);
   }
 
+  playRadio(tracks: MusicQueueTrack[]): void {
+    if (tracks.length) this.start(tracks, 0);
+  }
+
   playYoutube(track: YoutubeQueueTrack): void {
     if (!/^[\w-]{11}$/.test(track.id)) return;
     const queue = this.current.value;

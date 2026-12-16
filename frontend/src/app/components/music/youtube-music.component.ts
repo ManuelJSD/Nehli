@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { EMPTY, Subscription, catchError, exhaustMap, finalize, timer } from 'rxjs';
 import { environments } from 'src/environments/environments';
+import { MusicService } from '../../services/music.service';
 import { LoginService } from '../../services/login.service';
 import { isYoutubeTrack, MusicPlayerService, YoutubeQueueTrack } from '../../services/music-player.service';
 
@@ -123,6 +124,8 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
     this.fetchTracks();
   }
 
+  private readonly music = inject(MusicService);
+
   fetchTracks(): void {
     this.searchRequest?.unsubscribe();
     this.tracks = [];
@@ -131,7 +134,7 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
     const params: Record<string, string> = this.searchTerm
       ? { q: this.searchTerm, section: this.section }
       : { theme: this.theme };
-    this.searchRequest = this.http.get<SuggestedTrack[]>(this.api + '/musica/youtube-music', { params })
+    this.searchRequest = this.music.youtubeMusic(params)
       .pipe(finalize(() => this.loading = false)).subscribe({
         next: tracks => this.tracks = tracks.filter(track => track.id !== this.excludedTrack),
         error: error => this.error = this.describe(error, 'No se pudieron cargar las sugerencias.')

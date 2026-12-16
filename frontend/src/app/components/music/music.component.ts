@@ -1,9 +1,9 @@
 import { ActivatedRoute } from '@angular/router';
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { exhaustMap, Subscription, takeWhile, timer } from 'rxjs';
+import { catchError, exhaustMap, finalize, of, skip, Subscription, takeUntil, takeWhile, timeout, timer } from 'rxjs';
 import { MusicAlbum, MusicArtworkCandidate, MusicPlaylist, MusicService, MusicTrack } from '../../services/music.service';
 import { LoginService } from '../../services/login.service';
-import { MusicPlayerService } from '../../services/music-player.service';
+import { MusicPlayerService, MusicQueueTrack, YoutubeQueueTrack } from '../../services/music-player.service';
 
 interface MusicFolder {
   name: string;
@@ -61,6 +61,7 @@ export class MusicComponent implements OnInit, OnDestroy {
   private coverAlbumId?: string;
   private readonly collectionRequests = new Subscription();
   private request?: Subscription;
+  private radioRequest?: Subscription;
 
   constructor(public music: MusicService, public player: MusicPlayerService, private route: ActivatedRoute,
               public login: LoginService) {}
@@ -75,7 +76,7 @@ export class MusicComponent implements OnInit, OnDestroy {
       if (this.youtubeQuery) this.view = 'youtube';
     }));
   }
-  ngOnDestroy(): void { this.request?.unsubscribe(); this.collectionRequests.unsubscribe(); }
+  ngOnDestroy(): void { this.radioRequest?.unsubscribe(); this.request?.unsubscribe(); this.collectionRequests.unsubscribe(); }
 
   load(quiet = false): void {
     this.request?.unsubscribe();
@@ -286,15 +287,52 @@ export class MusicComponent implements OnInit, OnDestroy {
     });
   }
 
-  startRadio(seed: MusicTrack): void {
+  startRadio(seed: MusicTrack, mixed = false): void {
+    this.radioRequest?.unsubscribe();
     const album = this.albums.find(item => item.tracks.some(track => track.id === seed.id));
     if (!album) return;
     const artist = this.normalize(seed.artist);
     const related = this.albums.flatMap(item => item.tracks)
       .filter(track => artist && this.normalize(track.artist) === artist);
     const tracks = [...new Map([seed, ...album.tracks, ...related].map(track => [track.id, track])).values()].slice(0, 30);
-    this.player.play({ ...album, tracks });
-    this.queueStatus = tracks.length > 1 ? 'Radio iniciada: ' + seed.title : 'No hay más pistas relacionadas en la biblioteca.';
+    const play = (remote: YoutubeQueueTrack[]) => {
+      const queue: MusicQueueTrack[] = [seed];
+      for (let index = 0; index < Math.max(tracks.length - 1, remote.length); index++) {
+        if (remote[index]) queue.push(remote[index]);
+        if (tracks[index + 1]) queue.push(tracks[index + 1]);
+      }
+      this.player.playRadio(queue.slice(0, 30));
+      this.queueStatus = remote.length ? 'Radio mixta iniciada: ' + seed.title
+        : mixed ? 'Sin resultados de YouTube Music. Radio de la biblioteca iniciada.'
+        : tracks.length > 1 ? 'Radio iniciada: ' + seed.title : 'No hay más pistas relacionadas en la biblioteca.';
+    };
+    const query = (seed.artist.trim() || seed.title.trim()).slice(0, 100);
+    if (!mixed || query.length < 2) {
+      play([]);
+      return;
+    }
+    const seenTitles = new Set(tracks.map(track => this.normalize(track.title)));
+    const seenIds = new Set<string>();
+    this.queueStatus = 'Buscando canciones en YouTube Music…';
+    this.radioRequest = this.music.youtubeMusic({ q: query, section: 'songs' }).pipe(
+      timeout(6000),
+      catchError(() => of([])),
+      takeUntil(this.player.current$.pipe(skip(1))),
+      finalize(() => {
+        if (this.queueStatus === 'Buscando canciones en YouTube Music…') this.queueStatus = '';
+      })
+    ).subscribe(results => {
+      const remote: YoutubeQueueTrack[] = [];
+      for (const track of results) {
+        const title = this.normalize(track.title);
+        if (!/^[\w-]{11}$/.test(track.id) || !title || seenIds.has(track.id) || seenTitles.has(title)) continue;
+        seenTitles.add(title);
+        seenIds.add(track.id);
+        remote.push({ ...track, duration: track.duration ?? null, source: 'youtube' });
+        if (remote.length === 15) break;
+      }
+      play(remote);
+    });
   }
 
   addTrack(track: MusicTrack): void {
