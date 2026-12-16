@@ -130,7 +130,7 @@ En actualizaciones, ejecuta `pm2 restart Nehli-backend` desde el entorno donde e
 
 ### Versiones reproducibles desde Git
 
-Un push a `master` que supere las pruebas publica un artefacto `nehli-<SHA>` en GitHub Actions. Incluye el paquete `.tar.gz` y su suma SHA-256. Para generarlo localmente desde un commit o una etiqueta, ejecuta `node scripts/build-release.mjs <referencia> release` en la raíz del repositorio. La compilación usa los archivos confirmados en Git y sus lockfiles.
+El despliegue reproducible usa un paquete local con el frontend compilado, el backend y una suma SHA-256. Si tienes las herramientas privadas de despliegue, puedes generar el paquete desde un commit o una etiqueta con `node scripts/build-release.mjs <referencia> release`.
 
 En la Raspberry, conserva el `.env` y los directorios de datos del backend. Usa la instalación ya registrada en PM2. El usuario que despliega necesita escribir en el backend y en el directorio padre de la carpeta web. Si tus rutas difieren, configura `NEHLI_BACKEND_DIR`, `NEHLI_WEB_ROOT`, `NEHLI_PM2_NAME`, `NEHLI_HEALTH_URL` y `NEHLI_WEB_URL` para ese comando.
 
