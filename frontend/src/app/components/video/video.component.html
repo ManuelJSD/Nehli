@@ -200,6 +200,24 @@
         </div>
 
         @if (selectedNode) {
+          <div class="episode-actions watch-party" role="group" aria-label="Ver juntos">
+            @if (!roomId) {
+              <button type="button" [disabled]="loadingVideo || roomBusy" (click)="createRoom()">
+                <i class="pi pi-users" aria-hidden="true"></i> Ver juntos
+              </button>
+            } @else {
+              <span>{{ roomHost ? 'Sala de reproducción' : 'Siguiendo al anfitrión' }}</span>
+              @if (roomHost) {
+                <input type="text" aria-label="Enlace de invitación" [value]="roomLink" readonly>
+                <button type="button" (click)="copyRoomLink()">Copiar enlace</button>
+              }
+              @if (roomNeedsGesture) {
+                <button type="button" (click)="enableRoomPlayback()">Activar reproducción sincronizada</button>
+              }
+              <button type="button" (click)="leaveRoom()">{{ roomHost ? 'Cerrar sala' : 'Salir de la sala' }}</button>
+            }
+            @if (roomMessage) { <span role="status">{{ roomMessage }}</span> }
+          </div>
           <div class="episode-actions">
             <button type="button" class="episode-watch-toggle" [class.is-watched]="currentEpisodeWatched"
                     [disabled]="loadingVideo || updatingWatch" (click)="toggleCurrentEpisodeWatched()">

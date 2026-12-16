@@ -4,7 +4,8 @@ import { LoginService } from 'src/app/services/login.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
 import { ActivatedRoute } from '@angular/router';
-import { finalize, firstValueFrom, Subscription } from 'rxjs';
+import { catchError, EMPTY, exhaustMap, finalize, firstValueFrom, Observable, Subscription, timer } from 'rxjs';
+import { WatchPartyService, type RoomPlayback } from 'src/app/services/watch-party.service';
 import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
 import { findPreferredTrack, trackPreference } from 'src/app/interfaces/track-preferences';
@@ -342,6 +343,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.leaveRoom();
     this.focusRequest?.unsubscribe();
     this.playbackActivity.stop();
     this.cancelCountdown();
@@ -407,6 +409,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private episodeEnded(): void {
     this.saveProgress(true);
+    if (this.roomId) return;
     const upcoming = this.nextEpisode?.data?.relPath;
     if (upcoming) {
       this.preparation.prepareNext(this.category, this.subcategory, this.videoRelPath, upcoming).subscribe({ error: () => {} });
@@ -505,6 +508,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   seleccionarCapitulo({ node }: { node: TreeNode }): void {
     if (!node.data || node.data.relPath === this.videoRelPath) return;
+    if (this.videoRelPath && this.roomId) this.leaveRoom();
     this.traktRequest?.unsubscribe();
     this.traktPrompt = undefined;
     this.traktError = this.traktMessage = '';
@@ -564,7 +568,9 @@ export class VideoComponent implements OnInit, OnDestroy {
         this.currentSubtitleIndex = initialSubtitleIndex(this.subtitles, preferences?.subtitle);
         const position = this.playbackProgress.restore(progress, metadata.duration);
         if (position > 0) this.resumePosition = position;
-        this.loadSource({ time: position, paused: position > 0 });
+        const invite = this.route.snapshot.queryParamMap.get('room');
+        this.loadSource({ time: position, paused: position > 0 || (!!invite && !this.inviteUsed) });
+        if (invite && !this.inviteUsed) this.joinRoom(invite);
       },
       error: () => {
         this.loadingVideo = false;
@@ -605,6 +611,113 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (!this.isAdmin) return;
     const playing = Boolean(this.player && !this.player.paused() && !this.player.ended());
     this.preparedCopy.remove(playing);
+  }
+
+  private readonly watchParty = inject(WatchPartyService);
+  private roomRequest?: Subscription;
+  private roomCreate?: Subscription;
+  private inviteUsed = false;
+  roomId?: string;
+  roomLink = '';
+  roomMessage = '';
+  roomHost = false;
+  roomBusy = false;
+  roomNeedsGesture = false;
+
+  createRoom(): void {
+    const state = this.roomPlayback();
+    if (!state || this.roomBusy || this.roomId) return;
+    const episode = this.videoRelPath;
+    this.roomBusy = true;
+    this.roomMessage = '';
+    this.roomCreate = this.watchParty.create(episode, state).pipe(finalize(() => this.roomBusy = false)).subscribe({
+      next: ({ id }) => {
+        if (episode !== this.videoRelPath) {
+          this.watchParty.end(id).subscribe({ error: () => {} });
+          return;
+        }
+        this.roomId = id;
+        this.roomHost = true;
+        const link = new URL(window.location.href);
+        link.searchParams.set('episode', episode);
+        link.searchParams.set('room', id);
+        this.roomLink = link.toString();
+        this.pollRoom();
+      },
+      error: () => { this.roomMessage = 'No se pudo crear la sala.'; }
+    });
+  }
+
+  async copyRoomLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.roomLink);
+      this.roomMessage = 'Enlace copiado.';
+    } catch {
+      this.roomMessage = 'Copia el enlace del campo de invitación.';
+    }
+  }
+
+  leaveRoom(): void {
+    this.roomCreate?.unsubscribe();
+    this.roomRequest?.unsubscribe();
+    if (this.roomId && this.roomHost) this.watchParty.end(this.roomId).subscribe({ error: () => {} });
+    this.roomId = undefined;
+    this.roomHost = this.roomNeedsGesture = false;
+    this.roomLink = this.roomMessage = '';
+  }
+
+  enableRoomPlayback(): void {
+    this.roomNeedsGesture = false;
+    void this.player?.play()?.catch(() => this.roomNeedsGesture = true);
+  }
+
+  private joinRoom(id: string): void {
+    this.inviteUsed = true;
+    this.roomId = id;
+    this.roomHost = false;
+    this.pollRoom();
+  }
+
+  private roomPlayback(): RoomPlayback | undefined {
+    const player = this.player;
+    if (!player || this.loadingVideo || this.sourceTransition.pending) return;
+    return { position: player.currentTime() ?? 0, paused: player.paused() || player.ended(), rate: player.playbackRate() || 1 };
+  }
+
+  private pollRoom(): void {
+    const id = this.roomId;
+    const path = this.videoRelPath;
+    if (!id) return;
+    this.roomRequest?.unsubscribe();
+    this.roomRequest = timer(0, 1800).pipe(exhaustMap(() => {
+      const current = this.roomPlayback();
+      const request: Observable<RoomPlayback | void> = this.roomHost
+        ? this.watchParty.update(id, path, current ?? { position: this.playerTime, paused: true, rate: 1 })
+        : this.watchParty.read(id, path);
+      return request.pipe(catchError(error => {
+        if ([403, 404, 409].includes(error.status)) {
+          this.leaveRoom();
+          this.roomMessage = 'La sala se cerró o este episodio no está disponible en ella.';
+        } else this.roomMessage = 'Conexión con la sala interrumpida. Reintentando…';
+        return EMPTY;
+      }));
+    })).subscribe(state => {
+      if (this.roomMessage.startsWith('Conexión con la sala')) this.roomMessage = '';
+      if (state) this.followRoom(state);
+    });
+  }
+
+  private followRoom(state: RoomPlayback): void {
+    const player = this.player;
+    const current = this.roomPlayback();
+    if (!player || !current) return;
+    this.resumePosition = undefined;
+    if (Math.abs(current.position - state.position) > (state.paused ? .35 : 1.5)) this.seekTo(state.position);
+    if (current.rate !== state.rate) player.playbackRate(state.rate);
+    if (state.paused && !current.paused) player.pause();
+    else if (!state.paused && current.paused && !this.roomNeedsGesture) {
+      void player.play()?.catch(() => this.roomNeedsGesture = true);
+    }
   }
 
   externalSubtitleBusy = false;

@@ -80,6 +80,19 @@
 
   <section *ngIf="showQueue && selected as queue" id="music-queue" class="queue-panel" aria-labelledby="music-queue-title">
     <h2 id="music-queue-title">A continuación</h2>
+    <div class="radio-preferences">
+      <label>Fuentes de la radio
+        <select [ngModel]="player.radioSource" (ngModelChange)="player.radioSource = $event">
+          <option value="library">Solo biblioteca</option>
+          <option value="balanced">Mezcla equilibrada</option>
+          <option value="youtube">Más YouTube Music</option>
+        </select>
+      </label>
+      @if (queue.tracks[queue.index]; as track) {
+        <button type="button" [attr.aria-pressed]="player.radioVote(track) === 1" (click)="player.voteOnRadio(track, 1)">Más como esta</button>
+        <button type="button" [attr.aria-pressed]="player.radioVote(track) === -1" (click)="player.voteOnRadio(track, -1)">Menos como esta</button>
+      }
+    </div>
     <p *ngIf="queue.index + 1 === queue.tracks.length">No hay pistas pendientes.</p>
     <ol *ngIf="queue.index + 1 < queue.tracks.length">
       <li *ngFor="let track of queue.tracks | slice:queue.index + 1; let offset = index">

@@ -25,6 +25,8 @@ export interface MusicQueue {
 }
 
 type SavedPlayback = { tracks: MusicQueueTrack[]; index: number; position: number };
+export type RadioSource = 'library' | 'balanced' | 'youtube';
+type RadioPreferences = { source: RadioSource; votes: Record<string, number> };
 type MusicVolume = { volume: number; muted: boolean };
 
 @Injectable({ providedIn: 'root' })
@@ -105,6 +107,79 @@ export class MusicPlayerService {
 
   play(album: MusicAlbum, index = 0): void {
     this.start(album.tracks, index);
+  }
+
+  private get radioKey(): string | undefined {
+    const id = this.login.accountId;
+    return id === undefined ? undefined : 'nehli.radio.' + id;
+  }
+
+  private radioCache?: { key: string | undefined; value: RadioPreferences };
+
+  private radioPreferences(): RadioPreferences {
+    const key = this.radioKey;
+    if (this.radioCache && this.radioCache.key === key) return this.radioCache.value;
+    let value: RadioPreferences = { source: 'library', votes: {} };
+    try {
+      const saved = key && JSON.parse(localStorage.getItem(key) || 'null');
+      if (saved && ['library', 'balanced', 'youtube'].includes(saved.source) &&
+          saved.votes && typeof saved.votes === 'object') value = saved;
+    } catch {}
+    this.radioCache = { key, value };
+    return value;
+  }
+
+  private saveRadioPreferences(value: RadioPreferences): void {
+    const key = this.radioKey;
+    this.radioCache = { key, value };
+    if (key) {
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+    }
+  }
+
+  get radioSource(): RadioSource { return this.radioPreferences().source; }
+  set radioSource(source: RadioSource) {
+    this.saveRadioPreferences({ ...this.radioPreferences(), source });
+  }
+
+  private radioVoteKey(track: MusicQueueTrack): string {
+    return (isYoutubeTrack(track) ? 'youtube:' : 'local:') + track.id;
+  }
+
+  private radioArtistKey(track: MusicQueueTrack): string {
+    return 'artist:' + track.artist.trim().toLowerCase();
+  }
+
+  radioVote(track: MusicQueueTrack): number {
+    return this.radioPreferences().votes[this.radioVoteKey(track)] ?? 0;
+  }
+
+  voteOnRadio(track: MusicQueueTrack, vote: -1 | 1): void {
+    const { source, votes } = this.radioPreferences();
+    const key = this.radioVoteKey(track);
+    const previous = votes[key] ?? 0;
+    const next = vote === previous ? 0 : vote;
+    const artist = this.radioArtistKey(track);
+    const artistScore = (votes[artist] ?? 0) + next - previous;
+    delete votes[key];
+    delete votes[artist];
+    votes[key] = next;
+    votes[artist] = artistScore;
+    this.saveRadioPreferences({ source, votes: Object.fromEntries(Object.entries(votes).slice(-600)) });
+  }
+
+  relatedRadioArtists(tracks: MusicTrack[]): MusicTrack[] {
+    const { votes } = this.radioPreferences();
+    return tracks.filter(track => (votes[this.radioVoteKey(track)] ?? 0) > 0 ||
+      (votes[this.radioArtistKey(track)] ?? 0) > 0);
+  }
+
+  rankRadio<T extends MusicQueueTrack>(tracks: T[]): T[] {
+    const { votes } = this.radioPreferences();
+    return tracks.filter(track => votes[this.radioVoteKey(track)] !== -1).map(track => ({
+      track, score: (votes[this.radioVoteKey(track)] ?? 0) * 4 +
+        Math.max(-3, Math.min(3, votes[this.radioArtistKey(track)] ?? 0)) + Math.random()
+    })).sort((a, b) => b.score - a.score).map(item => item.track);
   }
 
   playRadio(tracks: MusicQueueTrack[]): void {
