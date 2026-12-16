@@ -220,6 +220,17 @@
           <span *ngIf="animeProgress.error" role="alert">{{ animeProgress.error }}</span>
         </div>
 
+        @if (isAdmin && selectedNode) {
+          <section class="playback-diagnostic" aria-label="Subtítulos externos">
+            <label>
+              Asociar subtítulos WebVTT al episodio
+              <input #subtitleFile type="file" accept=".vtt,text/vtt" [disabled]="externalSubtitleBusy || loadingVideo"
+                     (change)="uploadExternalSubtitle(subtitleFile)">
+            </label>
+            @if (externalSubtitleMessage) { <p role="status">{{ externalSubtitleMessage }}</p> }
+          </section>
+        }
+
         @if (isAdmin && (preparedCopy.id || preparedCopy.message)) {
           <section class="playback-diagnostic" aria-label="Copia preparada">
             @if (preparedCopy.id) {

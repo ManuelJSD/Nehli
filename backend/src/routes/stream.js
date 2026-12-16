@@ -135,6 +135,7 @@ router.get('/segment', notePlayback, stream.getSegment);
 router.get('/metadata', stream.getVideoMetadata);
 router.get('/preview', stream.getPreview);
 router.get('/subtitle', stream.getSubtitle);
+router.put('/external-subtitle', require('../middleware/rol')(['admin']), stream.saveExternalSubtitle);
 router.get('/duration', stream.getVideoDuration);
 
 module.exports = router;

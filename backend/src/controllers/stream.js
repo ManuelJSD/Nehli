@@ -1,3 +1,4 @@
+const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
@@ -300,11 +301,34 @@ function mediaHandler(handler) {
     };
 }
 
+function externalSubtitleTrack(index) {
+    return { index, title: 'Subtítulos externos', language: 'und', codec: 'webvtt', default: false, image: false };
+}
+
+const saveExternalSubtitle = mediaHandler(async (req, res, file, media) => {
+    const text = typeof req.body?.text === 'string' ? req.body.text.replace(/^\uFEFF/, '') : '';
+    if (Buffer.byteLength(text) > 1024 * 1024 || !/^WEBVTT(?:[ \t][^\r\n]*)?\r?\n/.test(text) ||
+        !/\d:\d{2}\.\d{3}\s+-->\s+/.test(text) || text.includes('\0')) {
+        throw httpError(400, 'Selecciona un archivo WebVTT válido de hasta 1 MiB.');
+    }
+    const target = file.filename + '.nehli.vtt';
+    const temporary = target + '.' + randomUUID() + '.tmp';
+    try {
+        await fs.writeFile(temporary, text, { flag: 'wx' });
+        await fs.rename(temporary, target);
+    } finally { await fs.rm(temporary, { force: true }).catch(() => {}); }
+    res.json(externalSubtitleTrack(media.subtitles.length));
+});
+
 const getVideoMetadata = mediaHandler(async (req, res, file, { audios, subtitles, directPlay, duration, chapters, video }) => {
     const qualities = [...reducedQualities].filter(([, quality]) => video.width > quality.width || video.height > quality.height)
         .map(([name]) => name);
     const prepared = !directPlay && await preparation.prepared(file);
-    res.json({ audios, subtitles, directPlay: directPlay || (Boolean(prepared) && audios.length <= 1), duration, chapters, qualities });
+    const sidecar = await fs.lstat(file.filename + '.nehli.vtt').catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+    });
+    const tracks = sidecar?.isFile() ? [...subtitles, externalSubtitleTrack(subtitles.length)] : subtitles;
+    res.json({ audios, subtitles: tracks, directPlay: directPlay || (Boolean(prepared) && audios.length <= 1), duration, chapters, qualities });
 });
 
 function isCompatibleVideo(video) {
@@ -419,6 +443,14 @@ function loadSubtitle(file, streamIndex, res, preview) {
 const getSubtitle = mediaHandler(async (req, res, file, media) => {
     const index = parseIndex(req.query.trackIndex, 'Índice de subtítulo');
     if (index === undefined) throw httpError(400, 'Falta el índice de subtítulo');
+    if (index === media.subtitles.length) {
+        const filename = file.filename + '.nehli.vtt';
+        const entry = await fs.lstat(filename).catch(error => {
+            if (error.code !== 'ENOENT') throw error;
+        });
+        if (!entry?.isFile() || entry.size > 1024 * 1024) throw httpError(404, 'Pista de subtítulo no encontrada');
+        return res.type('text/vtt; charset=utf-8').send(await fs.readFile(filename));
+    }
     const track = media.subtitles[index];
     if (!track) throw httpError(404, 'Pista de subtítulo no encontrada');
     if (track.image) throw httpError(415, 'Esta pista se reproduce sobre la imagen');
@@ -588,4 +620,4 @@ const streamVideo = mediaHandler(async (req, res, file, media, next) => {
     if (!res.destroyed) res.end();
 });
 
-module.exports = { streamVideo, getVideoMetadata, getSubtitle, getVideoDuration, getPreview, getPlaylist, getSegment, preparationInput, findVideo, probeVideo };
+module.exports = { streamVideo, getVideoMetadata, getSubtitle, saveExternalSubtitle, getVideoDuration, getPreview, getPlaylist, getSegment, preparationInput, findVideo, probeVideo };

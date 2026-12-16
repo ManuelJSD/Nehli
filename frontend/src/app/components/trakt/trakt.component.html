@@ -37,6 +37,10 @@
     </button>
   </div>
   <div *ngIf="selected as match" class="trakt-overview">
+    <div *ngIf="connected">
+      <button type="button" class="trakt-action" [disabled]="busy || personalLoading" (click)="refreshPersonal()">Actualizar estado de Trakt</button>
+      <small *ngIf="personalCheckedAt as checked">Consultado a las {{ checked | date:'shortTime' }}</small>
+    </div>
     <strong>{{ match.title }}</strong>
     <div class="trakt-facts">
       <span *ngIf="match.year">{{ match.year }}</span>

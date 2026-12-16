@@ -673,3 +673,8 @@ button:focus-visible {
 }
 
 .featured-copy app-synopsis, .dialog-copy app-synopsis { display: block; max-width: 37rem; margin-top: .65rem; color: #cad5e7; }
+
+.series-progress li:has(.episode-sync[open]) { flex-wrap: wrap; }
+.episode-sync[open] { flex: 1 0 100%; }
+.episode-sync > summary { cursor: pointer; color: #b7cbe5; }
+.episode-sync small { display: block; margin-block: .35rem; }

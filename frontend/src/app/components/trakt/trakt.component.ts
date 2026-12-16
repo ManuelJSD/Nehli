@@ -26,6 +26,13 @@ export class TraktComponent implements OnChanges, OnDestroy {
   private personalRequest?: Subscription;
   personal?: TraktPersonal;
   personalLoading = false;
+  personalCheckedAt?: Date;
+
+  refreshPersonal(): void {
+    if (!this.selected || this.busy || this.personalLoading) return;
+    this.error = '';
+    this.loadPersonal(this.selected);
+  }
   readonly episodeNumber = traktEpisode;
   private initialized = false;
   showSearch = false;
@@ -143,8 +150,9 @@ export class TraktComponent implements OnChanges, OnDestroy {
     this.personalRequest?.unsubscribe();
     this.personal = undefined;
     this.personalLoading = true;
+    this.personalCheckedAt = undefined;
     this.personalRequest = this.trakt.personal(title).pipe(finalize(() => this.personalLoading = false)).subscribe({
-      next: personal => { this.personal = personal; this.rating = personal.rating; },
+      next: personal => { this.personal = personal; this.rating = personal.rating; this.personalCheckedAt = new Date(); },
       error: error => this.fail(error)
     });
   }

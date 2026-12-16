@@ -175,6 +175,14 @@
           <a *ngIf="!trackingBusy && !trackingError && nextUnwatched as next" class="quiet-button"
              [routerLink]="next.url" [queryParams]="next.params" (click)="closeTitle()">Ver el siguiente pendiente</a>
           <p *ngIf="trackingError" role="alert">{{ trackingError }}</p>
+          @if (selectedEpisodes.size) {
+            <div class="catalog-actions">
+              <span>{{ selectedEpisodes.size }} seleccionados</span>
+              <button type="button" class="quiet-button" [disabled]="trackingBusy" (click)="markSelectedEpisodes(true)">Marcar vistos</button>
+              <button type="button" class="quiet-button" [disabled]="trackingBusy" (click)="markSelectedEpisodes(false)">Marcar pendientes</button>
+              <button type="button" class="quiet-button" (click)="selectedEpisodes.clear()">Quitar selección</button>
+            </div>
+          }
           <div class="season-group" *ngFor="let group of seriesGroups; let index = index">
             <button type="button" class="season-toggle" [attr.aria-expanded]="group.expanded"
                     [attr.aria-controls]="'season-episodes-' + index" (click)="group.expanded = !group.expanded">
@@ -182,8 +190,14 @@
               <span>{{ watchedCount(group.episodes) }}/{{ group.episodes.length }} vistos</span>
               <i class="pi" [ngClass]="group.expanded ? 'pi-chevron-up' : 'pi-chevron-down'" aria-hidden="true"></i>
             </button>
+            <button *ngIf="group.expanded" class="quiet-button" type="button"
+                    [disabled]="trackingBusy || watchedCount(group.episodes) === group.episodes.length"
+                    (click)="markSeason(group.episodes)">Marcar temporada como vista en Nehli</button>
             <ul [id]="'season-episodes-' + index" [hidden]="!group.expanded">
               <li *ngFor="let episode of group.episodes">
+                <input #episodeSelection type="checkbox" [checked]="selectedEpisodes.has(episode.relPath)"
+                       [disabled]="trackingBusy" [attr.aria-label]="'Seleccionar ' + episodeDisplay(episode.name)"
+                       (change)="selectEpisode(episode.relPath, episodeSelection.checked)">
                 @let link = episodeLink(entry.category, entry.title, episode);
                 <a class="episode-link" [routerLink]="link.url" [queryParams]="link.params" [title]="episode.name"
                    (click)="!$event.ctrlKey && !$event.metaKey && !$event.shiftKey && !$event.altKey && closeTitle()">
@@ -204,6 +218,30 @@
                         (click)="markEpisode(episode.relPath)">
                   <i class="pi pi-check" aria-hidden="true"></i>
                 </button>
+                @if (trakt.personal && trakt.episodeNumber(episode.name, episode.relPath); as number) {
+                  @if (trakt.episodeWatched(number) && !watched.has(episode.relPath)) {
+                    <button class="episode-trakt" type="button" [disabled]="trackingBusy"
+                            (click)="importWatchedEpisode(episode.relPath)">Copiar visto de Trakt</button>
+                  }
+                }
+                @if (entry.category.toLowerCase() === 'anime') {
+                  @let review = malReview.get(episode.relPath);
+                  <details class="episode-sync">
+                    <summary>MAL</summary>
+                    <button type="button" class="quiet-button" [disabled]="review?.busy"
+                            (click)="reviewMalEpisode(episode.relPath)">{{ review?.checkedAt ? 'Actualizar estado' : 'Consultar estado' }}</button>
+                    @if (review?.checkedAt; as checked) {
+                      <small>{{ review?.watched === true ? 'Visto' : review?.watched === false ? 'Pendiente' : 'Fuera de tu lista' }} en MAL · {{ checked | date:'shortTime' }}</small>
+                      @if (review?.watched === true && !watched.has(episode.relPath)) {
+                        <button type="button" class="quiet-button" [disabled]="trackingBusy" (click)="importWatchedEpisode(episode.relPath)">Copiar visto a Nehli</button>
+                      }
+                      @if (review?.watched === false && watched.has(episode.relPath)) {
+                        <button type="button" class="quiet-button" [disabled]="review?.busy" (click)="reviewMalEpisode(episode.relPath, true)">Enviar visto a MAL</button>
+                      }
+                    }
+                    @if (review?.error) { <small role="alert">{{ review?.error }}</small> }
+                  </details>
+                }
               </li>
             </ul>
           </div>

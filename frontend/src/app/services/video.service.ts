@@ -38,6 +38,10 @@ export class VideoService {
     return this.http.get<VideoMetadata>(`${this.apiUrl}/api/stream/metadata?path=${encodeURIComponent(path)}`);
   }
 
+  saveExternalSubtitle(path: string, text: string) {
+    return this.http.put<VideoMetadata['subtitles'][number]>(this.apiUrl + '/api/stream/external-subtitle', { text }, { params: { path } });
+  }
+
   getSeekPreview(path: string, time: number) {
     return this.http.get(this.apiUrl + '/api/stream/preview', { params: { path, time }, responseType: 'blob' });
   }
