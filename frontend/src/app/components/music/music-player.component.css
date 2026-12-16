@@ -156,3 +156,7 @@ input[type="range"]:disabled { cursor: default; opacity: .65; }
   .video-player.queue-open { inset-block: max(.75rem, env(safe-area-inset-top)) auto; max-height: 52dvh; }
   .music-player.has-video .queue-panel { max-height: 28dvh; }
 }
+
+.radio-preferences { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-block: .6rem; }
+.radio-preferences select, .radio-preferences button { color: inherit; font: inherit; background: #17273e; border: 1px solid #405474; border-radius: .45rem; padding: .4rem; }
+.radio-preferences button[aria-pressed="true"] { background: #2a4b70; }

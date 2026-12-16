@@ -289,20 +289,29 @@ export class MusicComponent implements OnInit, OnDestroy {
 
   startRadio(seed: MusicTrack, mixed = false): void {
     this.radioRequest?.unsubscribe();
+    const source = this.player.radioSource;
+    mixed ||= source !== 'library';
     const album = this.albums.find(item => item.tracks.some(track => track.id === seed.id));
     if (!album) return;
     const artist = this.normalize(seed.artist);
-    const related = this.albums.flatMap(item => item.tracks)
-      .filter(track => artist && this.normalize(track.artist) === artist);
-    const tracks = [...new Map([seed, ...album.tracks, ...related].map(track => [track.id, track])).values()].slice(0, 30);
+    const library = this.albums.flatMap(item => item.tracks);
+    const related = library.filter(track => artist && this.normalize(track.artist) === artist);
+    const liked = this.player.rankRadio(this.player.relatedRadioArtists(library)).slice(0, 8);
+    const candidates = [...new Map([...album.tracks, ...related, ...liked].filter(track => track.id !== seed.id)
+      .map(track => [track.id, track])).values()];
+    const tracks = [seed, ...this.player.rankRadio(candidates)].slice(0, 30);
     const play = (remote: YoutubeQueueTrack[]) => {
       const queue: MusicQueueTrack[] = [seed];
-      for (let index = 0; index < Math.max(tracks.length - 1, remote.length); index++) {
-        if (remote[index]) queue.push(remote[index]);
-        if (tracks[index + 1]) queue.push(tracks[index + 1]);
+      const remoteTracks = this.player.rankRadio(remote).slice(0, 15);
+      let localIndex = 1;
+      let remoteIndex = 0;
+      while (queue.length < 30 && (localIndex < tracks.length || remoteIndex < remoteTracks.length)) {
+        if (remoteTracks[remoteIndex]) queue.push(remoteTracks[remoteIndex++]);
+        if (source === 'youtube' && queue.length < 30 && remoteTracks[remoteIndex]) queue.push(remoteTracks[remoteIndex++]);
+        if (queue.length < 30 && tracks[localIndex]) queue.push(tracks[localIndex++]);
       }
       this.player.playRadio(queue.slice(0, 30));
-      this.queueStatus = remote.length ? 'Radio mixta iniciada: ' + seed.title
+      this.queueStatus = remoteTracks.length ? 'Radio mixta iniciada: ' + seed.title
         : mixed ? 'Sin resultados de YouTube Music. Radio de la biblioteca iniciada.'
         : tracks.length > 1 ? 'Radio iniciada: ' + seed.title : 'No hay más pistas relacionadas en la biblioteca.';
     };
@@ -329,7 +338,6 @@ export class MusicComponent implements OnInit, OnDestroy {
         seenTitles.add(title);
         seenIds.add(track.id);
         remote.push({ ...track, duration: track.duration ?? null, source: 'youtube' });
-        if (remote.length === 15) break;
       }
       play(remote);
     });
