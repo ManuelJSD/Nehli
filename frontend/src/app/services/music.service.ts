@@ -44,6 +44,10 @@ export class MusicService {
 
   constructor(private http: HttpClient) {}
 
+  youtubeMusic(params: Record<string, string>) {
+    return this.http.get<{ id: string; title: string; artist: string; duration?: number | null }[]>(this.url + '/youtube-music', { params });
+  }
+
   collection() { return this.http.get<{ favorites: string[]; playlists: MusicPlaylist[] }>(this.url + '/collection'); }
   favorite(id: string, favorite: boolean) { return this.http.put<void>(this.url + '/favorites/' + id, { favorite }); }
   savePlaylist(id: string, name: string, tracks: string[]) {
