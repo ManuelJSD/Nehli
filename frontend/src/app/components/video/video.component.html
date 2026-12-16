@@ -200,32 +200,48 @@
         </div>
 
         @if (selectedNode) {
-          <div class="episode-actions watch-party" role="group" aria-label="Ver juntos">
-            @if (!roomId) {
-              <button type="button" [disabled]="loadingVideo || roomBusy" (click)="createRoom()">
-                <i class="pi pi-users" aria-hidden="true"></i> Ver juntos
+          <div class="episode-toolbar">
+            <div class="episode-actions">
+              <button type="button" class="episode-watch-toggle" [class.is-watched]="currentEpisodeWatched"
+                      [disabled]="loadingVideo || updatingWatch" (click)="toggleCurrentEpisodeWatched()">
+                <i class="pi" [class.pi-check-circle]="currentEpisodeWatched" [class.pi-check]="!currentEpisodeWatched" aria-hidden="true"></i>
+                {{ updatingWatch ? 'Guardando…' : currentEpisodeWatched ? 'Desmarcar como visto' : 'Marcar como visto' }}
               </button>
-            } @else {
-              <span>{{ roomHost ? 'Sala de reproducción' : 'Siguiendo al anfitrión' }}</span>
-              @if (roomHost) {
-                <input type="text" aria-label="Enlace de invitación" [value]="roomLink" readonly>
-                <button type="button" (click)="copyRoomLink()">Copiar enlace</button>
-              }
-              @if (roomNeedsGesture) {
-                <button type="button" (click)="enableRoomPlayback()">Activar reproducción sincronizada</button>
-              }
-              <button type="button" (click)="leaveRoom()">{{ roomHost ? 'Cerrar sala' : 'Salir de la sala' }}</button>
-            }
-            @if (roomMessage) { <span role="status">{{ roomMessage }}</span> }
-          </div>
-          <div class="episode-actions">
-            <button type="button" class="episode-watch-toggle" [class.is-watched]="currentEpisodeWatched"
-                    [disabled]="loadingVideo || updatingWatch" (click)="toggleCurrentEpisodeWatched()">
-              <i class="pi" [class.pi-check-circle]="currentEpisodeWatched" [class.pi-check]="!currentEpisodeWatched" aria-hidden="true"></i>
-              {{ updatingWatch ? 'Guardando…' : currentEpisodeWatched ? 'Desmarcar como visto' : 'Marcar como visto' }}
+              @if (currentEpisodeWatched) { <span role="status">Visto en Nehli</span> }
+              @if (watchError && !settingsOpen) { <span role="alert">{{ watchError }}</span> }
+            </div>
+            <div class="episode-actions episode-navigation" *ngIf="nextEpisode">
+            <button type="button" class="autoplay-switch" role="switch" [attr.aria-checked]="autoplay"
+                    [disabled]="!autoplayReady" (click)="setAutoplay(!autoplay)">
+              <span class="autoplay-track" aria-hidden="true"></span>
+              <span>Reproducción automática</span>
             </button>
-            @if (currentEpisodeWatched) { <span role="status">Visto en Nehli</span> }
-            @if (watchError && !settingsOpen) { <span role="alert">{{ watchError }}</span> }
+            <button type="button" (click)="playNextEpisode()" [attr.title]="nextEpisode.label">
+              Siguiente episodio <i class="pi pi-step-forward" aria-hidden="true"></i>
+            </button>
+            </div>
+            <p *ngIf="autoplayError && nextEpisode" role="alert">{{ autoplayError }}</p>
+            <details class="player-action-panel watch-party" [open]="roomNeedsGesture">
+              <summary><i class="pi pi-users" aria-hidden="true"></i> {{ roomHost ? 'Sala activa' : roomId ? 'Siguiendo sala' : 'Ver juntos' }}</summary>
+              <div class="episode-actions watch-party-content" role="group" aria-label="Ver juntos">
+                @if (!roomId) {
+                  <button type="button" [disabled]="loadingVideo || roomBusy" (click)="createRoom()">
+                    <i class="pi pi-users" aria-hidden="true"></i> Ver juntos
+                  </button>
+                } @else {
+                  <span>{{ roomHost ? 'Sala de reproducción' : 'Siguiendo al anfitrión' }}</span>
+                  @if (roomHost) {
+                    <input type="text" aria-label="Enlace de invitación" [value]="roomLink" readonly>
+                    <button type="button" (click)="copyRoomLink()">Copiar enlace</button>
+                  }
+                  @if (roomNeedsGesture) {
+                    <button type="button" (click)="enableRoomPlayback()">Activar reproducción sincronizada</button>
+                  }
+                  <button type="button" (click)="leaveRoom()">{{ roomHost ? 'Cerrar sala' : 'Salir de la sala' }}</button>
+                }
+                @if (roomMessage) { <span role="status">{{ roomMessage }}</span> }
+              </div>
+            </details>
           </div>
         }
 
@@ -238,61 +254,55 @@
           <span *ngIf="animeProgress.error" role="alert">{{ animeProgress.error }}</span>
         </div>
 
-        @if (isAdmin && selectedNode) {
-          <section class="playback-diagnostic" aria-label="Subtítulos externos">
-            <label>
-              Asociar subtítulos WebVTT al episodio
-              <input #subtitleFile type="file" accept=".vtt,text/vtt" [disabled]="externalSubtitleBusy || loadingVideo"
-                     (change)="uploadExternalSubtitle(subtitleFile)">
-            </label>
-            @if (externalSubtitleMessage) { <p role="status">{{ externalSubtitleMessage }}</p> }
-          </section>
-        }
-
-        @if (isAdmin && (preparedCopy.id || preparedCopy.message)) {
-          <section class="playback-diagnostic" aria-label="Copia preparada">
-            @if (preparedCopy.id) {
-              @if (preparedCopy.confirmRemoval) {
-                <p>¿Eliminar la copia preparada de este episodio? El original seguirá disponible.</p>
-                <button type="button" class="diagnostic-button" [disabled]="preparedCopy.busy" (click)="removePreparedCopy()">Sí, eliminar copia</button>
-                <button type="button" class="diagnostic-button" [disabled]="preparedCopy.busy" (click)="preparedCopy.confirmRemoval = false">Cancelar</button>
-              } @else {
-                <button type="button" class="diagnostic-button" (click)="preparedCopy.confirmRemoval = true">
-                  <i class="pi pi-trash" aria-hidden="true"></i> Eliminar copia preparada
-                </button>
+        @if (isAdmin) {
+          <details class="player-action-panel player-admin-panel">
+            <summary><i class="pi pi-wrench" aria-hidden="true"></i> Herramientas de administración</summary>
+            <div class="player-admin-content">
+              @if (selectedNode) {
+                <section class="playback-diagnostic" aria-label="Subtítulos externos">
+                  <label>
+                    Asociar subtítulos WebVTT al episodio
+                    <input #subtitleFile type="file" accept=".vtt,text/vtt" [disabled]="externalSubtitleBusy || loadingVideo"
+                           (change)="uploadExternalSubtitle(subtitleFile)">
+                  </label>
+                  @if (externalSubtitleMessage) { <p role="status">{{ externalSubtitleMessage }}</p> }
+                </section>
               }
-            }
-            @if (preparedCopy.message) { <p role="status">{{ preparedCopy.message }}</p> }
-          </section>
+
+              @if (preparedCopy.id || preparedCopy.message) {
+                <section class="playback-diagnostic" aria-label="Copia preparada">
+                  @if (preparedCopy.id) {
+                    @if (preparedCopy.confirmRemoval) {
+                      <p>¿Eliminar la copia preparada de este episodio? El original seguirá disponible.</p>
+                      <button type="button" class="diagnostic-button" [disabled]="preparedCopy.busy" (click)="removePreparedCopy()">Sí, eliminar copia</button>
+                      <button type="button" class="diagnostic-button" [disabled]="preparedCopy.busy" (click)="preparedCopy.confirmRemoval = false">Cancelar</button>
+                    } @else {
+                      <button type="button" class="diagnostic-button" (click)="preparedCopy.confirmRemoval = true">
+                        <i class="pi pi-trash" aria-hidden="true"></i> Eliminar copia preparada
+                      </button>
+                    }
+                  }
+                  @if (preparedCopy.message) { <p role="status">{{ preparedCopy.message }}</p> }
+                </section>
+              }
+              <section class="playback-diagnostic">
+                <button class="diagnostic-button" type="button" (click)="playbackDiagnostic.toggle()" [attr.aria-expanded]="playbackDiagnostic.open">
+                  <i class="pi pi-chart-bar" aria-hidden="true"></i> Diagnóstico
+                </button>
+                <div *ngIf="playbackDiagnostic.open" class="diagnostic-details">
+                  <strong>{{ playbackDiagnostic.modeLabel }}</strong>
+                  <span *ngIf="playbackDiagnostic.startupMs !== undefined">Inicio de reproducción: {{ playbackDiagnostic.startupMs }} ms</span>
+                  <span *ngIf="playbackDiagnostic.data as data">
+                    Segmentos en caché: {{ data.counters.hit || 0 }} · Generados: {{ data.counters.generated || 0 }} · Compartidos: {{ data.counters.shared || 0 }}
+                  </span>
+                  <span *ngIf="playbackDiagnostic.error" role="alert">No se pudo consultar el diagnóstico.</span>
+                  <button class="diagnostic-button" type="button" (click)="playbackDiagnostic.refresh()">Actualizar</button>
+                </div>
+              </section>
+
+            </div>
+          </details>
         }
-        <section *ngIf="isAdmin" class="playback-diagnostic">
-          <button class="diagnostic-button" type="button" (click)="playbackDiagnostic.toggle()" [attr.aria-expanded]="playbackDiagnostic.open">
-            <i class="pi pi-chart-bar" aria-hidden="true"></i> Diagnóstico
-          </button>
-          <div *ngIf="playbackDiagnostic.open" class="diagnostic-details">
-            <strong>{{ playbackDiagnostic.modeLabel }}</strong>
-            <span *ngIf="playbackDiagnostic.startupMs !== undefined">Inicio de reproducción: {{ playbackDiagnostic.startupMs }} ms</span>
-            <span *ngIf="playbackDiagnostic.data as data">
-              Segmentos en caché: {{ data.counters.hit || 0 }} · Generados: {{ data.counters.generated || 0 }} · Compartidos: {{ data.counters.shared || 0 }}
-            </span>
-            <span *ngIf="playbackDiagnostic.error" role="alert">No se pudo consultar el diagnóstico.</span>
-            <button class="diagnostic-button" type="button" (click)="playbackDiagnostic.refresh()">Actualizar</button>
-          </div>
-        </section>
-
-        <div class="episode-actions episode-navigation" *ngIf="nextEpisode">
-          <button type="button" class="autoplay-switch" role="switch" [attr.aria-checked]="autoplay"
-                  [disabled]="!autoplayReady" (click)="setAutoplay(!autoplay)">
-            <span class="autoplay-track" aria-hidden="true"></span>
-            <span>Reproducción automática</span>
-          </button>
-          <button type="button" (click)="playNextEpisode()" [attr.title]="nextEpisode.label">
-            Siguiente episodio <i class="pi pi-step-forward" aria-hidden="true"></i>
-          </button>
-        </div>
-        <p *ngIf="autoplayError && nextEpisode" role="alert">{{ autoplayError }}</p>
-
-
       </section>
 
       <aside class="episode-panel" aria-labelledby="episode-list-title">

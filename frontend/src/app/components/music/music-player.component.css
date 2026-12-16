@@ -158,5 +158,16 @@ input[type="range"]:disabled { cursor: default; opacity: .65; }
 }
 
 .radio-preferences { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-block: .6rem; }
-.radio-preferences select, .radio-preferences button { color: inherit; font: inherit; background: #17273e; border: 1px solid #405474; border-radius: .45rem; padding: .4rem; }
-.radio-preferences button[aria-pressed="true"] { background: #2a4b70; }
+.radio-preferences select, .queue-panel .radio-preferences button { width: auto; height: auto; min-height: 2.75rem; color: inherit; font: inherit; background: #17273e; border: 1px solid #405474; border-radius: .45rem; padding: .4rem; }
+.queue-panel .radio-preferences button[aria-pressed="true"] { background: #2a4b70; }
+
+.radio-settings { margin-block: .4rem .8rem; }
+.radio-settings > summary {
+  min-height: 2.5rem;
+  padding: .55rem .65rem;
+  border-radius: .5rem;
+  color: #b7c9e4;
+  cursor: pointer;
+}
+.radio-settings > summary:hover,
+.radio-settings[open] > summary { background: #1e293b; }
