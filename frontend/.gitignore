@@ -28,11 +28,7 @@ testem.log
 *.sublime-workspace
 
 # VS Code (permitir configuraciones del proyecto)
-.vscode/*
-!.vscode/settings.json
-!.vscode/tasks.json
-!.vscode/launch.json
-!.vscode/extensions.json
+/.vscode/
 .history/*
 
 # Misc
