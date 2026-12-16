@@ -244,6 +244,7 @@
           <i class="pi" [ngClass]="favorites.has(track.id) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i>
           {{ favorites.has(track.id) ? 'Quitar de favoritos' : 'Añadir a favoritos' }}
         </button>
+        <button ngMenuItem value="radio" class="music-button" type="button" (click)="startRadio(track)">Iniciar radio</button>
         <button ngMenuItem value="queue" class="music-button" type="button" (click)="addTrack(track)">
           <i class="pi pi-plus" aria-hidden="true"></i> Añadir a la cola
         </button>
