@@ -2,7 +2,8 @@ import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
 import { videoFiles, videoLink } from 'src/app/interfaces/catalog-navigation';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren } from '@angular/core';
-import { interval, Subscription, timer } from 'rxjs';
+import { MalService } from '../../services/mal.service';
+import { catchError, concatMap, from, interval, map, Observable, of, Subscription, timer } from 'rxjs';
 import { AnimeMatch, Video, WatchProgress } from 'src/app/interfaces/video.interface';
 import { LoginService } from 'src/app/services/login.service';
 import { VideoService } from 'src/app/services/video.service';
@@ -129,7 +130,7 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   private featuredQueue: CatalogTitle[] = [];
   private detailRequest?: Subscription;
 
-  constructor(private videoService: VideoService, private changeDetector: ChangeDetectorRef, private progress: WatchProgressService, private login: LoginService, private route: ActivatedRoute, private router: Router, private viewing: ViewingService, private trakt: TraktService) {}
+  constructor(private videoService: VideoService, private changeDetector: ChangeDetectorRef, private progress: WatchProgressService, private login: LoginService, private route: ActivatedRoute, private router: Router, private viewing: ViewingService, private trakt: TraktService, private mal: MalService) {}
 
   ngOnInit(): void {
     this.canEdit = this.login.isAdmin();
@@ -374,6 +375,8 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
 
   openTitle(entry: CatalogTitle): void {
     this.detailRequest?.unsubscribe();
+    this.selectedEpisodes.clear();
+    this.malReview.clear();
     this.selectedTitle = entry;
     this.trackingRequest?.unsubscribe();
     this.trackingBusy = false;
@@ -416,18 +419,73 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   markEpisode(path: string): void {
     const entry = this.selectedTitle;
     if (!entry || this.trackingBusy) return;
-    const completed = !this.watched.has(path);
+    this.markEpisodes([path], !this.watched.has(path));
+  }
+
+  readonly malReview = new Map<string, { watched?: boolean | null; error?: string; busy?: boolean; checkedAt?: Date }>();
+
+  reviewMalEpisode(path: string, send = false): void {
+    const entry = this.selectedTitle;
+    const previous = this.malReview.get(path);
+    if (!entry || previous?.busy) return;
+    this.malReview.set(path, { ...previous, busy: true, error: undefined });
+    const details = { category: entry.category, title: entry.title, path };
+    const request: Observable<{ watched: boolean | null } | null> = send ? this.mal.markPlaybackEpisode(details).pipe(
+      map(episode => episode ? { watched: true } : null)
+    ) : this.mal.playbackEpisodeDetails(details);
+    request.subscribe({
+      next: result => {
+        if (this.selectedTitle !== entry) return;
+        this.malReview.set(path, result ? { watched: result.watched, checkedAt: new Date() } :
+          { ...previous, busy: false, error: send ? 'Solo se puede avanzar al siguiente episodio de tu lista de MAL.' : 'Asocia la serie con MyAnimeList para consultar este episodio.' });
+      },
+      error: () => {
+        if (this.selectedTitle === entry) this.malReview.set(path, { ...previous, busy: false, error: 'No se pudo consultar o actualizar MyAnimeList.' });
+      }
+    });
+  }
+
+  importWatchedEpisode(path: string): void { this.markEpisodes([path], true); }
+
+  readonly selectedEpisodes = new Set<string>();
+
+  selectEpisode(path: string, selected: boolean): void {
+    if (selected) this.selectedEpisodes.add(path);
+    else this.selectedEpisodes.delete(path);
+  }
+
+  markSelectedEpisodes(completed: boolean): void {
+    this.markEpisodes([...this.selectedEpisodes], completed);
+  }
+
+  markSeason(episodes: ReturnType<typeof videoFiles>): void {
+    this.markEpisodes(episodes.map(episode => episode.relPath), true);
+  }
+
+  private markEpisodes(paths: string[], completed: boolean): void {
+    const entry = this.selectedTitle;
+    const pending = paths.filter(path => this.watched.has(path) !== completed);
+    if (!entry || this.trackingBusy || !pending.length) return;
     this.trackingBusy = true;
     this.trackingError = '';
-    this.trackingRequest = this.progress.mark(entry.category, entry.title, path, completed).subscribe({
-      next: () => {
+    let failed = 0;
+    this.trackingRequest = from(pending).pipe(concatMap(path =>
+      this.progress.mark(entry.category, entry.title, path, completed).pipe(
+        map(() => path),
+        catchError(() => { failed++; return of(null); })
+      )
+    )).subscribe({
+      next: path => {
+        if (path === null) return;
         if (completed) this.watched.add(path);
         else this.watched.delete(path);
         this.episodeProgress.set(path, { completed, position: 0 });
+      },
+      complete: () => {
         this.filterTitles();
         this.trackingBusy = false;
-      },
-      error: () => { this.trackingBusy = false; this.trackingError = 'No se pudo actualizar el episodio.'; }
+        if (failed) this.trackingError = 'Episodios que no se pudieron actualizar: ' + failed + '.';
+      }
     });
   }
 

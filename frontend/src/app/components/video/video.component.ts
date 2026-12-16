@@ -509,6 +509,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.traktPrompt = undefined;
     this.traktError = this.traktMessage = '';
     this.watchError = '';
+    this.externalSubtitleMessage = '';
     this.dismissNextEpisode();
     this.saveProgress();
     this.resumePosition = undefined;
@@ -604,6 +605,35 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (!this.isAdmin) return;
     const playing = Boolean(this.player && !this.player.paused() && !this.player.ended());
     this.preparedCopy.remove(playing);
+  }
+
+  externalSubtitleBusy = false;
+  externalSubtitleMessage = '';
+
+  async uploadExternalSubtitle(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    const path = this.videoRelPath;
+    input.value = '';
+    if (!file || !path || this.externalSubtitleBusy || !this.isAdmin) return;
+    if (file.size > 1024 * 1024) {
+      this.externalSubtitleMessage = 'El archivo supera 1 MiB.';
+      return;
+    }
+    this.externalSubtitleBusy = true;
+    this.externalSubtitleMessage = '';
+    try {
+      const track = await firstValueFrom(this.videoService.saveExternalSubtitle(path, await file.text()));
+      if (path !== this.videoRelPath) return;
+      this.subtitles = [...this.subtitles.filter(item => item.index !== track.index), track];
+      this.subtitleOptions = [...this.subtitleOptions.filter(item => item.index !== track.index), { index: track.index, title: track.title }];
+      this.hasTextSubtitles = true;
+      this.subtitlePlayback.clearSubtitle();
+      this.cambiarSubtitulo({ value: track.index });
+      void this.subtitlePlayback.loadSubtitle();
+      this.externalSubtitleMessage = 'Subtítulos externos guardados.';
+    } catch (error) {
+      if (path === this.videoRelPath) this.externalSubtitleMessage = 'No se pudo guardar el archivo. Comprueba que sea un WebVTT válido y que la biblioteca permita escritura.';
+    } finally { this.externalSubtitleBusy = false; }
   }
 
   get isAdmin(): boolean { return this.login.isAdmin(); }

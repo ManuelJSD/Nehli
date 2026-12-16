@@ -49,6 +49,7 @@ app.use(helmet({
 
 // ─── Parseo de JSON ───────────────────────────────────────────────────────────
 app.use('/api/video/editor', express.json({ limit: '1mb' }));
+app.use('/api/stream/external-subtitle', express.json({ limit: '2mb' }));
 app.use(express.json());
 
 // ─── Seguridad: Rate Limiting global (anti-flood) ────────────────────────────
