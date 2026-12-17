@@ -3,11 +3,13 @@ const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const WatchProgress = require('../models/watchProgress');
 const queue = require('../utils/videoPreparation');
+const openings = require('../utils/openingAnalysis');
 const { canAccessCategory } = require('../utils/accessPolicy');
 const { preparationInput, findVideo, probeVideo } = require('../controllers/stream');
 const { getVideos } = require('../controllers/video');
 
 queue.start(preparationInput);
+openings.start(findVideo, queue.blocked);
 router.use(session, (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
@@ -22,7 +24,7 @@ router.post('/playback', (req, res) => {
 });
 
 router.get('/', admin, async (_req, res, next) => {
-    try { res.json(await queue.state()); }
+    try { res.json({ ...await queue.state(), openingJobs: openings.status() }); }
     catch (error) { next(error); }
 });
 router.get('/location', admin, (_req, res) => res.json(queue.storageLocation()));
@@ -111,6 +113,37 @@ router.delete('/:id/copy', admin, async (req, res, next) => {
 
 router.delete(['/', '/:id'], admin, (req, res) => {
     res.json({ cancelled: queue.cancel(req.params.id) });
+});
+
+async function openingSeasons(input) {
+    const { category, title } = input || {};
+    if ([category, title].some(value => typeof value !== 'string' || !value || value.length > 4096)) return undefined;
+    const catalog = await getVideos();
+    if (!Object.hasOwn(catalog, category) || !Object.hasOwn(catalog[category], title)) return undefined;
+    return openings.seasons(catalog[category][title]);
+}
+
+router.get('/openings/seasons', admin, async (req, res, next) => {
+    try {
+        const seasons = await openingSeasons(req.query);
+        if (!seasons) return res.sendStatus(404);
+        res.json([...seasons].map(([id, episodes]) => ({ id, count: episodes.length })));
+    } catch (error) { next(error); }
+});
+
+router.post('/openings', admin, async (req, res, next) => {
+    try {
+        const seasons = await openingSeasons(req.body);
+        const episodes = seasons?.get(req.body?.season);
+        if (!episodes || episodes.length < 3 || episodes.length > 200) {
+            return res.status(400).json({ message: 'Selecciona un grupo de entre 3 y 200 episodios.' });
+        }
+        const { category, title, season } = req.body;
+        if (!openings.enqueue(category, title, season, episodes)) {
+            return res.status(409).json({ message: 'La temporada ya está en análisis o la cola está llena.' });
+        }
+        res.sendStatus(202);
+    } catch (error) { next(error); }
 });
 
 function files(entry) {

@@ -14,6 +14,20 @@ export interface PreparationJob {
   failureReason?: string;
   canRemoveCopy?: boolean;
 }
+export interface OpeningJob {
+  id: string;
+  title: string;
+  season: string;
+  state: PreparationState;
+  phase: 'fingerprinting' | 'matching';
+  processed: number;
+  total: number;
+  failed: number;
+  detected: number;
+  message?: string;
+}
+export interface OpeningSeason { id: string; count: number; }
+
 export interface PreparationStorage {
   freeBytes: number | null;
   requiredBytes: number;
@@ -39,7 +53,13 @@ export class VideoPreparationService {
   private readonly login = inject(LoginService);
   private readonly url = environments.baseURL + '/api/preparation';
 
-  status() { return this.http.get<{ pausedForPlayback: boolean; storage?: PreparationStorage; jobs: PreparationJob[] }>(this.url); }
+  status() { return this.http.get<{ pausedForPlayback: boolean; storage?: PreparationStorage; jobs: PreparationJob[]; openingJobs: OpeningJob[] }>(this.url); }
+  openingSeasons(category: string, title: string) {
+    return this.http.get<OpeningSeason[]>(this.url + '/openings/seasons', { params: { category, title } });
+  }
+  analyzeOpening(category: string, title: string, season: string) {
+    return this.http.post<void>(this.url + '/openings', { category, title, season });
+  }
   copies() { return this.http.get<PreparedVideoCopy[]>(this.url + '/copies'); }
   clearHistory() { return this.http.delete<{ removed: number }>(this.url + '/history'); }
   enqueue(category: string, title: string, path?: string) {

@@ -4,7 +4,7 @@ import { catchError, EMPTY, exhaustMap, finalize, Subscription, timer } from 'rx
 import { videoFiles } from '../../interfaces/catalog-navigation';
 import { Video } from '../../interfaces/video.interface';
 import { VideoService } from '../../services/video.service';
-import { PreparationJob, PreparationState, PreparationStorage, PreparedVideoCopy, ReplacementCheck, PreparationLocation, WatchedCopyPreview, VideoPreparationService } from '../../services/video-preparation.service';
+import { OpeningJob, OpeningSeason, PreparationJob, PreparationState, PreparationStorage, PreparedVideoCopy, ReplacementCheck, PreparationLocation, WatchedCopyPreview, VideoPreparationService } from '../../services/video-preparation.service';
 
 @Component({
   selector: 'app-video-preparation',
@@ -18,11 +18,18 @@ export class VideoPreparationComponent implements OnDestroy {
   private readonly videos = inject(VideoService);
   private readonly requests = new Subscription();
   private polling?: Subscription;
+  private openingRequest?: Subscription;
   catalog: Video = {};
   category = '';
   title = '';
   path = '';
   jobs: PreparationJob[] = [];
+  openingJobs: OpeningJob[] = [];
+  openingSeasons: OpeningSeason[] = [];
+  openingSeason = '';
+  openingBusy = false;
+  openingMessage = '';
+  openingError = '';
   copies: PreparedVideoCopy[] = [];
   copiesOpen = false;
   copiesLoading = false;
@@ -104,12 +111,44 @@ export class VideoPreparationComponent implements OnDestroy {
       return EMPTY;
     })))).subscribe(result => {
       this.jobs = result.jobs;
+      this.openingJobs = result.openingJobs ?? [];
       if (!this.hasPendingJobs) this.confirmCancelAll = false;
       this.pausedForPlayback = result.pausedForPlayback;
       this.storage = result.storage;
       this.queueError = '';
       if (this.copiesOpen) this.loadCopies();
     });
+  }
+
+  loadOpeningSeasons(): void {
+    this.openingRequest?.unsubscribe();
+    this.openingSeasons = [];
+    this.openingSeason = this.openingMessage = this.openingError = '';
+    if (!this.category || !this.title) return;
+    this.openingRequest = this.preparation.openingSeasons(this.category, this.title).subscribe({
+      next: seasons => {
+        this.openingSeasons = seasons;
+        const eligible = seasons.filter(season => season.count >= 3 && season.count <= 200);
+        if (eligible.length === 1) this.openingSeason = eligible[0].id;
+      },
+      error: () => { this.openingError = 'No se pudieron consultar las temporadas.'; }
+    });
+    this.requests.add(this.openingRequest);
+  }
+
+  openingLabel(season: string): string {
+    return season === 'unclassified' ? 'Episodios sin temporada identificada' : 'Temporada ' + season;
+  }
+
+  analyzeOpening(): void {
+    if (!this.openingSeason || !this.title || this.openingBusy) return;
+    this.openingBusy = true;
+    this.openingMessage = this.openingError = '';
+    this.requests.add(this.preparation.analyzeOpening(this.category, this.title, this.openingSeason)
+      .pipe(finalize(() => this.openingBusy = false)).subscribe({
+        next: () => { this.openingMessage = 'Temporada añadida a la cola de análisis.'; },
+        error: response => { this.openingError = response.error?.message || 'No se pudo iniciar el análisis.'; }
+      }));
   }
 
   toggleCopies(open: boolean): void {

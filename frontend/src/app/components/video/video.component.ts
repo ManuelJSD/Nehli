@@ -280,7 +280,12 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   private refreshSkipSegments(): void {
-    this.skips = skipSegments(this.chapters, this.markers, this.metadata?.duration || this.player?.duration() || 0);
+    const duration = this.metadata?.duration || this.player?.duration() || 0;
+    this.skips = skipSegments(this.chapters, this.markers, duration);
+    const opening = this.metadata?.opening;
+    if (!this.skips.intro && opening) {
+      this.skips.intro = skipSegments([{ ...opening, title: 'Opening' }], {}, duration).intro;
+    }
   }
 
   timestamp(seconds?: number): string {

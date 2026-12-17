@@ -50,3 +50,31 @@ button.cancel:hover:not(:disabled) { background: #39263b; }
 .prepared-copies form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); margin-block-end: .6rem; }
 .preparation-locations { color: #bfd0e9; overflow-wrap: anywhere; }
 .prepared-copies h3 { margin: .75rem 0 0; font-size: .95rem; }
+
+.opening-panel { margin-block: 1rem; container-type: inline-size; }
+.opening-panel[open] > summary { border-bottom: 1px solid #2c405d; }
+.opening-content { display: grid; gap: .85rem; padding: 1rem; }
+.opening-description { margin: 0; max-width: 70ch; line-height: 1.5; }
+.opening-panel .opening-form { grid-template-columns: minmax(0, 1fr) max-content; gap: .75rem; }
+.opening-form :is(button, select) { box-sizing: border-box; min-height: 2.75rem; padding-inline: .75rem; }
+.opening-form select { width: 100%; }
+.opening-feedback {
+  margin: 0;
+  padding: .6rem .75rem;
+  border-radius: .45rem;
+  background: #1b304a;
+  overflow-wrap: anywhere;
+}
+.opening-error { background: #382937; color: #ffb7bd; }
+
+.opening-jobs { margin: 0; border-top: 1px solid #2c405d; }
+.opening-jobs .opening-job { align-items: center; border: 0; padding: .65rem 0; }
+.opening-jobs .opening-job + .opening-job { border-top: 1px solid #2c405d; }
+.opening-job-state > span { width: fit-content; padding: .25rem .55rem; border-radius: .4rem; background: #20354e; font-size: .85rem; }
+.opening-job-state[data-state="ready"] > span { background: #19382f; color: #b7efda; }
+.opening-job-state[data-state="paused"] > span { background: #3a3025; color: #ffda9d; }
+.opening-job-state[data-state="failed"] > span { background: #382937; color: #ffb7bd; }
+@container (max-width: 32rem) {
+  .opening-panel .opening-form { grid-template-columns: minmax(0, 1fr); }
+  .opening-jobs .opening-job { display: grid; }
+}

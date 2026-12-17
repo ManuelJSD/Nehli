@@ -587,4 +587,4 @@ function start(resolveVideo) {
     }
 }
 
-module.exports = { enqueue, enqueueVideos, enqueueNext, setAutoNext, retry, cancel, state, prepared, playback, start, removeCopy, clearHistory, copies, currentCopy, replacement, storageLocation, changeLocation, watchedCopies, cleanWatched };
+module.exports = { enqueue, enqueueVideos, enqueueNext, setAutoNext, retry, cancel, state, prepared, playback, start, removeCopy, clearHistory, copies, currentCopy, replacement, storageLocation, changeLocation, watchedCopies, cleanWatched, blocked };
