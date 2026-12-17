@@ -29,6 +29,7 @@ export type VideoQuality = '720p' | '480p';
 
 export interface VideoMetadata {
   chapters?: VideoChapter[];
+  opening?: { start: number; end: number };
   qualities?: VideoQuality[];
   audios: VideoTrack[];
   subtitles: VideoTrack[];

@@ -4,13 +4,13 @@
     <p>Prepara una copia compatible con el navegador. La cola se pausa mientras se reproduce un vídeo en Nehli.</p>
     <form (ngSubmit)="enqueue()">
       <label>Categoría
-        <select name="category" [(ngModel)]="category" (ngModelChange)="title = ''; path = ''" [disabled]="loading">
+        <select name="category" [(ngModel)]="category" (ngModelChange)="category = $event; title = ''; path = ''; loadOpeningSeasons()" [disabled]="loading">
           <option value="">Selecciona una categoría</option>
           @for (option of categories; track option) { <option [value]="option">{{ option }}</option> }
         </select>
       </label>
       <label>Título
-        <select name="title" [(ngModel)]="title" (ngModelChange)="path = ''" [disabled]="!category">
+        <select name="title" [(ngModel)]="title" (ngModelChange)="title = $event; path = ''; loadOpeningSeasons()" [disabled]="!category">
           <option value="">Selecciona un título</option>
           @for (option of titles; track option) { <option [value]="option">{{ option }}</option> }
         </select>
@@ -23,6 +23,46 @@
       </label>
       <button type="submit" [disabled]="!title || saving || cancelling">Añadir a la cola</button>
     </form>
+    <details class="opening-panel">
+      <summary><i class="pi pi-bolt" aria-hidden="true"></i> Detectar openings</summary>
+      <div class="opening-content">
+        <p class="opening-description">Selecciona arriba la categoría y el título. El análisis compara el audio de los primeros cinco minutos de cada episodio y se pausa mientras alguien reproduce un vídeo.</p>
+        <form class="opening-form" (ngSubmit)="analyzeOpening()">
+          <label>Temporada
+            <select name="openingSeason" [(ngModel)]="openingSeason" [disabled]="!openingSeasons.length || openingBusy">
+              <option value="">Selecciona un grupo de episodios</option>
+              @for (season of openingSeasons; track season.id) {
+                <option [value]="season.id" [disabled]="season.count < 3 || season.count > 200">{{ openingLabel(season.id) }} · {{ season.count }} episodios</option>
+              }
+            </select>
+          </label>
+          <button type="submit" [disabled]="!openingSeason || openingBusy">Analizar opening</button>
+        </form>
+        @if (openingMessage) { <p class="opening-feedback" role="status">{{ openingMessage }}</p> }
+        @if (openingError) { <p class="opening-feedback opening-error" role="alert">{{ openingError }}</p> }
+        @if (openingJobs.length) {
+          <ul class="jobs opening-jobs" aria-label="Análisis de openings">
+            @for (job of openingJobs; track job.id) {
+              <li class="opening-job">
+                <div><strong>{{ job.title }}</strong><small>{{ openingLabel(job.season) }}</small></div>
+                <div class="opening-job-state" [attr.data-state]="job.state">
+                  @switch (job.state) {
+                    @case ('queued') { <span>En cola</span> }
+                    @case ('paused') { <span>En pausa por reproducción</span> }
+                    @case ('running') {
+                      <span>{{ job.phase === 'matching' ? 'Comparando audios' : job.processed + '/' + job.total + ' episodios analizados' }}</span>
+                    }
+                    @case ('ready') { <span>{{ job.detected }}/{{ job.total }} con opening detectado</span> }
+                    @case ('failed') { <span>{{ job.message }}</span> }
+                  }
+                  @if (job.failed) { <small>{{ job.failed }} sin audio analizable</small> }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </details>
     @if (message) { <p role="status">{{ message }}</p> }
     @if (error) {
       <p role="alert">{{ error }}</p>

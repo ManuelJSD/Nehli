@@ -7,6 +7,7 @@ const { directPlayback, canUseUnfilteredHls, segmentCut } = require('../utils/st
 const segmentCache = require('../utils/segmentCache');
 const metadataCache = require('../utils/metadataCache');
 const preparation = require('../utils/videoPreparation');
+const { openingFor } = require('../utils/openingAnalysis');
 const { duringVideoConversion } = require('../utils/serverHealth');
 const { canAccessCategory } = require('../utils/accessPolicy');
 
@@ -328,7 +329,8 @@ const getVideoMetadata = mediaHandler(async (req, res, file, { audios, subtitles
         if (error.code !== 'ENOENT') throw error;
     });
     const tracks = sidecar?.isFile() ? [...subtitles, externalSubtitleTrack(subtitles.length)] : subtitles;
-    res.json({ audios, subtitles: tracks, directPlay: directPlay || (Boolean(prepared) && audios.length <= 1), duration, chapters, qualities });
+    const opening = await openingFor(file).catch(() => undefined);
+    res.json({ audios, subtitles: tracks, directPlay: directPlay || (Boolean(prepared) && audios.length <= 1), duration, chapters, qualities, opening });
 });
 
 function isCompatibleVideo(video) {
