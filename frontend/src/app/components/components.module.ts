@@ -1,3 +1,4 @@
+import { DelugeSettingsComponent } from './admin/deluge-settings.component';
 import { MalSettingsComponent } from './admin/mal-settings.component';
 import { LocalModelSettingsComponent } from './admin/local-model-settings.component';
 import { YouTubeMusicComponent } from './music/youtube-music.component';
@@ -56,6 +57,7 @@ import { VideoPreparationComponent } from './admin/video-preparation.component';
     CommonModule,
     TraktComponent,
     MalSettingsComponent,
+    DelugeSettingsComponent,
     LocalModelSettingsComponent,
     YouTubeMusicComponent,
     Menu,

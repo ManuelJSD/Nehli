@@ -201,6 +201,7 @@
         <h2 class="workspace-heading" id="workspace-integraciones">Integraciones</h2>
         <app-mal-settings></app-mal-settings>
         <app-local-model-settings></app-local-model-settings>
+        <app-deluge-settings *ngIf="section === 'integraciones'" />
       </section>
 
       <app-activity-log *ngIf="section === 'registro'" />
