@@ -1,0 +1,59 @@
+<section class="integration" aria-labelledby="deluge-title">
+  <header>
+    <div>
+      <h2 id="deluge-title"><i class="pi pi-download" aria-hidden="true"></i> Deluge</h2>
+      <p>Configura el cliente torrent y consulta sus descargas.</p>
+    </div>
+    @if (settings()?.configured) { <span class="deluge-configured">Configurado</span> }
+  </header>
+
+  <form (ngSubmit)="configure(false)" #connection="ngForm">
+    <label>Dirección de Deluge Web
+      <input name="delugeUrl" type="url" required maxlength="500" [(ngModel)]="url" [disabled]="saving()">
+    </label>
+    <label>Contraseña de Deluge Web
+      <input name="delugePassword" type="password" maxlength="1024" autocomplete="off" [(ngModel)]="password" [disabled]="saving()"
+        [placeholder]="settings()?.configured ? 'Contraseña guardada' : ''">
+    </label>
+    <div class="actions">
+      <button type="button" [disabled]="connection.invalid || saving()" (click)="configure(true)">Probar conexión</button>
+      <button type="submit" class="primary" [disabled]="connection.invalid || saving()">Guardar conexión</button>
+    </div>
+  </form>
+  @if (saving()) { <p role="status">Comprobando Deluge Web…</p> }
+  @if (feedback()) { <p class="deluge-feedback" role="status">{{ feedback() }}</p> }
+  @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
+
+  @if (settings()?.configured) {
+    <div class="deluge-downloads">
+      <header>
+        <h3>Descargas</h3>
+        <button type="button" (click)="refresh()" [disabled]="loading()">Actualizar</button>
+      </header>
+      <form class="deluge-magnet" (ngSubmit)="addMagnet()">
+        <label>Enlace magnet
+          <input name="magnet" placeholder="magnet:?xt=…" maxlength="8192" required [(ngModel)]="magnet" [disabled]="adding()">
+        </label>
+        <button type="submit" class="primary" [disabled]="!magnet.trim() || adding()">{{ adding() ? 'Añadiendo…' : 'Añadir magnet' }}</button>
+      </form>
+      @if (magnetFeedback()) { <p class="deluge-feedback" role="status">{{ magnetFeedback() }}</p> }
+      @if (magnetError()) { <p class="error" role="alert">{{ magnetError() }}</p> }
+      @if (downloadsError()) { <p class="error" role="status">{{ downloadsError() }}</p> }
+      @if (downloads().length) {
+        <ul class="deluge-list">
+          @for (item of downloads(); track item.id) {
+            <li>
+              <div class="deluge-name"><strong>{{ item.name }}</strong><small>{{ size(item.size) }} · {{ state(item.state) }}</small></div>
+              <div class="deluge-progress">
+                <progress [value]="item.progress" max="100" [attr.aria-label]="'Progreso de ' + item.name"></progress>
+                <span>{{ item.progress | number:'1.0-1' }} %</span>
+              </div>
+              <small class="deluge-rate"><span>Descarga {{ size(item.downloadRate) }}/s</span><span>Subida {{ size(item.uploadRate) }}/s</span></small>
+            </li>
+          }
+        </ul>
+      } @else if (loading()) { <p role="status">Cargando descargas…</p> }
+      @else if (!downloadsError()) { <p>No hay descargas en Deluge.</p> }
+    </div>
+  }
+</section>
