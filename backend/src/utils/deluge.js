@@ -119,4 +119,14 @@ async function add(settings, link) {
     return id;
 }
 
-module.exports = { endpoint, magnet, test, list, add, fail };
+async function addTorrent(settings, bytes) {
+    const id = await operation(settings, 'core.add_torrent_file', ['archivo.torrent', bytes.toString('base64'), {}]);
+    if (typeof id !== 'string' || !id) throw fail(409, 'Deluge no añadió el archivo. Comprueba si es válido o ya está en la lista.');
+    return id;
+}
+
+async function setPaused(settings, id, paused) {
+    await operation(settings, paused ? 'core.pause_torrents' : 'core.resume_torrents', [[id]]);
+}
+
+module.exports = { endpoint, magnet, test, list, add, addTorrent, setPaused, fail };

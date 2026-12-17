@@ -36,6 +36,15 @@
         </label>
         <button type="submit" class="primary" [disabled]="!magnet.trim() || adding()">{{ adding() ? 'Añadiendo…' : 'Añadir magnet' }}</button>
       </form>
+      <form class="deluge-magnet deluge-file" (ngSubmit)="uploadTorrent(torrentInput)">
+        <label>Archivo .torrent
+          <input #torrentInput type="file" accept=".torrent,application/x-bittorrent" [disabled]="uploading()" (change)="selectTorrent(torrentInput)">
+        </label>
+        <button type="submit" class="primary" [disabled]="!torrent() || uploading()">{{ uploading() ? 'Subiendo…' : 'Añadir archivo' }}</button>
+      </form>
+      @if (uploadFeedback()) { <p class="deluge-feedback" role="status">{{ uploadFeedback() }}</p> }
+      @if (uploadError()) { <p class="error" role="alert">{{ uploadError() }}</p> }
+      @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
       @if (magnetFeedback()) { <p class="deluge-feedback" role="status">{{ magnetFeedback() }}</p> }
       @if (magnetError()) { <p class="error" role="alert">{{ magnetError() }}</p> }
       @if (downloadsError()) { <p class="error" role="status">{{ downloadsError() }}</p> }
@@ -49,6 +58,11 @@
                 <span>{{ item.progress | number:'1.0-1' }} %</span>
               </div>
               <small class="deluge-rate"><span>Descarga {{ size(item.downloadRate) }}/s</span><span>Subida {{ size(item.uploadRate) }}/s</span></small>
+              <button type="button" class="deluge-action" [disabled]="changing().has(item.id)" (click)="togglePause(item)"
+                [attr.aria-label]="(item.state === 'Paused' ? 'Reanudar ' : 'Pausar ') + item.name">
+                <i class="pi" [class.pi-play]="item.state === 'Paused'" [class.pi-pause]="item.state !== 'Paused'" aria-hidden="true"></i>
+                {{ item.state === 'Paused' ? 'Reanudar' : 'Pausar' }}
+              </button>
             </li>
           }
         </ul>

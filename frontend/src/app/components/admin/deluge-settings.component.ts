@@ -32,6 +32,12 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly adding = signal(false);
+  readonly uploading = signal(false);
+  readonly torrent = signal<File | null>(null);
+  readonly changing = signal<ReadonlySet<string>>(new Set());
+  readonly uploadError = signal('');
+  readonly uploadFeedback = signal('');
+  readonly actionError = signal('');
   readonly feedback = signal('');
   readonly error = signal('');
   readonly downloadsError = signal('');
@@ -96,9 +102,61 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
     this.magnetError.set('');
     this.requests.add(this.http.post(this.api + '/downloads', { magnet })
       .pipe(finalize(() => this.adding.set(false))).subscribe({
-        next: () => { this.magnet = ''; this.magnetFeedback.set('Magnet añadido a Deluge.'); this.refresh(); },
+        next: () => { this.magnet = ''; this.magnetFeedback.set('Magnet añadido a Deluge.'); this.refreshAfterChange(); },
         error: error => this.magnetError.set(this.errorMessage(error, 'No se pudo añadir el magnet.'))
       }));
+  }
+
+  selectTorrent(input: HTMLInputElement): void {
+    this.torrent.set(null);
+    this.uploadError.set('');
+    this.uploadFeedback.set('');
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!/\.torrent$/i.test(file.name) || !file.size || file.size > 2 * 1024 * 1024) {
+      this.uploadError.set('Selecciona un archivo .torrent de hasta 2 MiB.');
+      input.value = '';
+      return;
+    }
+    this.torrent.set(file);
+  }
+
+  uploadTorrent(input: HTMLInputElement): void {
+    const file = this.torrent();
+    if (!file || this.uploading()) return;
+    this.uploading.set(true);
+    this.uploadError.set('');
+    this.uploadFeedback.set('');
+    this.requests.add(this.http.post(this.api + '/downloads/file', file, {
+      headers: { 'Content-Type': 'application/x-bittorrent' }
+    }).pipe(finalize(() => this.uploading.set(false))).subscribe({
+      next: () => {
+        this.torrent.set(null);
+        input.value = '';
+        this.uploadFeedback.set('Archivo torrent añadido a Deluge.');
+        this.refreshAfterChange();
+      },
+      error: error => this.uploadError.set(error.status === 413 ? 'El archivo supera el límite de 2 MiB.' :
+        this.errorMessage(error, 'No se pudo añadir el archivo torrent.'))
+    }));
+  }
+
+  togglePause(item: DelugeDownload): void {
+    if (this.changing().has(item.id)) return;
+    const paused = item.state !== 'Paused';
+    this.actionError.set('');
+    this.changing.update(ids => new Set([...ids, item.id]));
+    this.requests.add(this.http.patch<void>(this.api + '/downloads/' + encodeURIComponent(item.id) + '/state', { paused })
+      .pipe(finalize(() => this.changing.update(ids => new Set([...ids].filter(id => id !== item.id)))))
+      .subscribe({
+        next: () => this.refreshAfterChange(),
+        error: error => this.actionError.set(this.errorMessage(error, paused ? 'No se pudo pausar la descarga.' : 'No se pudo reanudar la descarga.'))
+      }));
+  }
+
+  private refreshAfterChange(): void {
+    this.downloadsRequest?.unsubscribe();
+    this.refresh();
   }
 
   size(bytes: number): string {

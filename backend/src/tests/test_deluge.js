@@ -37,8 +37,10 @@ test('connects to Deluge Web, lists downloads and submits a magnet with its sess
         } else if (method === 'web.update_ui') {
             result = { torrents: { [hash]: { name: 'Archivo de prueba', progress: 50, state: 'Downloading',
                 download_payload_rate: 2048, upload_payload_rate: 128, total_size: 5000 } } };
-        } else if (method === 'core.add_torrent_magnet') {
+        } else if (method === 'core.add_torrent_magnet' || method === 'core.add_torrent_file') {
             result = hash;
+        } else if (method === 'core.pause_torrents' || method === 'core.resume_torrents') {
+            result = null;
         }
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ id, result, error: null }));
@@ -53,6 +55,15 @@ test('connects to Deluge Web, lists downloads and submits a magnet with its sess
     });
     assert.equal(await deluge.add(settings, link), hash);
     assert.deepEqual(calls.at(-1), { method: 'core.add_torrent_magnet', params: [link, {}], cookie: '_session_id=1234abcd', url: '/json' });
+    const contents = Buffer.from('d4:infodee');
+    assert.equal(await deluge.addTorrent(settings, contents), hash);
+    assert.deepEqual(calls.at(-1), { method: 'core.add_torrent_file', params: ['archivo.torrent', contents.toString('base64'), {}],
+        cookie: '_session_id=1234abcd', url: '/json' });
+    await deluge.setPaused(settings, hash, true);
+    await deluge.setPaused(settings, hash, false);
+    assert.deepEqual(calls.filter(call => /^core\.(pause|resume)_torrents$/.test(call.method))
+        .map(({ method, params }) => [method, params]),
+    [['core.pause_torrents', [[hash]]], ['core.resume_torrents', [[hash]]]]);
     assert.equal(calls.filter(call => call.method === 'auth.login').length, 2);
 });
 
