@@ -201,7 +201,11 @@
         <h2 class="workspace-heading" id="workspace-integraciones">Integraciones</h2>
         <app-mal-settings></app-mal-settings>
         <app-local-model-settings></app-local-model-settings>
-        <app-deluge-settings *ngIf="section === 'integraciones'" />
+      </section>
+
+      <section *ngIf="section === 'descargas'" class="admin-workspace" aria-labelledby="workspace-descargas">
+        <h2 class="workspace-heading" id="workspace-descargas">Descargas</h2>
+        <app-deluge-settings />
       </section>
 
       <app-activity-log *ngIf="section === 'registro'" />
