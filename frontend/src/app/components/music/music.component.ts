@@ -2,6 +2,7 @@ import { ActivatedRoute } from '@angular/router';
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { catchError, exhaustMap, finalize, of, skip, Subscription, takeUntil, takeWhile, timeout, timer } from 'rxjs';
 import { MusicAlbum, MusicArtworkCandidate, MusicPlaylist, MusicService, MusicTrack } from '../../services/music.service';
+import { localRadioGroups, radioSong, radioTitle, youtubeRadio } from './music-radio';
 import { LoginService } from '../../services/login.service';
 import { MusicPlayerService, MusicQueueTrack, YoutubeQueueTrack } from '../../services/music-player.service';
 
@@ -293,13 +294,16 @@ export class MusicComponent implements OnInit, OnDestroy {
     mixed ||= source !== 'library';
     const album = this.albums.find(item => item.tracks.some(track => track.id === seed.id));
     if (!album) return;
-    const artist = this.normalize(seed.artist);
     const library = this.albums.flatMap(item => item.tracks);
-    const related = library.filter(track => artist && this.normalize(track.artist) === artist);
-    const liked = this.player.rankRadio(this.player.relatedRadioArtists(library)).slice(0, 8);
-    const candidates = [...new Map([...album.tracks, ...related, ...liked].filter(track => track.id !== seed.id)
-      .map(track => [track.id, track])).values()];
-    const tracks = [seed, ...this.player.rankRadio(candidates)].slice(0, 30);
+    const seenTitles = new Set([radioTitle(seed.title)]);
+    const tracks = [seed];
+    for (const track of localRadioGroups(seed, album.tracks, library).flatMap(group => this.player.rankRadio(group))) {
+      const title = radioTitle(track.title);
+      if (!title || seenTitles.has(title)) continue;
+      seenTitles.add(title);
+      tracks.push(track);
+      if (tracks.length === 30) break;
+    }
     const play = (remote: YoutubeQueueTrack[]) => {
       const queue: MusicQueueTrack[] = [seed];
       const remoteTracks = this.player.rankRadio(remote).slice(0, 15);
@@ -312,19 +316,18 @@ export class MusicComponent implements OnInit, OnDestroy {
       }
       this.player.playRadio(queue.slice(0, 30));
       this.queueStatus = remoteTracks.length ? 'Radio mixta iniciada: ' + seed.title
-        : mixed ? 'Sin resultados de YouTube Music. Radio de la biblioteca iniciada.'
+        : mixed && tracks.length > 1 ? 'No encontré coincidencias en YouTube Music. Radio de la biblioteca iniciada.'
         : tracks.length > 1 ? 'Radio iniciada: ' + seed.title : 'No hay más pistas relacionadas en la biblioteca.';
     };
-    const query = (seed.artist.trim() || seed.title.trim()).slice(0, 100);
-    if (!mixed || query.length < 2) {
+    const discovery = mixed ? youtubeRadio(seed) : undefined;
+    if (!discovery || discovery.query.length < 2) {
       play([]);
       return;
     }
-    const seenTitles = new Set(tracks.map(track => this.normalize(track.title)));
     const seenIds = new Set<string>();
     this.queueStatus = 'Buscando canciones en YouTube Music…';
-    this.radioRequest = this.music.youtubeMusic({ q: query, section: 'songs' }).pipe(
-      timeout(6000),
+    this.radioRequest = this.music.youtubeMusic({ q: discovery.query, section: 'songs' }).pipe(
+      timeout(16_000),
       catchError(() => of([])),
       takeUntil(this.player.current$.pipe(skip(1))),
       finalize(() => {
@@ -333,8 +336,9 @@ export class MusicComponent implements OnInit, OnDestroy {
     ).subscribe(results => {
       const remote: YoutubeQueueTrack[] = [];
       for (const track of results) {
-        const title = this.normalize(track.title);
-        if (!/^[\w-]{11}$/.test(track.id) || !title || seenIds.has(track.id) || seenTitles.has(title)) continue;
+        const title = radioTitle(track.title);
+        if (!/^[\w-]{11}$/.test(track.id) || !title || seenIds.has(track.id) || seenTitles.has(title) ||
+            !discovery.matches(track) || !radioSong({ ...track, duration: track.duration ?? null })) continue;
         seenTitles.add(title);
         seenIds.add(track.id);
         remote.push({ ...track, duration: track.duration ?? null, source: 'youtube' });

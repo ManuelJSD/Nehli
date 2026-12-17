@@ -168,12 +168,6 @@ export class MusicPlayerService {
     this.saveRadioPreferences({ source, votes: Object.fromEntries(Object.entries(votes).slice(-600)) });
   }
 
-  relatedRadioArtists(tracks: MusicTrack[]): MusicTrack[] {
-    const { votes } = this.radioPreferences();
-    return tracks.filter(track => (votes[this.radioVoteKey(track)] ?? 0) > 0 ||
-      (votes[this.radioArtistKey(track)] ?? 0) > 0);
-  }
-
   rankRadio<T extends MusicQueueTrack>(tracks: T[]): T[] {
     const { votes } = this.radioPreferences();
     return tracks.filter(track => votes[this.radioVoteKey(track)] !== -1).map(track => ({
