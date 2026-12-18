@@ -1,0 +1,16 @@
+plugins {
+    id 'com.android.application' version '8.13.0'
+}
+
+android {
+    namespace 'app.nehli.tv'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'app.nehli.tv'
+        minSdk 26
+        targetSdk 36
+        versionCode 5
+        versionName '0.1.4'
+    }
+}

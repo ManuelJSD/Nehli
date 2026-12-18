@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { timeout } from 'rxjs';
 import { Router } from '@angular/router';
 import { LoginService } from 'src/app/services/login.service';
 
@@ -12,6 +13,7 @@ import { LoginService } from 'src/app/services/login.service';
 export class LoginComponent {
   username: string = '';
   password: string = '';
+  readonly isTv = /\bNehliTV\//.test(navigator.userAgent);
   remember = false;
   isLoading = false;
   loginError = false;
@@ -28,7 +30,7 @@ export class LoginComponent {
     this.isLoading = true;
     this.loginError = false;
 
-    this.loginService.login(this.username, this.password, this.remember).subscribe({
+    this.loginService.login(this.username, this.password, this.isTv || this.remember).pipe(timeout(15_000)).subscribe({
       next: (response) => {
         if (response.data) {
           this.router.navigate(['/browser']);
