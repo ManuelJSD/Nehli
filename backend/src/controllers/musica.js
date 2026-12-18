@@ -285,10 +285,9 @@ async function selectArtwork(req, res) {
     const album = catalog?.albums.get(req.params.id);
     if (!album) return res.sendStatus(404);
     const { kind, id } = req.body || {};
-    if (album.artwork || album.embedded) return res.status(409).json({ message: 'El álbum ya tiene una portada local.' });
     if (!onlineArt.validChoice(kind, id)) return res.sendStatus(400);
     if (!(await onlineArt.cover(kind, id))) return res.status(422).json({ message: 'Esa edición no tiene portada disponible.' });
-    await rememberArtwork(album.id, { kind, id });
+    await rememberArtwork(album.id, { kind, id, manual: true });
     res.json({ hasArtwork: true, artworkVersion: id });
 }
 
@@ -313,6 +312,13 @@ async function findYouTubeTrack(videoId) {
 async function sendArtwork(req, res, next) {
     try {
         const album = catalog?.albums.get(req.params.id);
+        await restoreArtwork;
+        const choice = album && onlineChoices.get(album.id);
+        if (choice?.manual) {
+            const bytes = await onlineArt.cover(choice.kind, choice.id).catch(() => undefined);
+            if (res.destroyed) return;
+            if (bytes) return res.type(onlineArt.imageType(bytes)).send(bytes);
+        }
         if (album?.artwork) {
             const art = await localFile(album.artwork);
             if (art && art.stat.size <= 10 * 1024 * 1024) {
@@ -323,9 +329,7 @@ async function sendArtwork(req, res, next) {
 
         const row = album?.embedded || catalog?.tracks.get(req.params.id);
         if (row?.embedded === undefined) {
-            await restoreArtwork;
-            const choice = album && onlineChoices.get(album.id);
-            const bytes = choice && await onlineArt.cover(choice.kind, choice.id);
+            const bytes = choice && !choice.manual && await onlineArt.cover(choice.kind, choice.id);
             if (!res.destroyed) return bytes ? res.type(onlineArt.imageType(bytes)).send(bytes) : res.sendStatus(404);
             return;
         }
