@@ -30,7 +30,7 @@ Los MP4 compatibles se sirven directamente. Para otros vídeos o combinaciones d
 
 ### 1. Prepara el equipo
 
-- Node.js y npm para ejecutar el backend y compilar el frontend con la CLI incluida en el repositorio.
+- Node.js 22 LTS (22.22.3 o posterior dentro de la rama 22) y npm para ejecutar el backend y compilar el frontend.
 - Un servidor MySQL y una base de datos vacía para Nehli.
 - FFmpeg y FFprobe accesibles desde la cuenta que ejecutará el backend.
 - Un directorio de vídeo y otro de música. El backend necesita permiso de escritura en Música para importar y gestionar archivos.
@@ -92,8 +92,9 @@ Puedes corregir fichas en **Administración** o con archivos [de metadatos local
 
 ## Publicar en tu red
 
-El backend puede mantenerse activo con PM2. El frontend se compila y se sirve como archivos estáticos, por ejemplo, bajo `/nehli/`. Configura la URL de la API que verán los navegadores, el origen permitido y la URL pública usada en los correos antes de compilar. Una configuración con proxy inverso permite servir la interfaz y `/api` desde el mismo origen.
+En Raspberry Pi, usa Node.js 22 tanto para el backend como para PM2, incluido su arranque con systemd. El frontend se compila y se sirve como archivos estáticos, por ejemplo, bajo `/nehli/`. Configura la URL de la API que verán los navegadores, el origen permitido y la URL pública usada en los correos antes de compilar. Una configuración con proxy inverso permite servir la interfaz y `/api` desde el mismo origen.
 
+- [Guía de despliegue en Raspberry Pi](docs/despliegue.md)
 - [Backend en Raspberry Pi con PM2](backend/README.md#despliegue-con-pm2)
 - [Compilación y publicación del frontend](frontend/README.md#compilación-y-publicación)
 
