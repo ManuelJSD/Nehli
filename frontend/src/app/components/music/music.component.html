@@ -116,7 +116,7 @@
           <button type="button" class="music-button primary" (click)="player.play(selected)">
             <i class="pi pi-play" aria-hidden="true"></i> Reproducir álbum
           </button>
-          <button *ngIf="login.isAdmin() && !selected.hasLocalArtwork" type="button" class="music-button cover-search"
+          <button *ngIf="login.isAdmin()" type="button" class="music-button cover-search"
                   (click)="openCoverSearch(selected)">
             <i class="pi pi-image" aria-hidden="true"></i> Buscar portada
           </button>
