@@ -30,17 +30,45 @@
         <h3>Descargas</h3>
         <button type="button" (click)="refresh()" [disabled]="loading()">Actualizar</button>
       </header>
+      <section class="deluge-destination" aria-labelledby="deluge-destination-title">
+        <h4 id="deluge-destination-title">Destino al completar</h4>
+        @if (destinations(); as available) {
+          <div class="deluge-destination-controls">
+            <label>Carpeta
+              <select [(ngModel)]="destination" [disabled]="adding() || uploading() || creatingFolder()">
+                <option value="">Completados</option>
+                @for (folder of available.folders; track folder) { <option [value]="folder">{{ folder }}</option> }
+              </select>
+            </label>
+            <button type="button" [attr.aria-expanded]="showFolderForm" (click)="showFolderForm = !showFolderForm">Nueva carpeta</button>
+          </div>
+          <small class="deluge-destination-path">{{ available.base }}{{ destination ? '/' + destination : '' }}</small>
+          @if (showFolderForm) {
+            <form class="deluge-destination-controls" (ngSubmit)="createFolder()">
+              <label>Nombre de la nueva carpeta
+                <input name="destinationFolder" [(ngModel)]="folderName" maxlength="120" [disabled]="creatingFolder()">
+              </label>
+              <button type="submit" [disabled]="!folderName.trim() || creatingFolder()">Crear carpeta</button>
+            </form>
+          }
+        }
+        @if (destinationError()) {
+          <p class="error" role="alert">{{ destinationError() }}</p>
+          @if (!destinations()) { <button type="button" (click)="loadDestinations()">Reintentar</button> }
+        } @else if (!destinations()) { <p role="status">Cargando carpetas de destino…</p> }
+      </section>
+
       <form class="deluge-magnet" (ngSubmit)="addMagnet()">
         <label>Enlace magnet
           <input name="magnet" placeholder="magnet:?xt=…" maxlength="8192" required [(ngModel)]="magnet" [disabled]="adding()">
         </label>
-        <button type="submit" class="primary" [disabled]="!magnet.trim() || adding()">{{ adding() ? 'Añadiendo…' : 'Añadir magnet' }}</button>
+        <button type="submit" class="primary" [disabled]="!destinations() || !magnet.trim() || adding()">{{ adding() ? 'Añadiendo…' : 'Añadir magnet' }}</button>
       </form>
       <form class="deluge-magnet deluge-file" (ngSubmit)="uploadTorrent(torrentInput)">
         <label>Archivo .torrent
           <input #torrentInput type="file" accept=".torrent,application/x-bittorrent" [disabled]="uploading()" (change)="selectTorrent(torrentInput)">
         </label>
-        <button type="submit" class="primary" [disabled]="!torrent() || uploading()">{{ uploading() ? 'Subiendo…' : 'Añadir archivo' }}</button>
+        <button type="submit" class="primary" [disabled]="!destinations() || !torrent() || uploading()">{{ uploading() ? 'Subiendo…' : 'Añadir archivo' }}</button>
       </form>
       @if (uploadFeedback()) { <p class="deluge-feedback" role="status">{{ uploadFeedback() }}</p> }
       @if (uploadError()) { <p class="error" role="alert">{{ uploadError() }}</p> }
@@ -58,11 +86,29 @@
                 <span>{{ item.progress | number:'1.0-1' }} %</span>
               </div>
               <small class="deluge-rate"><span>Descarga {{ size(item.downloadRate) }}/s</span><span>Subida {{ size(item.uploadRate) }}/s</span></small>
-              <button type="button" class="deluge-action" [disabled]="changing().has(item.id)" (click)="togglePause(item)"
-                [attr.aria-label]="(item.state === 'Paused' ? 'Reanudar ' : 'Pausar ') + item.name">
-                <i class="pi" [class.pi-play]="item.state === 'Paused'" [class.pi-pause]="item.state !== 'Paused'" aria-hidden="true"></i>
-                {{ item.state === 'Paused' ? 'Reanudar' : 'Pausar' }}
-              </button>
+              <div class="deluge-row-actions">
+                <button type="button" class="deluge-action" [disabled]="changing().has(item.id)" (click)="togglePause(item)"
+                  [attr.aria-label]="(item.state === 'Paused' ? 'Reanudar ' : 'Pausar ') + item.name">
+                  <i class="pi" [class.pi-play]="item.state === 'Paused'" [class.pi-pause]="item.state !== 'Paused'" aria-hidden="true"></i>
+                  {{ item.state === 'Paused' ? 'Reanudar' : 'Pausar' }}
+                </button>
+                <button type="button" class="deluge-action" [disabled]="changing().has(item.id)" (click)="requestRemoval(item.id)"
+                  [attr.aria-label]="'Eliminar ' + item.name">
+                  <i class="pi pi-trash" aria-hidden="true"></i>
+                  Eliminar
+                </button>
+              </div>
+              @if (pendingRemoval() === item.id) {
+                <div class="deluge-removal" role="group" [attr.aria-label]="'Confirmar eliminación de ' + item.name">
+                  <label><input type="checkbox" [(ngModel)]="removeFiles"> Eliminar también los archivos descargados</label>
+                  <div class="actions">
+                    <button type="button" (click)="cancelRemoval()">Cancelar</button>
+                    <button type="button" class="deluge-delete" (click)="deleteDownload(item)">
+                      {{ removeFiles ? 'Eliminar torrent y archivos' : 'Eliminar solo el torrent' }}
+                    </button>
+                  </div>
+                </div>
+              }
             </li>
           }
         </ul>
