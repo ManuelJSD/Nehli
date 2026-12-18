@@ -5,6 +5,8 @@ const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const deluge = require('../utils/deluge');
 const settings = require('../utils/delugeSettings');
+const destinations = require('../utils/delugeDestinations');
+const { getVideos } = require('../controllers/video');
 
 router.use(session, admin, (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -55,13 +57,31 @@ router.put('/settings', limit, handler(async (req, res) => {
     await settings.write(config);
     res.json(publicSettings(config));
 }));
+async function categories() { return Object.keys(await getVideos()); }
+
+async function downloadDestination(value) {
+    if (value === undefined) return undefined;
+    if (typeof value !== 'string') throw deluge.fail(400, 'Selecciona una carpeta válida.');
+    return destinations.resolve(value, value ? await categories() : []);
+}
+
+router.get('/destinations', limit, handler(async (_req, res) => {
+    res.json(await destinations.list(await categories()));
+}));
+router.post('/destinations', limit, handler(async (req, res) => {
+    await configured();
+    res.status(201).json({ folder: await destinations.create(req.body?.name) });
+}));
+
 router.get('/downloads', limit, handler(async (_req, res) => {
     res.json(await deluge.list(await configured()));
 }));
 router.post('/downloads', limit, handler(async (req, res) => {
     const link = deluge.magnet(req.body?.magnet);
     if (!link) throw deluge.fail(400, 'Introduce un enlace magnet de BitTorrent válido.');
-    res.status(201).json({ id: await deluge.add(await configured(), link) });
+    const config = await configured();
+    const directory = await downloadDestination(req.body.destination);
+    res.status(201).json({ id: await deluge.add(config, link, directory) });
 }));
 
 router.post('/downloads/file', limit, raw({ type: 'application/x-bittorrent', limit: '2mb', inflate: false }),
@@ -71,7 +91,9 @@ router.post('/downloads/file', limit, raw({ type: 'application/x-bittorrent', li
         if (!Buffer.isBuffer(bytes) || bytes.length < 3 || bytes[0] !== 100 || bytes.at(-1) !== 101) {
             throw deluge.fail(400, 'Selecciona un archivo .torrent válido.');
         }
-        res.status(201).json({ id: await deluge.addTorrent(await configured(), bytes) });
+        const config = await configured();
+        const directory = await downloadDestination(req.query.destination);
+        res.status(201).json({ id: await deluge.addTorrent(config, bytes, directory) });
     }));
 
 router.patch('/downloads/:id/state', limit, handler(async (req, res) => {
@@ -79,6 +101,16 @@ router.patch('/downloads/:id/state', limit, handler(async (req, res) => {
     const { paused } = req.body || {};
     if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(id) || typeof paused !== 'boolean') return res.sendStatus(400);
     await deluge.setPaused(await configured(), id.toLowerCase(), paused);
+    res.sendStatus(204);
+}));
+
+router.delete('/downloads/:id', limit, handler(async (req, res) => {
+    const { id } = req.params;
+    const { removeData } = req.body || {};
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(id) || typeof removeData !== 'boolean') {
+        return res.status(400).json({ message: 'Indica si quieres eliminar también los archivos.' });
+    }
+    await deluge.remove(await configured(), id.toLowerCase(), removeData);
     res.sendStatus(204);
 }));
 

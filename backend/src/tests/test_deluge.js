@@ -39,6 +39,8 @@ test('connects to Deluge Web, lists downloads and submits a magnet with its sess
                 download_payload_rate: 2048, upload_payload_rate: 128, total_size: 5000 } } };
         } else if (method === 'core.add_torrent_magnet' || method === 'core.add_torrent_file') {
             result = hash;
+        } else if (method === 'core.remove_torrent') {
+            result = params[0] === hash;
         } else if (method === 'core.pause_torrents' || method === 'core.resume_torrents') {
             result = null;
         }
@@ -55,15 +57,23 @@ test('connects to Deluge Web, lists downloads and submits a magnet with its sess
     });
     assert.equal(await deluge.add(settings, link), hash);
     assert.deepEqual(calls.at(-1), { method: 'core.add_torrent_magnet', params: [link, {}], cookie: '_session_id=1234abcd', url: '/json' });
+    const directory = '/example/Completados/Anime';
+    const options = { move_completed: true, move_completed_path: directory };
+    assert.equal(await deluge.add(settings, link, directory), hash);
+    assert.deepEqual(calls.at(-1).params, [link, options]);
     const contents = Buffer.from('d4:infodee');
-    assert.equal(await deluge.addTorrent(settings, contents), hash);
-    assert.deepEqual(calls.at(-1), { method: 'core.add_torrent_file', params: ['archivo.torrent', contents.toString('base64'), {}],
+    assert.equal(await deluge.addTorrent(settings, contents, directory), hash);
+    assert.deepEqual(calls.at(-1), { method: 'core.add_torrent_file', params: ['archivo.torrent', contents.toString('base64'), options],
         cookie: '_session_id=1234abcd', url: '/json' });
     await deluge.setPaused(settings, hash, true);
     await deluge.setPaused(settings, hash, false);
     assert.deepEqual(calls.filter(call => /^core\.(pause|resume)_torrents$/.test(call.method))
         .map(({ method, params }) => [method, params]),
     [['core.pause_torrents', [[hash]]], ['core.resume_torrents', [[hash]]]]);
+    await deluge.remove(settings, hash, false);
+    await deluge.remove(settings, hash, true);
+    assert.deepEqual(calls.filter(call => call.method === 'core.remove_torrent').map(call => call.params), [[hash, false], [hash, true]]);
+    await assert.rejects(deluge.remove(settings, 'b'.repeat(40), false), { status: 409 });
     assert.equal(calls.filter(call => call.method === 'auth.login').length, 2);
 });
 
@@ -82,4 +92,33 @@ test('stores the Deluge password encrypted on disk', async t => {
     await settings.write(config);
     assert.deepEqual(await settings.read(), config);
     assert.doesNotMatch(await fs.readFile(path.join(directory, 'settings.enc'), 'utf8'), /fixture-password/);
+});
+
+test('offers library categories, creates destinations and rejects traversal and linked folders', async t => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'nehli-deluge-destinations-'));
+    const previous = process.env.DELUGE_COMPLETED_FOLDER;
+    const root = path.join(directory, 'Completados');
+    const outside = path.join(directory, 'Otro');
+    process.env.DELUGE_COMPLETED_FOLDER = root;
+    t.after(async () => {
+        if (previous === undefined) delete process.env.DELUGE_COMPLETED_FOLDER;
+        else process.env.DELUGE_COMPLETED_FOLDER = previous;
+        await fs.rm(directory, { recursive: true, force: true });
+    });
+    const destinations = require('../utils/delugeDestinations');
+    await assert.rejects(destinations.list([]), { status: 503 });
+    await fs.mkdir(root);
+    await fs.mkdir(outside);
+    if (process.platform !== 'win32') await fs.symlink(outside, path.join(root, 'Enlace'), 'dir');
+    else await fs.writeFile(path.join(root, 'Enlace'), '');
+    await fs.writeFile(path.join(root, 'Archivo'), '');
+    assert.deepEqual((await destinations.list(['Anime', 'Enlace', 'Archivo'])).folders, ['Anime']);
+    await assert.rejects(destinations.create('../Otro'), { status: 400 });
+    await assert.rejects(destinations.resolve('Enlace', ['Enlace']), { status: 409 });
+    await assert.rejects(destinations.resolve('Ausente', []), { status: 404 });
+    const base = await fs.realpath(root);
+    assert.equal(await destinations.resolve('', []), base);
+    assert.equal(await destinations.resolve('Anime', ['Anime']), path.join(base, 'Anime'));
+    assert.equal(await destinations.create(' Cine independiente '), 'Cine independiente');
+    assert.deepEqual((await destinations.list([])).folders, ['Anime', 'Cine independiente']);
 });

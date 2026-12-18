@@ -113,14 +113,18 @@ async function list(settings) {
     })).sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
 }
 
-async function add(settings, link) {
-    const id = await operation(settings, 'core.add_torrent_magnet', [link, {}]);
+function destinationOptions(directory) {
+    return directory ? { move_completed: true, move_completed_path: directory } : {};
+}
+
+async function add(settings, link, directory) {
+    const id = await operation(settings, 'core.add_torrent_magnet', [link, destinationOptions(directory)]);
     if (typeof id !== 'string' || !id) throw fail(409, 'Deluge no añadió el magnet. Comprueba si ya está en la lista.');
     return id;
 }
 
-async function addTorrent(settings, bytes) {
-    const id = await operation(settings, 'core.add_torrent_file', ['archivo.torrent', bytes.toString('base64'), {}]);
+async function addTorrent(settings, bytes, directory) {
+    const id = await operation(settings, 'core.add_torrent_file', ['archivo.torrent', bytes.toString('base64'), destinationOptions(directory)]);
     if (typeof id !== 'string' || !id) throw fail(409, 'Deluge no añadió el archivo. Comprueba si es válido o ya está en la lista.');
     return id;
 }
@@ -129,4 +133,9 @@ async function setPaused(settings, id, paused) {
     await operation(settings, paused ? 'core.pause_torrents' : 'core.resume_torrents', [[id]]);
 }
 
-module.exports = { endpoint, magnet, test, list, add, addTorrent, setPaused, fail };
+async function remove(settings, id, removeData) {
+    const removed = await operation(settings, 'core.remove_torrent', [id, removeData]);
+    if (removed !== true) throw fail(409, 'Deluge no pudo eliminar el torrent.');
+}
+
+module.exports = { endpoint, magnet, test, list, add, addTorrent, setPaused, remove, fail };
