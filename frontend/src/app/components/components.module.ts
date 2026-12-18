@@ -12,6 +12,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 
+import { CatalogThumbnailDirective } from './browser/catalog-thumbnail.directive';
 import { BrowserComponent } from './browser/browser.component';
 import { FooterComponent } from './footer/footer.component';
 import { LoginComponent } from './login/login.component';
@@ -51,6 +52,7 @@ import { VideoPreparationComponent } from './admin/video-preparation.component';
     MusicPlayerComponent,
   ],
   imports: [
+    CatalogThumbnailDirective,
     SynopsisComponent,
     SynopsisPreferenceComponent,
     VideoPreparationComponent,

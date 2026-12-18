@@ -678,3 +678,45 @@ button:focus-visible {
 .episode-sync[open] { flex: 1 0 100%; }
 .episode-sync > summary { cursor: pointer; color: #b7cbe5; }
 .episode-sync small { display: block; margin-block: .35rem; }
+
+.catalog-save-feedback:not(:empty) {
+  margin-block-start: .75rem;
+  padding: .6rem .8rem;
+  border: 1px solid #477c69;
+  border-radius: .45rem;
+  background: #19372e;
+  color: #c1f1db;
+}
+
+.cover-picker { display: grid; gap: .4rem; }
+.cover-picker small { color: #a8b7ce; }
+.catalog-editor .native-cover-input {
+  width: 100%;
+  min-height: 2.8rem;
+  padding: .35rem;
+  cursor: pointer;
+}
+.catalog-editor .native-cover-input::file-selector-button {
+  margin-inline-end: .65rem;
+  padding: .5rem .75rem;
+  border: 1px solid #405270;
+  border-radius: .4rem;
+  background: #243652;
+  color: #edf3ff;
+  font: inherit;
+  cursor: pointer;
+}
+.catalog-editor .native-cover-input:focus-visible { outline: 2px solid #a9cbff; outline-offset: 2px; }
+
+.cover-picker { position: relative; justify-items: start; }
+.catalog-editor .native-cover-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.cover-select { display: inline-flex; align-items: center; gap: .5rem; }

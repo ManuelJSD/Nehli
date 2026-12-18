@@ -183,25 +183,40 @@ async function searchStore(title, movie, country) {
 async function searchWiki(identity, language) {
     const base = 'https://' + language + '.wikipedia.org';
     const params = new URLSearchParams({
-        action: 'query', generator: 'search', gsrsearch: identity.title + (identity.year ? ' ' + identity.year : '') +
-            (language === 'es' ? ' película' : ' film'), gsrnamespace: '0', gsrlimit: '8',
-        prop: 'extracts|redirects|pageprops|info', inprop: 'url', exintro: '1',
-        explaintext: '1', exlimit: 'max', exchars: '600', rdnamespace: '0', rdlimit: 'max',
-        formatversion: '2', format: 'json'
+        action: 'query', generator: 'search', gsrsearch: identity.title + (language === 'es' ? ' película' : ' film'),
+        gsrnamespace: '0', gsrlimit: '12', prop: 'extracts|redirects|pageprops|info',
+        inprop: 'url', exintro: '1', explaintext: '1', exlimit: 'max', exchars: '600',
+        rdnamespace: '0', rdlimit: 'max', formatversion: '2', format: 'json'
     });
     const answer = await request(base + '/w/api.php?' + params);
-    const type = language === 'es' ? /(?:película|largometraje)[^.]{0,140}?\b((?:19|20)\d{2})\b/i
-        : /\b((?:19|20)\d{2})\b[^.]{0,90}?\bfilm\b/i;
     const qualifier = /\s+\((?:película|film|largometraje)(?:\s+(?:de\s+)?\d{4})?\)$/i;
-    const entries = (answer?.query?.pages || []).flatMap(page => {
-        if (page.pageprops?.disambiguation !== undefined || !page.extract) return [];
-        const year = Number(page.extract.match(type)?.[1]);
+    const pages = (answer?.query?.pages || []).filter(page => page.pageprops?.disambiguation === undefined &&
+        page.pageprops?.wikibase_item && page.extract &&
+        [page.title, ...(page.redirects || []).map(r => r.title)].some(t => normalize(t.replace(qualifier, '')) === identity.key));
+    if (!pages.length) return undefined;
+    const ids = [...new Set(pages.map(page => page.pageprops.wikibase_item))];
+    const data = await request('https://www.wikidata.org/w/api.php?' + new URLSearchParams({
+        action: 'wbgetentities', ids: ids.join('|'), props: 'claims|sitelinks', format: 'json'
+    }));
+    const entries = pages.flatMap(page => {
+        const entity = data?.entities?.[page.pageprops.wikibase_item];
+        const years = (entity?.claims?.P577 || []).map(c => Number(c.mainsnak?.datavalue?.value?.time?.slice(1, 5))).filter(Boolean);
+        const year = years.includes(identity.year) ? identity.year : years[0];
         if (!year) return [];
-        const titles = [page.title, ...(page.redirects || []).map(redirect => redirect.title)].map(title => title.replace(qualifier, ''));
-        return [{ titles, year, synopsis: page.extract.trim(),
+        return [{ titles: [page.title, ...(page.redirects || []).map(r => r.title)].map(t => t.replace(qualifier, '')),
+            year, synopsis: page.extract.trim(), synopsisLanguage: language,
+            englishTitle: entity?.sitelinks?.enwiki?.title,
             sourceUrl: base + '/wiki/' + encodeURIComponent(page.title.replace(/ /g, '_')) }];
     });
-    return findMatch(entries, identity);
+    const match = findMatch(entries, identity);
+    if (!match) return undefined;
+    const englishTitle = match.englishTitle || (language === 'en' ? match.titles[0] : undefined);
+    if (englishTitle) {
+        const summary = await request('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(englishTitle.replace(/ /g, '_')));
+        const image = summary?.originalimage?.source || summary?.thumbnail?.source;
+        if (image && !/logo|wordmark/i.test(image)) match.coverUrl = image;
+    }
+    return match;
 }
 
 function firstVideo(entry) {
@@ -213,21 +228,46 @@ function firstVideo(entry) {
     return undefined;
 }
 
+function frameScore(pixels) {
+    if (!pixels.length) return 0;
+    let sum = 0, squares = 0;
+    for (const value of pixels) { sum += value; squares += value * value; }
+    const mean = sum / pixels.length;
+    const deviation = Math.sqrt(Math.max(0, squares / pixels.length - mean * mean));
+    if (mean < 12 || mean > 245 || deviation < 10) return 0;
+    return deviation * Math.min(1, mean / 65, (255 - mean) / 45);
+}
+
 async function captureFrame(filename) {
     const executable = process.env.FFMPEG_PATH || 'ffmpeg';
-    for (const seek of [['-ss', '45'], []]) {
+    const common = ['-v', 'error', '-protocol_whitelist', 'file'];
+    const options = { encoding: 'buffer', timeout: 6000, maxBuffer: 800 * 1024, windowsHide: true };
+    let best;
+    for (const second of [180, 90, 45, 600, 0]) {
         try {
             const { stdout } = await runFile(executable, [
-                '-v', 'error', ...seek, '-protocol_whitelist', 'file', '-i', filename,
-                '-map', '0:V:0', '-frames:v', '1', '-filter_threads', '1', '-vf', 'scale=480:-2',
-                '-threads:v', '1', '-c:v', 'mjpeg', '-q:v', '4', '-f', 'image2pipe', 'pipe:1'
-            ], { encoding: 'buffer', timeout: 18000, maxBuffer: 800 * 1024, windowsHide: true });
-            if (stdout.length) return stdout;
+                ...common, '-ss', String(second), '-i', filename, '-map', '0:V:0',
+                '-frames:v', '1', '-filter_threads', '1', '-vf', 'scale=32:18,format=gray',
+                '-threads:v', '1', '-f', 'rawvideo', 'pipe:1'
+            ], options);
+            const score = frameScore(stdout);
+            if (score && (!best || score > best.score)) best = { second, score };
+            if (score >= 55) break;
         } catch {
-            // Se intenta desde el principio si el medio no admite este salto.
+            // Un vídeo corto puede no alcanzar alguno de los tiempos candidatos.
         }
     }
-    return undefined;
+    if (!best) return undefined;
+    try {
+        const { stdout } = await runFile(executable, [
+            ...common, '-ss', String(best.second), '-i', filename, '-map', '0:V:0',
+            '-frames:v', '1', '-filter_threads', '1', '-vf', 'scale=480:-2',
+            '-threads:v', '1', '-c:v', 'mjpeg', '-q:v', '4', '-f', 'image2pipe', 'pipe:1'
+        ], options);
+        return stdout.length ? stdout : undefined;
+    } catch {
+        return undefined;
+    }
 }
 
 let frameWakeup;
@@ -254,7 +294,7 @@ async function fallbackFrame(category, title, entry, background = false) {
     const filename = await localFile(root, path.resolve(root, Buffer.from(video.relPath, 'base64').toString()));
     if (!filename) return undefined;
     const stat = await fs.stat(filename);
-    const key = JSON.stringify([filename, stat.size, stat.mtimeMs]);
+    const key = JSON.stringify(['representative-v2', filename, stat.size, stat.mtimeMs]);
     const cached = frameCache.get(key);
     if (cached) {
         if (!background) {
@@ -298,13 +338,14 @@ async function resolveExternal(category, identity) {
         searchStore(identity.title, true, 'ES').then(results => findMatch(results, identity)),
         searchWiki(identity, 'es')
     ]);
-    if (store?.synopsis) return store;
-    const article = wiki || await searchWiki(identity, 'en');
-    return article ? { ...article, coverUrl: store?.coverUrl } : store;
+    if (store?.synopsis && store?.coverUrl) return store;
+    const english = !wiki?.coverUrl || !wiki ? await searchWiki(identity, 'en') : undefined;
+    const article = wiki || english;
+    return article ? { ...article, coverUrl: store?.coverUrl || article.coverUrl || english?.coverUrl } : store;
 }
 
 function metadataKey(category, title, year) {
-    return JSON.stringify(normalize(category) === 'anime' ? ['mal-v1', category, title, year] : [category, title, year]);
+    return JSON.stringify(normalize(category) === 'anime' ? ['mal-v1', category, title, year] : ['covers-v3', category, title, year]);
 }
 
 function pinnedMatch(edited) {
@@ -372,10 +413,10 @@ function downloadCover(value) {
     let url;
     try { url = new URL(value); } catch { return undefined; }
     if (url.protocol !== 'https:' || url.port || url.username || url.password ||
-        !/^(?:cdn\.myanimelist\.net|static\.tvmaze\.com|(?:[a-z0-9-]+\.)?mzstatic\.com)$/i.test(url.hostname)) return undefined;
+        !/^(?:cdn\.myanimelist\.net|static\.tvmaze\.com|upload\.wikimedia\.org|(?:[a-z0-9-]+\.)?mzstatic\.com)$/i.test(url.hostname)) return undefined;
 
     return new Promise(resolve => {
-        const req = https.get(url, response => {
+        const req = https.get(url, { headers: { 'User-Agent': 'Nehli/1.0 (+https://github.com/ManuelJSD/Nehli)' } }, response => {
             const mime = response.headers['content-type']?.split(';')[0];
             const formats = { 'image/jpeg': 1, 'image/png': 2, 'image/webp': 3, 'image/gif': 4 };
             if (response.statusCode !== 200 || !formats[mime]) {
@@ -448,24 +489,68 @@ function pause(ms) {
 }
 
 
+// Las peticiones de imagen no esperan a las fuentes externas ni a FFmpeg.
+const posterJobs = new Map();
+const posterQueue = [];
+let activePosters = 0;
+function drainPosters() {
+    while (activePosters < 3 && posterQueue.length) {
+        const job = posterQueue.shift();
+        activePosters++;
+        job.run().then(result => {
+            job.result = result;
+        }, () => {}).finally(() => {
+            job.done = true;
+            job.expires = Date.now() + (job.result ? 10 * 60 * 1000 : 60 * 1000);
+            job.complete();
+            activePosters--;
+            drainPosters();
+        });
+    }
+}
+function posterJob(category, title, fields, edited) {
+    const key = JSON.stringify([category, title]);
+    let job = posterJobs.get(key);
+    if (job && (!job.done || job.expires > Date.now())) return job;
+    if (job) posterJobs.delete(key);
+    if (posterQueue.length >= 100) return undefined;
+    for (const [oldKey, old] of posterJobs) {
+        if (posterJobs.size < 256) break;
+        if (old.done) posterJobs.delete(oldKey);
+    }
+    let complete;
+    const completed = new Promise(resolve => { complete = resolve; });
+    job = { done: false, completed, complete, run: async () => {
+        const match = pinnedMatch(edited) || await lookupMetadata(category, title, fields, edited);
+        if (validCover(match?.coverUrl)) {
+            const cover = await disk.load('cover', match.coverUrl, 7 * 86400000, () => downloadCover(match.coverUrl));
+            const mime = cover && [null, 'image/jpeg', 'image/png', 'image/webp', 'image/gif'][cover[0]];
+            if (mime && cover.length > 1) return { mime, bytes: cover.subarray(1) };
+        }
+        const frame = await fallbackFrame(category, title);
+        return frame ? { mime: 'image/jpeg', bytes: frame } : undefined;
+    } };
+    posterJobs.set(key, job);
+    posterQueue.push(job);
+    drainPosters();
+    return job;
+}
+
 const getThumbnail = titleHandler(async (res, category, title, { fields, cover }) => {
     const edited = await overrides.read(category, title);
     const uploaded = overrides.decodeImage(edited.image);
     if (uploaded) return res.set('Cache-Control', 'no-cache').type(uploaded.mime).send(uploaded.bytes);
     if (cover && !pinnedMatch(edited)?.coverUrl) return res.sendFile(cover, { cacheControl: false, headers: { 'Cache-Control': 'no-cache' } });
-    const match = pinnedMatch(edited) || await lookupMetadata(category, title, fields, edited);
-    res.set('Cache-Control', 'no-cache');
-    if (validCover(match?.coverUrl)) {
-        const cover = await disk.load('cover', match.coverUrl, 7 * 86400000, () => downloadCover(match.coverUrl));
-        const mime = cover && [null, 'image/jpeg', 'image/png', 'image/webp', 'image/gif'][cover[0]];
-        if (mime && cover.length > 1) return res.type(mime).send(cover.subarray(1));
-        return res.redirect(302, match.coverUrl);
+    const job = posterJob(category, title, fields, edited);
+    if (job && !job.done) {
+        let timer;
+        await Promise.race([job.completed, new Promise(resolve => { timer = setTimeout(resolve, 120); })]);
+        clearTimeout(timer);
     }
-    if (!res.destroyed) {
-        const frame = await fallbackFrame(category, title);
-        if (frame) return res.type('jpeg').send(frame);
-        if (!res.destroyed) res.status(404).json({ error: 'No se encontró una portada' });
-    }
+    res.set('Cache-Control', 'no-store');
+    if (job?.result) return res.type(job.result.mime).send(job.result.bytes);
+    if (!job?.done) return res.status(404).json({ pending: true });
+    return res.status(404).json({ pending: false });
 });
 
 async function titleInfo(category, title, { fields, cover }, edited) {
@@ -557,6 +642,7 @@ const saveEditor = titleHandler(async (res, category, title, local, req) => {
         image: image === undefined ? previous.image : image || undefined
     };
     await overrides.write(category, title, edited);
+    posterJobs.delete(JSON.stringify([category, title]));
     // Respond without an external lookup so the client can reflect the saved state immediately.
     res.sendStatus(204);
 });
