@@ -1,3 +1,4 @@
+import { PlaybackTitleService } from '../../services/playback-title.service';
 import { ChangeDetectionStrategy, AfterViewInit, Component, ElementRef, HostListener, Injector, NgZone, OnDestroy, ViewChild, afterNextRender, inject, viewChild } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
@@ -19,6 +20,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   private readonly injector = inject(Injector);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly zone = inject(NgZone);
+  private readonly playbackTitle = inject(PlaybackTitleService);
   private readonly playbackFocus = inject(PlaybackFocusService);
   private readonly iframe = viewChild<ElementRef<HTMLIFrameElement>>('youtubeFrame');
   private youtubePlayer?: YoutubePlayer;
@@ -64,6 +66,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       if (selected?.playbackId !== previousId && this.youtubeTrack) this.syncYoutubeVolume();
       this.selected = selected;
       if (selected?.playbackId === previousId) return;
+      this.playbackTitle.clear('music');
       this.error = '';
       this.artworkFailed = false;
       this.clearYoutube();
@@ -152,6 +155,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.duration = Number.isFinite(audio.duration) ? audio.duration : this.track?.duration || 0;
     this.seekable = Number.isFinite(audio.duration) && audio.seekable.length > 0;
     this.playing = !audio.paused && !audio.ended;
+    if (!this.playing) this.playbackTitle.clear('music');
     if (this.resumePosition === undefined && audio.readyState >= 1) {
       this.player.checkpoint(this.selected.playbackId, this.elapsed, flush);
     }
@@ -159,7 +163,10 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   onAudioPlaying(): void {
     this.syncAudio();
-    if (this.localTrack && this.playing) this.playbackFocus.notifyStarted('music');
+    if (this.localTrack && this.playing) {
+      this.playbackTitle.show('music', this.localTrack.title);
+      this.playbackFocus.notifyStarted('music');
+    }
   }
 
   onAudioMetadata(): void {
@@ -239,6 +246,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.playbackTitle.clear('music');
     this.savePosition();
     this.restoreRequest?.unsubscribe();
     this.focusRequest?.unsubscribe();
@@ -321,7 +329,9 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
           onStateChange: ({ data }) => this.zone.run(() => {
             if (!current()) return;
             this.playing = data === 1;
+            if (data !== 1) this.playbackTitle.clear('music');
             if (data === 1) {
+              this.playbackTitle.show('music', track.title);
               this.playbackFocus.notifyStarted('music');
               const position = this.resumePosition;
               this.resumePosition = undefined;
@@ -333,6 +343,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
           }),
           onError: () => this.zone.run(() => {
             if (!current()) return;
+            this.playbackTitle.clear('music');
             this.unavailableTrack = track;
             this.playing = false;
             this.clearYoutube();

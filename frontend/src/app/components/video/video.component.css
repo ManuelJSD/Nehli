@@ -283,10 +283,6 @@
   --subtitle-outline: none;
 }
 
-.player-hero.subtitle-outline-enabled {
-  --subtitle-outline: -1px -1px 1px #000, 1px -1px 1px #000, -1px 1px 1px #000, 1px 1px 1px #000;
-}
-
 :host ::ng-deep .player-hero .vjs-text-track-cue > div {
   color: var(--subtitle-text-color, #fff) !important;
   background-color: var(--subtitle-background, transparent) !important;
@@ -740,4 +736,18 @@
   .episode-navigation > button { flex: 1 1 auto; justify-content: center; }
   .watch-party input { flex-basis: 100%; }
   .player-admin-content input[type="file"] { max-width: 100%; }
+}
+
+.subtitle-preview {
+  grid-column: 1 / -1;
+  padding: .65rem;
+  text-align: center;
+  background: linear-gradient(120deg, #71859c, #233045);
+  border-radius: .45rem;
+}
+.subtitle-preview span {
+  color: var(--subtitle-text-color);
+  background: var(--subtitle-background);
+  text-shadow: var(--subtitle-outline);
+  font-size: var(--subtitle-scale, 1em);
 }
