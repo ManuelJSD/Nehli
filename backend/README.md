@@ -118,7 +118,7 @@ Swagger UI está disponible en `/documentation`. Este mapa resume las rutas por 
 
 ## Despliegue con PM2
 
-Usa una versión LTS de Node.js a partir de la 22. Desde el directorio de backend, instala las dependencias con `npm ci --omit=dev`. Configura `NODE_ENV=production` y los orígenes exactos de `CORS_ORIGIN`. Comprueba que el usuario del servicio puede ejecutar FFmpeg, FFprobe y, si corresponde, `yt-dlp`.
+Usa Node.js 22 LTS. Si también vas a compilar el frontend en el equipo, usa 22.22.3 o posterior dentro de la rama 22. Desde el directorio de backend, instala las dependencias con `npm ci --omit=dev`. Configura `NODE_ENV=production` y los orígenes exactos de `CORS_ORIGIN`. Comprueba que el usuario del servicio puede ejecutar FFmpeg, FFprobe y, si corresponde, `yt-dlp`.
 
 ```bash
 pm2 start src/app.js --name Nehli-backend
@@ -128,6 +128,14 @@ pm2 logs Nehli-backend --lines 30
 
 En actualizaciones, ejecuta `pm2 restart Nehli-backend` desde el entorno donde está disponible PM2. Comprueba el catálogo y la reproducción con una cuenta real después de actualizar. Si usas proxy inverso para importar desde YouTube, configura su tiempo de espera para permitir una petición de hasta 15 minutos por pista.
 
+
+### Actualizar Node.js en Raspberry Pi
+
+1. Ejecuta `uname -m`. Para `armv7l`, descarga el binario oficial `linux-armv7l`. Para `aarch64`, usa `linux-arm64` si el sistema operativo es de 64 bits. Comprueba el archivo con `SHASUMS256.txt` de la misma versión y extrae el binario en una carpeta versionada.
+2. Guarda la lista actual con `pm2 save` y conserva una copia de `~/.pm2/dump.pm2` y de la configuración de systemd. Comprueba con `systemctl cat pm2-<usuario>` qué instalación de PM2 y qué `PATH` usa el servicio al arrancar.
+3. Pon el directorio `bin` de Node.js 22 al principio del `PATH` del servicio de PM2 y del entorno de despliegue. Si usas un override de systemd, conserva también los directorios que necesitan las demás aplicaciones. El `PATH` de tu sesión SSH y el del servicio se configuran por separado.
+4. Recarga systemd con `sudo systemctl daemon-reload` y reinicia `pm2-<usuario>`. El reinicio afecta a todas las aplicaciones de esa instancia. Comprueba que `pm2 ls` las muestra en línea y revisa el binario real de Nehli con `readlink -f /proc/$(pm2 pid Nehli-backend)/exe`. Guarda la lista verificada con `pm2 save`.
+5. Verifica que `curl -fsS http://127.0.0.1:3000/api/health/ready` devuelve `status: ready` y `mysql: up`, y abre el frontend. Si falla el arranque, recupera el override y el volcado anteriores, recarga systemd y reinicia PM2 con su configuración anterior.
 ### Versiones reproducibles desde Git
 
 El despliegue reproducible usa un paquete local con el frontend compilado, el backend y una suma SHA-256. Si tienes las herramientas privadas de despliegue, puedes generar el paquete desde un commit o una etiqueta con `node scripts/build-release.mjs <referencia> release`.

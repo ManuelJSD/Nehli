@@ -6,7 +6,7 @@ Interfaz Angular 22 con controles nativos del navegador, PrimeIcons, Video.js y 
 
 ## Desarrollo
 
-Usa Node.js 22.22.3 o posterior en la rama 22, Node.js 24.15.0 o posterior en la rama 24, o Node.js 26 o posterior.
+Para compilar con la misma rama que el backend de la Raspberry Pi, usa Node.js 22 LTS (22.22.3 o posterior). Angular también admite Node.js 24.15.0 o posterior en la rama 24, o Node.js 26 o posterior.
 
 Ejecuta estos comandos desde `frontend/`.
 
