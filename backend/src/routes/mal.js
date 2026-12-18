@@ -203,7 +203,7 @@ function explorationSeason(year, season) {
 router.post('/explore', limit, async (req, res) => {
     const { from, to, include = [], exclude = [], match = 'all', formats = [], studio = '',
         maxEpisodes = 0, maxMinutes = 0, airing = '', list = '', library = false,
-        minScore = 0, sort = 'popular' } = req.body || {};
+        minScore = 0, sort = 'popular', draw = false, previousId = 0, allPending = false } = req.body || {};
     const validTags = values => Array.isArray(values) && values.length <= 100 &&
         values.every(id => Number.isInteger(id) && id > 0 && id <= 999);
     const validNumber = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
@@ -215,7 +215,9 @@ router.post('/explore', limit, async (req, res) => {
         !validNumber(maxMinutes, 60000) || !validNumber(minScore, 10) ||
         !['', 'finished_airing', 'currently_airing', 'not_yet_aired'].includes(airing) ||
         !(list === '' || list === 'unseen' || list === 'unlisted' || mal.statuses.has(list)) ||
-        typeof library !== 'boolean' || !['popular', 'score', 'score_asc', 'newest'].includes(sort)) {
+        typeof library !== 'boolean' || typeof draw !== 'boolean' || !validNumber(previousId, Number.MAX_SAFE_INTEGER) ||
+        typeof allPending !== 'boolean' || (allPending && (!draw || list !== 'plan_to_watch')) ||
+        !['popular', 'score', 'score_asc', 'newest'].includes(sort)) {
         return res.status(400).json({ message: 'Comprueba los filtros. Puedes seleccionar hasta diez años por búsqueda.' });
     }
     try {
@@ -230,7 +232,10 @@ router.post('/explore', limit, async (req, res) => {
             });
         }
         const titles = new Map();
-        for (let year = from; year <= to; year++) {
+        if (allPending) {
+            for (const [id, item] of tracked) titles.set(id, item);
+        }
+        for (let year = from; !allPending && year <= to; year++) {
             const seasons = await Promise.all(explorationSeasons.map(season => explorationSeason(year, season)));
             for (const { items } of seasons) {
                 for (const item of items) if (!titles.has(item.id)) titles.set(item.id, item);
@@ -261,6 +266,12 @@ router.post('/explore', limit, async (req, res) => {
             if (library) items = items.filter(item => matches.has(item.id));
             items = items.map(item => ({ ...item, ...matches.get(item.id) }));
         }
+        if (draw) {
+            const candidates = items.filter(item => item.id !== previousId);
+            const pool = candidates.length ? candidates : items;
+            const item = pool[Math.floor(Math.random() * pool.length)];
+            return res.json({ items: item ? [item] : [], count: items.length });
+        }
         items.sort((a, b) => (sort === 'score' ? (b.mean ?? 0) - (a.mean ?? 0) :
             sort === 'score_asc' ? (a.mean ?? 11) - (b.mean ?? 11) :
             sort === 'newest' ? Number(b.year) - Number(a.year) : 0) || b.popularity - a.popularity || a.id - b.id);
@@ -273,6 +284,7 @@ router.get('/discover', limit, async (req, res) => {
     if (!['popular', 'season', 'genre'].includes(kind) ||
         (kind === 'season' && (!['winter', 'spring', 'summer', 'fall'].includes(season) ||
             typeof year !== 'string' || !/^\d{4}$/.test(year) || +year < 1917 || +year > new Date().getFullYear() + 2)) ||
+        (kind === 'popular' && (typeof page !== 'string' || !/^\d{1,6}$/.test(page) || +page < 1)) ||
         (kind === 'genre' && (typeof genre !== 'string' || !/^\d{1,3}$/.test(genre) || +genre < 1 ||
             typeof page !== 'string' || !/^\d{1,2}$/.test(page) || +page < 1 || +page > 21))) {
         return res.status(400).json({ message: 'Comprueba los filtros de anime.' });

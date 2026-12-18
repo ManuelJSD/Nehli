@@ -37,37 +37,53 @@
           }
         }
         <details class="franchise" (toggle)="franchisePanel.open && loadFranchise(item.id)" #franchisePanel>
-          <summary>Franquicia y orden de visionado</summary>
-          @if (franchiseLoading()) { <p role="status">Cargando franquicia…</p> }
+          <summary><i class="pi pi-list" aria-hidden="true"></i> Saga y orden de visionado</summary>
+          @if (franchiseLoading()) { <p role="status">Cargando saga…</p> }
           @if (franchiseError()) {
             <p role="status">{{ franchiseError() }}</p>
             <button type="button" class="detail-button" (click)="loadFranchise(item.id)">Reintentar</button>
           }
           @if (franchise(); as guide) {
-            @if (guide.items.length <= 1) { <p>MyAnimeList no registra otros títulos relacionados.</p> }
+            @if (guide.trackingState === 'disconnected') { <p>Vincula tu cuenta de MyAnimeList para ver tu progreso.</p> }
+            @if (guide.trackingState === 'unavailable') {
+              <p>No se pudo consultar tu lista de MyAnimeList.</p>
+              <button type="button" class="detail-button" (click)="franchise.set(null); loadFranchise(item.id)">Volver a consultar</button>
+            }
+            @if (guide.items.length <= 1 && !guide.partial) { <p>MyAnimeList no registra otros títulos relacionados.</p> }
             @for (group of groups; track group.id) {
               @let entries = guide.items | franchiseGroup:group.id;
               @if (entries.length) {
                 <h3>{{ group.label }}</h3>
-                <ol>
+                <ol class="saga-entries" [class.saga-main]="group.id === 'main'">
                   @for (entry of entries; track entry.id) {
-                    <li [class.franchise-next]="entry.id === guide.nextId">
-                      <a [href]="'https://myanimelist.net/anime/' + entry.id" target="_blank" rel="noopener noreferrer">{{ entry.title }}</a>
-                      @if (entry.year) { <small>{{ entry.year }}</small> }
-                      @if (entry.id === item.id) { <small>Ficha actual</small> }
-                      @if (entry.id === guide.nextId) { <small>Por dónde seguir</small> }
-                      @if (entry.tracking?.status === 'completed') { <small>Completado en MAL</small> }
+                    <li [class.franchise-next]="entry.id === guide.nextId" [attr.aria-current]="entry.id === item.id ? 'true' : null">
+                      <div class="saga-title">
+                        <a [href]="'https://myanimelist.net/anime/' + entry.id" target="_blank" rel="noopener noreferrer">{{ entry.title }}</a>
+                        @if (entry.year) { <small>{{ entry.year }}</small> }
+                      </div>
+                      <div class="saga-facts">
+                        @if (entry.id === item.id) { <span>Ficha actual</span> }
+                        @if (entry.id === guide.nextId) { <strong>Por dónde seguir</strong> }
+                        @if (entry.tracking; as progress) {
+                          <span>{{ trackingLabels.get(progress.status) }} en MAL · {{ entry.episodes ? progress.episodes + '/' + entry.episodes : progress.episodes }} vistos</span>
+                        } @else if (guide.trackingState === 'available') { <span>Fuera de tu lista MAL</span> }
+                        @if (entry.inLibrary) {
+                          <span class="saga-available"><i class="pi pi-check" aria-hidden="true"></i> En Nehli</span>
+                        } @else { <span>No disponible en Nehli</span> }
+                      </div>
                       @if (entry.localEpisode; as episode) {
                         @if (videoLink(episode.category, episode.title, episode); as link) {
-                          <a class="detail-button" [routerLink]="link.url" [queryParams]="link.params">Reproducir E{{ episode.number }}</a>
+                          <a class="detail-button saga-play" [routerLink]="link.url" [queryParams]="link.params">
+                            <i class="pi pi-play" aria-hidden="true"></i> {{ entry.format === 'movie' ? 'Reproducir película' : 'Reproducir E' + episode.number }}
+                          </a>
                         }
-                      } @else if (entry.inLibrary) { <small>En mi biblioteca</small> }
+                      }
                     </li>
                   }
                 </ol>
               }
             }
-            @if (guide.partial) { <p>Se muestran las relaciones encontradas en las primeras ramas de la franquicia.</p> }
+            @if (guide.partial) { <p>La guía muestra las relaciones que se pudieron consultar.</p> }
           }
         </details>
         <a class="detail-button mal-link" [href]="'https://myanimelist.net/anime/' + item.id" target="_blank" rel="noopener noreferrer">

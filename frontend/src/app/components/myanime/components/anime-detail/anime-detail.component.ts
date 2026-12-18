@@ -4,7 +4,7 @@ import { Component, ElementRef, Pipe, PipeTransform, inject, signal, viewChild }
 import { Subscription } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
-import { AnimeDetail, AnimeFranchise, AnimeFranchiseItem, MalService } from 'src/app/services/mal.service';
+import { AnimeDetail, AnimeFranchise, AnimeFranchiseItem, MalService, animeStatuses } from 'src/app/services/mal.service';
 
 export interface AnimePreview {
   id: number;
@@ -34,11 +34,12 @@ export class AnimeDetailComponent {
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private requests = new Subscription();
   readonly videoLink = videoLink;
+  readonly trackingLabels = new Map(animeStatuses.map(status => [status.id, status.label]));
   readonly franchise = signal<AnimeFranchise | null>(null);
   readonly franchiseLoading = signal(false);
   readonly franchiseError = signal('');
   readonly groups = [
-    { id: 'main', label: 'Historia principal' }, { id: 'extra', label: 'Películas y especiales relacionados' },
+    { id: 'main', label: 'Historia principal' }, { id: 'extra', label: 'Historias paralelas y especiales' },
     { id: 'alternative', label: 'Versiones alternativas' }
   ] as const;
   readonly anime = signal<AnimePreview | null>(null);

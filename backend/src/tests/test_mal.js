@@ -210,6 +210,8 @@ test('calendar links only an unambiguous episode with a matching MAL ID in acces
 
 test('playback advances only the next episode and leaves the MAL score intact', async () => {
     let watched = 2;
+    let total = 4;
+    let dates = {};
     const writes = [];
     const mal = loadModule('../utils/mal', {
         '../models/malConnection': {}, '../config/mysql': {}, './malSettings': {}
@@ -223,7 +225,7 @@ test('playback advances only the next episode and leaves the MAL score intact', 
                 return Response.json({ status: options.body.get('status'), num_episodes_watched: watched, score: 9 });
             }
             assert.equal(url.pathname, '/v2/anime/22');
-            return Response.json({ num_episodes: 4, my_list_status: { status: 'watching', num_episodes_watched: watched, score: 9 } });
+            return Response.json({ num_episodes: total, my_list_status: { status: 'watching', num_episodes_watched: watched, score: 9, ...dates } });
         }
     });
     const episode = number => ({ id: 22, title: 'Anime', number });
@@ -234,10 +236,23 @@ test('playback advances only the next episode and leaves the MAL score intact', 
     await mal.episodeProgress(episode(3), 'fixture', true);
     assert.equal(await mal.episodeProgress(episode(3), 'fixture', true), null);
     await mal.episodeProgress(episode(4), 'fixture', true);
-    assert.deepEqual(writes, [
+    const { finish_date: finished, ...lastWrite } = writes[1];
+    assert.match(finished, /^\d{4}-\d{2}-\d{2}$/);
+    assert.deepEqual([writes[0], lastWrite], [
         { status: 'watching', num_watched_episodes: '3' },
         { status: 'completed', num_watched_episodes: '4' }
     ]);
+
+    watched = 0;
+    total = 1;
+    await mal.episodeProgress(episode(1), 'fixture', true);
+    assert.match(writes[2].start_date, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(writes[2].finish_date, writes[2].start_date);
+
+    watched = 0;
+    dates = { start_date: '2024-01-01', finish_date: '2024-01-02' };
+    await mal.update(22, { status: 'completed', episodes: 1 }, 'fixture');
+    assert.deepEqual(writes[3], { status: 'completed', num_watched_episodes: '1' });
 });
 
 test('remaining episode sort uses all pages and places unknown totals last', async () => {
@@ -437,4 +452,96 @@ test('administrator settings are verified, masked and persist encrypted across r
     assert.equal((await request('put /settings', 'admin', { redirectUri })).body.secretConfigured, true);
     assert.equal((await request('put /settings', 'admin', { redirectUri, clientId: 'new-id' })).body.reconnect, true);
     assert.equal(settings.read().secret, undefined);
+});
+
+test('saga opened from a special follows the parent story and joins personal progress', async () => {
+    const anime = (id, info = {}) => ({ id, title: 'Anime ' + id, num_episodes: 12, ...info });
+    const relation = (type, id) => ({ relation_type: type, node: anime(id) });
+    const details = {
+        1: anime(1, { related_anime: [relation('sequel', 2)] }),
+        2: anime(2, { related_anime: [relation('prequel', 1), relation('sequel', 3), relation('side_story', 4)] }),
+        3: anime(3, { status: 'not_yet_aired', related_anime: [relation('prequel', 2)] }),
+        4: anime(4, { media_type: 'special', related_anime: [relation('parent_story', 2), relation('alternative_version', 5)] })
+    };
+    const calls = [];
+    let listUnavailable = false;
+    const mal = loadModule('../utils/mal', {
+        '../models/malConnection': {}, '../config/mysql': {}, './malSettings': { read: () => ({ id: 'fixture' }) }
+    }, {
+        async fetch(url) {
+            calls.push(url.pathname);
+            if (url.pathname === '/v2/users/@me/animelist') {
+                if (listUnavailable) return Response.json({}, { status: 401 });
+                return Response.json({ data: [
+                    { node: anime(1), list_status: { status: 'completed', num_episodes_watched: 12 } },
+                    { node: anime(2), list_status: { status: 'watching', num_episodes_watched: 3 } }
+                ] });
+            }
+            return Response.json(details[url.pathname.split('/').at(-1)]);
+        }
+    });
+    const guide = await mal.franchise(4, 'fixture-token');
+    assert.deepEqual(Array.from(guide.items.filter(item => item.group === 'main'), item => item.id), [1, 2, 3]);
+    assert.deepEqual(Array.from(guide.items.filter(item => item.group !== 'main'), item => item.group), ['extra', 'alternative']);
+    assert.equal(guide.items.find(item => item.id === 2).tracking.episodes, 3);
+    assert.equal(guide.items.find(item => item.id === 3).airingStatus, 'not_yet_aired');
+    assert.equal(guide.nextId, 2);
+    assert.equal(guide.trackingState, 'available');
+    assert.equal(guide.partial, false);
+    assert.equal(calls.filter(path => path === '/v2/anime/2').length, 1);
+
+    listUnavailable = true;
+    const fallback = await mal.franchise(4, 'fixture-token');
+    assert.equal(fallback.trackingState, 'unavailable');
+    assert.equal(fallback.nextId, undefined);
+    assert.equal(fallback.items.length, guide.items.length);
+});
+
+test('random draw uses the requested MAL list and avoids the preceding pick when possible', async () => {
+    const router = { use() {} };
+    for (const method of ['get', 'put', 'patch', 'delete']) router[method] = () => {};
+    let explore;
+    router.post = (path, ...handlers) => { if (path === '/explore') explore = handlers.at(-1); };
+    const anime = id => ({ id, title: 'Anime ' + id, genreIds: [], studios: [], format: 'tv', episodes: 12 });
+    const tracked = new Map([
+        [1, { ...anime(1), tracking: { status: 'plan_to_watch', episodes: 0 } }],
+        [2, { ...anime(2), tracking: { status: 'plan_to_watch', episodes: 0 } }],
+        [3, { ...anime(3), tracking: { status: 'completed', episodes: 12 } }]
+    ]);
+    let token = 'fixture';
+    let seasonCalls = 0;
+    loadModule('../routes/mal', {
+        express: { Router: () => router },
+        'express-rate-limit': { rateLimit: () => () => {} },
+        '../middleware/session': () => {},
+        '../middleware/rol': () => () => {},
+        '../models/malConnection': {},
+        '../utils/mal': {
+            statuses: new Set(['plan_to_watch', 'completed']),
+            clientId: () => 'fixture', oauthConfig: () => ({}), accessToken: async () => token,
+            userAnimeList: async () => tracked,
+            discover: async () => { seasonCalls++; return { items: [1, 2, 3, 4].map(anime) }; }
+        },
+        '../controllers/thumbnail': {
+            recommendationLibrary: async () => new Map([[2, { inLibrary: true }]])
+        },
+        '../utils/accessPolicy': { canAccessCategory: async () => true }
+    });
+    async function draw(options) {
+        const response = { code: 200, status(code) { this.code = code; return this; },
+            json(body) { this.body = JSON.parse(JSON.stringify(body)); } };
+        await explore({ user: { id: 1 }, body: { from: 2024, to: 2024, draw: true, ...options } }, response);
+        return response;
+    }
+    const pending = await draw({ list: 'plan_to_watch', allPending: true, previousId: 1 });
+    assert.equal(pending.body.count, 2);
+    assert.equal(pending.body.items[0].id, 2);
+    assert.equal(pending.body.items[0].inLibrary, true);
+    assert.equal(seasonCalls, 0);
+    const unlisted = await draw({ list: 'unlisted' });
+    assert.deepEqual(unlisted.body.items.map(item => item.id), [4]);
+    const local = await draw({ library: true });
+    assert.deepEqual(local.body.items.map(item => item.id), [2]);
+    token = null;
+    assert.equal((await draw({ list: 'unlisted' })).code, 409);
 });

@@ -30,6 +30,13 @@ export class ExplorarComponent implements OnDestroy {
   private readonly login = inject(LoginService);
   private readonly storageKey = 'nehli-anime-views:' + (this.login.accountId ?? this.login.username);
   private request?: Subscription;
+  private drawRequest?: Subscription;
+  drawSource: 'catalogue' | 'unlisted' | 'plan_to_watch' = 'plan_to_watch';
+  drawUseFilters = false;
+  drawLoading = false;
+  drawMessage = '';
+  drawResult?: AnimeCard;
+  drawCount = 0;
   private results: AnimeCard[] = [];
   private orderedResults: AnimeCard[] = [];
   private readonly pageSize = 24;
@@ -159,6 +166,42 @@ export class ExplorarComponent implements OnDestroy {
     });
   }
 
+  drawAnime(): void {
+    this.drawMessage = '';
+    if (this.drawUseFilters && this.yearError) {
+      this.drawMessage = this.yearError;
+      return;
+    }
+    const filters = this.drawUseFilters ? this.filters : {
+      ...this.defaults(), from: this.thisYear - 2, to: this.thisYear
+    };
+    this.drawLoading = true;
+    this.drawRequest = this.http.post<{ items: MalAnime[]; count: number }>(environments.baseURL + '/api/mal/explore', {
+      ...filters, list: this.drawSource === 'catalogue' ? '' : this.drawSource, draw: true,
+      allPending: this.drawSource === 'plan_to_watch' && !this.drawUseFilters,
+      previousId: this.drawResult?.id ?? 0, maxEpisodes: filters.maxEpisodes ?? 0,
+      maxMinutes: filters.maxMinutes ?? 0, minScore: filters.minScore ?? 0
+    }).pipe(timeout(100_000)).subscribe({
+      next: ({ items, count }) => {
+        const [item] = items;
+        this.drawCount = count;
+        this.drawResult = item ? {
+          id: item.id, title: item.alternativeTitle || item.title, cover: item.cover, year: item.year,
+          episodes: item.episodes, score: item.mean, inLibrary: item.inLibrary,
+          url: 'https://myanimelist.net/anime/' + item.id
+        } : undefined;
+        if (!item) this.drawMessage = 'No hay animes que cumplan estas reglas.';
+        this.drawLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: error => {
+        this.drawResult = undefined;
+        this.drawMessage = error.error?.message || 'No se pudo completar el sorteo.';
+        this.drawLoading = false;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
   applySort(): void {
     this.orderedResults = [...this.results];
     switch (this.filters.sort) {
@@ -225,5 +268,5 @@ export class ExplorarComponent implements OnDestroy {
     }
   }
 
-  ngOnDestroy(): void { this.request?.unsubscribe(); }
+  ngOnDestroy(): void { this.request?.unsubscribe(); this.drawRequest?.unsubscribe(); }
 }

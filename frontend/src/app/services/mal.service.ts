@@ -47,7 +47,7 @@ export interface MalAnime {
   tracking: AnimeTracking | null;
 }
 export interface AnimeFranchiseItem extends MalAnime { group: 'main' | 'extra' | 'alternative'; }
-export interface AnimeFranchise { items: AnimeFranchiseItem[]; nextId?: number; partial: boolean; }
+export interface AnimeFranchise { items: AnimeFranchiseItem[]; nextId?: number; trackingState: 'available' | 'disconnected' | 'unavailable'; partial: boolean; }
 export interface LocalAnimeEpisode { category: string; title: string; name: string; relPath: string; number: number; }
 export interface AnimeRecommendation extends MalAnime {
   reason: { title: string; score: number } | null;

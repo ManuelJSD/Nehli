@@ -205,7 +205,7 @@ function relations(id, token) {
     if (cached?.expires > Date.now()) return cached.result;
     if (relationsCache.size >= 300) relationsCache.delete(relationsCache.keys().next().value);
     const nodeFields = fields + ',status,genres';
-    const selection = 'related_anime{node{' + nodeFields + '}},recommendations{node{' + nodeFields + '}}';
+    const selection = nodeFields + ',related_anime{node{' + nodeFields + '}},recommendations{node{' + nodeFields + '}}';
     const result = request('anime/' + id, { query: { fields: selection }, token });
     relationsCache.set(id, { expires: Date.now() + 6 * 60 * 60_000, result });
     void result.catch(() => {
@@ -453,9 +453,19 @@ async function calendar(token) {
     return items.map(item => ({ ...item, broadcast: broadcastTime(entries.get(item.id).node.broadcast) }));
 }
 
-async function update(id, values, token) {
+async function update(id, values, token, node) {
+    if (!node && (values.episodes === 1 || values.status === 'completed')) {
+        node = await request('anime/' + id, { query: { fields: 'num_episodes,my_list_status' }, token });
+    }
+    const previous = node?.my_list_status;
+    const starting = values.episodes === 1 && !(previous?.num_episodes_watched > 0) && !previous?.start_date;
+    const finishing = node?.num_episodes > 0 && values.episodes === node.num_episodes &&
+        !(previous?.num_episodes_watched >= node.num_episodes) && !previous?.finish_date;
+    const now = new Date();
+    const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(value => String(value).padStart(2, '0')).join('-');
     const result = listStatus(await request('anime/' + id + '/my_list_status', {
-        token, body: { status: values.status, ...(values.score !== undefined && { score: values.score }), num_watched_episodes: values.episodes }
+        token, body: { status: values.status, ...(values.score !== undefined && { score: values.score }), num_watched_episodes: values.episodes,
+          ...(starting && { start_date: date }), ...(finishing && { finish_date: date }) }
     }));
     if (!result) throw new MalError(502);
     return result;
@@ -476,7 +486,7 @@ async function episodeProgress(episode, token, save = false) {
     await update(episode.id, {
         episodes: episode.number,
         status: episode.number === node.num_episodes ? 'completed' : 'watching'
-    }, token);
+    }, token, node);
     return episode;
 }
 
@@ -517,40 +527,43 @@ async function franchise(id, token) {
     const mainRelations = new Set(['prequel', 'sequel']);
     const extraRelations = new Set(['side_story', 'parent_story', 'summary']);
     const alternativeRelations = new Set(['alternative_version', 'alternative_setting']);
-    const [root, tracked] = await Promise.all([
-        request('anime/' + id, { query: { fields: fields + ',genres,status' } }),
-        token ? userAnimeList(token) : undefined
-    ]);
-    nodes.set(id, root);
+    const tracking = token ? userAnimeList(token).catch(() => null) : Promise.resolve(undefined);
+    let partial = false;
     while (pending.length && visited.size < limit) {
         const batch = pending.splice(0, Math.min(4, limit - visited.size));
-        const results = await Promise.all(batch.map(current => relations(current)));
+        const results = await Promise.allSettled(batch.map(current => relations(current)));
         for (const [index, current] of batch.entries()) {
             visited.add(current);
-            for (const { node, relation_type: type } of results[index].related_anime || []) {
-                if (!Number.isSafeInteger(node?.id)) continue;
+            const result = results[index];
+            if (result.status === 'rejected') {
+                if (current === id) throw result.reason;
+                partial = true;
+                continue;
+            }
+            const { related_anime: related = [], ...detail } = result.value;
+            nodes.set(current, { ...nodes.get(current), ...detail });
+            for (const { node, relation_type: type } of related) {
+                if (!Number.isSafeInteger(node?.id) || node.id < 1 || node.id === current) continue;
                 let group;
                 if (mainRelations.has(type)) {
                     group = 'main';
                     const [earlier, later] = type === 'prequel' ? [node.id, current] : [current, node.id];
                     if (!previous.has(later)) previous.set(later, new Set());
                     previous.get(later).add(earlier);
-                    if (!groups.has(node.id) || groups.get(node.id) !== 'main') pending.push(node.id);
                 } else if (extraRelations.has(type)) group = type === 'parent_story' ? 'main' : 'extra';
                 else if (alternativeRelations.has(type)) group = 'alternative';
                 if (!group) continue;
-                nodes.set(node.id, node);
+                if (!nodes.has(node.id)) nodes.set(node.id, node);
                 if (!groups.has(node.id) || group === 'main') groups.set(node.id, group);
-                if (type === 'parent_story' && current === id) {
-                    groups.set(id, 'extra');
-                    if (!visited.has(node.id) && !pending.includes(node.id)) pending.push(node.id);
+                if (type === 'parent_story' && current === id) groups.set(id, 'extra');
+                if (group === 'main' && !visited.has(node.id) && !batch.includes(node.id) && !pending.includes(node.id)) {
+                    pending.push(node.id);
                 }
             }
         }
-        for (let index = pending.length - 1; index >= 0; index--) {
-            if (visited.has(pending[index])) pending.splice(index, 1);
-        }
     }
+    const tracked = await tracking;
+    const trackingState = tracked ? 'available' : token ? 'unavailable' : 'disconnected';
     const items = animeResults({ data: [...nodes.values()].map(node => ({ node })) }).items.map(item => ({
         ...item, group: groups.get(item.id), tracking: tracked?.get(item.id)?.tracking ?? null
     }));
@@ -570,9 +583,10 @@ async function franchise(id, token) {
         ordered.push(item);
     }
     items.forEach(visit);
-    const next = token ? ordered.find(item => item.group === 'main' &&
-        item.airingStatus !== 'not_yet_aired' && item.tracking?.status !== 'completed') : undefined;
-    return { items: ordered, nextId: next?.id, partial: pending.length > 0 };
+    const next = tracked ? ordered.find(item => item.group === 'main' &&
+        item.airingStatus !== 'not_yet_aired' && !['completed', 'dropped'].includes(item.tracking?.status) &&
+        (!item.episodes || (item.tracking?.episodes ?? 0) < item.episodes)) : undefined;
+    return { items: ordered, nextId: next?.id, trackingState, partial: partial || pending.length > 0 };
 }
 
 async function catalogDetail(id) {
@@ -604,7 +618,7 @@ async function genreRanking() {
     return rankingRequest;
 }
 
-async function discover({ kind, year, season, genre, page }) {
+async function discover({ kind, year, season, genre, page = 1 }) {
     if (kind === 'season') {
         const endpoint = 'anime/season/' + year + '/' + season;
         const titles = new Map();
@@ -629,7 +643,7 @@ async function discover({ kind, year, season, genre, page }) {
         return { items, more: start + pageSize < filtered.length, pages: Math.max(1, Math.ceil(filtered.length / pageSize)) };
     }
     return animeResults(await request('anime/ranking', {
-        query: { ranking_type: 'bypopularity', limit: 24, fields }
+        query: { ranking_type: 'bypopularity', limit: pageSize, offset: (page - 1) * pageSize, fields }
     }));
 }
 
