@@ -8,6 +8,9 @@ export type SubtitleStyle = {
   color: string;
   background: 'transparent' | 'rgba(0, 0, 0, 0.6)' | '#000000';
   outline: boolean;
+  outlineColor: string;
+  outlineWidth: number;
+  shadow: boolean;
 };
 
 const subtitleStyleKey = 'nehli.subtitleStyle';
@@ -15,7 +18,7 @@ const defaultSubtitleStyle: SubtitleStyle = {
   size: 'normal',
   color: '#ffffff',
   background: 'transparent',
-  outline: true
+  outline: true, outlineColor: '#000000', outlineWidth: 1, shadow: false
 };
 
 function readSubtitleStyle(): SubtitleStyle {
@@ -27,7 +30,10 @@ function readSubtitleStyle(): SubtitleStyle {
       background: saved?.background === '#000000' || saved?.background === 'rgba(0, 0, 0, 0.6)'
         ? saved.background
         : 'transparent',
-      outline: saved?.outline !== false
+      outline: saved?.outline !== false,
+      outlineColor: saved?.outlineColor && /^#[0-9a-f]{6}$/i.test(saved.outlineColor) ? saved.outlineColor : '#000000',
+      outlineWidth: saved?.outlineWidth && [1, 2, 3, 4].includes(saved.outlineWidth) ? saved.outlineWidth : 1,
+      shadow: saved?.shadow === true
     };
   } catch {
     return { ...defaultSubtitleStyle };
@@ -54,6 +60,13 @@ export class SubtitlePlayback {
   subtitleStatus = '';
   subtitleOffset = 0;
   subtitleStyle = readSubtitleStyle();
+  get textShadow(): string {
+    const { outline, outlineColor, outlineWidth, shadow } = this.subtitleStyle;
+    const offsets = outline ? [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]
+      .map(([x, y]) => x * outlineWidth + 'px ' + y * outlineWidth + 'px 1px ' + outlineColor) : [];
+    if (shadow) offsets.push('0 2px 4px #000');
+    return offsets.join(', ') || 'none';
+  }
   private removeSubtitle?: () => void;
   private loadedSubtitleIndex?: number;
   private originalSubtitle?: string;

@@ -1,3 +1,4 @@
+import { PlaybackTitleService } from '../../services/playback-title.service';
 import { displayName } from 'src/app/interfaces/display-name';
 import { SubtitlePlayback, SubtitleStyle, initialSubtitleIndex, subtitleToRestore } from './subtitle-playback';
 import { LoginService } from 'src/app/services/login.service';
@@ -83,6 +84,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   traktError = '';
   traktMessage = '';
   private viewingRequest?: Subscription;
+  private readonly playbackTitle = inject(PlaybackTitleService);
   private readonly playbackFocus = inject(PlaybackFocusService);
   private focusRequest?: Subscription;
   loadingVideo = true;
@@ -109,6 +111,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   get subtitleStatus(): string { return this.subtitlePlayback.subtitleStatus; }
   get subtitleOffset(): number { return this.subtitlePlayback.subtitleOffset; }
+  get subtitleTextShadow(): string { return this.subtitlePlayback.textShadow; }
   get subtitleStyle(): SubtitleStyle { return this.subtitlePlayback.subtitleStyle; }
 
   adjustSubtitle(offset: number): void { this.subtitlePlayback.adjustSubtitle(offset); }
@@ -348,6 +351,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.playbackTitle.clear('video');
     this.leaveRoom();
     this.focusRequest?.unsubscribe();
     this.playbackActivity.stop();
@@ -532,6 +536,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.animeProgress.select(this.videoRelPath);
     this.episodeCard.close();
     this.preparedCopy.load(this.isAdmin ? this.videoRelPath : undefined);
+    this.playbackTitle.clear('video');
     this.selectedNode = node;
     revealEpisode(this.filesTree, node, this.openEpisodeGroups);
     this.settingsOpen = false;
@@ -763,21 +768,26 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private bindPlaybackEvents(player: VideoJsPlayer): void {
     player.on('error', () => {
+      this.playbackTitle.clear('video');
       this.playbackActivity.stop();
       this.loadingVideo = false;
       this.playbackError = this.quality === 'automatic' ? 'No se pudo reproducir el vídeo.'
         : 'No se pudo cargar esta calidad. Prueba la opción automática.';
     });
     player.on('playing', () => {
-      if (this.player && !this.player.paused() && !this.player.ended()) this.playbackFocus.notifyStarted('video');
+      if (this.player === player && !player.paused() && !player.ended()) {
+        this.playbackTitle.show('video', this.episodeLabel || this.titleLabel);
+        this.playbackFocus.notifyStarted('video');
+      }
       this.playbackDiagnostic.recordStart();
     });
     player.on('pause', () => {
+      this.playbackTitle.clear('video');
       if (!this.sourceTransition.pending) this.playbackDiagnostic.pausePlayback();
       this.playbackActivity.stop();
       this.saveProgress();
     });
-    player.on('ended', () => { this.playbackActivity.stop(); this.episodeEnded(); });
+    player.on('ended', () => { this.playbackTitle.clear('video'); this.playbackActivity.stop(); this.episodeEnded(); });
     player.on('play', () => {
       this.playbackDiagnostic.requestPlayback();
       this.playbackActivity.start();

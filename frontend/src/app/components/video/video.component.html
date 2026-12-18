@@ -19,7 +19,7 @@
       <section class="playback-column" aria-label="Reproductor">
         <div class="player-hero"
              [attr.data-subtitle-size]="subtitleStyle.size"
-             [class.subtitle-outline-enabled]="subtitleStyle.outline"
+             [style.--subtitle-outline]="subtitleTextShadow"
              [style.--subtitle-text-color]="subtitleStyle.color"
              [style.--subtitle-background]="subtitleStyle.background">
           <video id="my-video" class="video-js vjs-fluid" crossorigin="use-credentials" playsinline></video>
@@ -161,6 +161,22 @@
                         <input type="checkbox" [ngModel]="subtitleStyle.outline" (ngModelChange)="updateSubtitleStyle({ outline: $event })">
                         Contorno
                       </label>
+                      <label *ngIf="subtitleStyle.outline">
+                        Grosor del contorno
+                        <select [ngModel]="subtitleStyle.outlineWidth" (ngModelChange)="updateSubtitleStyle({ outlineWidth: $event })">
+                          <option [ngValue]="1">Fino</option><option [ngValue]="2">Medio</option>
+                          <option [ngValue]="3">Grueso</option><option [ngValue]="4">Muy grueso</option>
+                        </select>
+                      </label>
+                      <label *ngIf="subtitleStyle.outline">
+                        Color del contorno
+                        <input type="color" [ngModel]="subtitleStyle.outlineColor" (ngModelChange)="updateSubtitleStyle({ outlineColor: $event })">
+                      </label>
+                      <label class="subtitle-outline">
+                        <input type="checkbox" [ngModel]="subtitleStyle.shadow" (ngModelChange)="updateSubtitleStyle({ shadow: $event })">
+                        Sombra
+                      </label>
+                      <div class="subtitle-preview"><span>Vista previa de subtítulos</span></div>
                       <button type="button" (click)="resetSubtitleStyle()">Restablecer</button>
                     </div>
                   </details>
