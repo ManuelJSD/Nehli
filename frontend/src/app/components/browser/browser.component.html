@@ -15,7 +15,7 @@
 
     <ng-container *ngIf="!isLoading && !isError">
       <section *ngIf="featured && !selectedCategory" class="featured" #featuredSection aria-label="Título destacado">
-        <img class="featured-backdrop" [src]="featured.imageUrl" alt="" (error)="onThumbnailError($event)">
+        <img class="featured-backdrop" [catalogThumbnail]="featured.imageUrl" alt="">
         <div class="featured-copy">
           <span class="featured-category">{{ featured.category }}</span>
           <h2>{{ titleDisplay(featured, featuredInfo?.title) }}</h2>
@@ -38,7 +38,7 @@
             </ng-container>
           </div>
         </div>
-        <img class="featured-cover" [src]="featured.imageUrl" alt="" (error)="onThumbnailError($event)">
+        <img class="featured-cover" [catalogThumbnail]="featured.imageUrl" alt="">
       </section>
 
       <section class="activity-shelf" *ngIf="(continueWatching.length || recentTitles.length) && !selectedCategory"
@@ -54,7 +54,7 @@
         <div class="continue-list" *ngIf="activeShelf === 'continue'; else recentShelf">
           <a *ngFor="let entry of continueWatching" class="continue-card" [attr.title]="entry.title"
              [routerLink]="entry.playUrl" [queryParams]="{ episode: entry.path }">
-            <img [src]="entry.imageUrl" alt="" loading="lazy" decoding="async" (error)="onThumbnailError($event)">
+            <img [catalogThumbnail]="entry.imageUrl" alt="" loading="lazy" decoding="async">
             <span class="continue-copy">
               <strong>{{ entry.title }}</strong>
               <small *ngIf="entry.episode !== entry.title">{{ entry.episode }}</small>
@@ -69,7 +69,7 @@
           <div class="continue-list">
             <a class="continue-card" *ngFor="let item of recentTitles" [attr.title]="item.title.title"
                [routerLink]="item.link.url" [queryParams]="item.link.params">
-              <img [src]="item.title.imageUrl" alt="" loading="lazy" decoding="async" (error)="onThumbnailError($event)">
+              <img [catalogThumbnail]="item.title.imageUrl" alt="" loading="lazy" decoding="async">
               <span class="continue-copy">
                 <strong>{{ item.title.displayTitle }}</strong>
                 <small>{{ item.name || item.title.category }}</small>
@@ -104,7 +104,7 @@
           <button *ngFor="let entry of visibleTitles; trackBy: trackByTitle"
                   #catalogCard class="title-card" type="button" [attr.data-title-key]="titleKey(entry)" (click)="openTitle(entry)" [attr.title]="entry.title">
             <span class="card-cover">
-              <img [src]="entry.imageUrl" alt="" loading="lazy" decoding="async" (error)="onThumbnailError($event)">
+              <img [catalogThumbnail]="entry.imageUrl" alt="" loading="lazy" decoding="async">
               <span class="card-score" *ngIf="traktCards.get(titleKey(entry))?.rating as score">
                 <i class="pi pi-star-fill" aria-hidden="true"></i> {{ score | number:'1.1-1' }} <span>Trakt</span>
               </span>
@@ -133,7 +133,7 @@
       <i class="pi pi-times" aria-hidden="true"></i>
     </button>
     <header class="dialog-hero">
-      <img class="dialog-poster" [src]="entry.imageUrl" alt="" (error)="onThumbnailError($event)">
+      <img class="dialog-poster" [catalogThumbnail]="entry.imageUrl" alt="">
       <div class="dialog-heading">
         <span class="featured-category">{{ entry.category }}<ng-container *ngIf="selectedInfo?.year"> · {{ selectedInfo?.year }}</ng-container></span>
         <h2 id="title-dialog-heading">{{ titleDisplay(entry, selectedInfo?.title) }}</h2>
@@ -248,7 +248,7 @@
         </section>
       </ng-container>
       <ng-template #editor>
-        <form class="catalog-editor" (ngSubmit)="saveEdit()">
+        <form class="catalog-editor" (ngSubmit)="saveEdit()" (paste)="pasteEditImage($event)">
           <fieldset [disabled]="editorBusy">
             <label>Título
               <input name="displayTitle" [(ngModel)]="editTitle" maxlength="240" placeholder="Automático">
@@ -256,11 +256,19 @@
             <label>Sinopsis
               <textarea name="synopsis" [(ngModel)]="editSynopsis" maxlength="8000" rows="5" placeholder="Automática"></textarea>
             </label>
-            <label>Portada (JPG, PNG, WebP o GIF, hasta 700 KiB)
-              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" #coverInput (change)="selectEditImage(coverInput)">
-            </label>
+            <div class="cover-picker" (dragover)="$event.preventDefault()" (drop)="dropEditImage($event)">
+              <span>Portada</span>
+              <input id="catalog-cover-file" class="native-cover-input" type="file"
+                     accept="image/jpeg,image/png,image/webp,image/gif" tabindex="-1"
+                     #coverInput (change)="selectEditImage(coverInput)">
+              <button type="button" class="quiet-button cover-select" (click)="openEditImagePicker(coverInput)">
+                <i class="pi pi-image" aria-hidden="true"></i> Seleccionar archivo
+              </button>
+              <small aria-live="polite">{{ editImageName || 'JPG, PNG, WebP o GIF · hasta 700 KiB' }}</small>
+              <small>También puedes arrastrar una imagen aquí o pegarla con Ctrl+V.</small>
+            </div>
             <button *ngIf="hasEditImage" type="button" class="quiet-button"
-                    (click)="editImage = null; hasEditImage = false; coverInput.value = ''">Quitar portada personalizada</button>
+                    (click)="editImage = null; hasEditImage = false; editImageName = ''; coverInput.value = ''">Quitar portada personalizada</button>
             <ng-container *ngIf="isAnime">
               <div class="catalog-editor-search">
                 <label for="editor-anime-query">Vincular ficha con MyAnimeList</label>
@@ -288,14 +296,16 @@
                 </li>
               </ul>
             </ng-container>
+            <p *ngIf="editError" role="alert">{{ editError }}</p>
             <div class="catalog-actions">
-              <button class="play-link" type="submit">Guardar ficha</button>
+              <button class="play-link" type="button" (click)="saveEdit()">{{ editorBusy ? 'Guardando…' : 'Guardar ficha' }}</button>
               <button class="quiet-button" type="button" (click)="cancelEdit()">Cancelar</button>
             </div>
           </fieldset>
         </form>
       </ng-template>
       <p *ngIf="entry.displayTitle !== entry.title" class="metadata-source">Nombre original: {{ entry.title }}</p>
+      <div role="status" class="catalog-save-feedback">{{ editSuccess }}</div>
       <p *ngIf="editError" role="alert">{{ editError }}</p>
     </div>
   </div>

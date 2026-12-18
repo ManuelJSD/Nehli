@@ -1,7 +1,7 @@
 import { displayName, seasonNumber } from 'src/app/interfaces/display-name';
 import { videoFiles, videoLink } from 'src/app/interfaces/catalog-navigation';
 import { ActivatedRoute, Router } from '@angular/router';
-import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, NgZone, ElementRef, OnDestroy, OnInit, QueryList, ViewChild, ViewChildren } from '@angular/core';
 import { MalService } from '../../services/mal.service';
 import { catchError, concatMap, from, interval, map, Observable, of, Subscription, timer } from 'rxjs';
 import { AnimeMatch, Video, WatchProgress } from 'src/app/interfaces/video.interface';
@@ -111,10 +111,12 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   editorBusy = false;
   searchingAnime = false;
   editError = '';
+  editSuccess = '';
   editTitle = '';
   editSynopsis = '';
   editImage?: string | null;
   hasEditImage = false;
+  editImageName = '';
   animeQuery = '';
   animeResults: AnimeMatch[] = [];
   animeMatch?: AnimeMatch;
@@ -130,7 +132,7 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   private featuredQueue: CatalogTitle[] = [];
   private detailRequest?: Subscription;
 
-  constructor(private videoService: VideoService, private changeDetector: ChangeDetectorRef, private progress: WatchProgressService, private login: LoginService, private route: ActivatedRoute, private router: Router, private viewing: ViewingService, private trakt: TraktService, private mal: MalService) {}
+  constructor(private zone: NgZone, private videoService: VideoService, private changeDetector: ChangeDetectorRef, private progress: WatchProgressService, private login: LoginService, private route: ActivatedRoute, private router: Router, private viewing: ViewingService, private trakt: TraktService, private mal: MalService) {}
 
   ngOnInit(): void {
     this.canEdit = this.login.isAdmin();
@@ -374,6 +376,7 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   openTitle(entry: CatalogTitle): void {
+    this.editSuccess = '';
     this.detailRequest?.unsubscribe();
     this.selectedEpisodes.clear();
     this.malReview.clear();
@@ -514,6 +517,8 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     this.editorBusy = true;
     this.editError = '';
     this.editImage = undefined;
+    this.editImageName = '';
+    this.animeMatch = undefined;
     this.animeQuery = this.selectedInfo?.title || entry.title;
     this.animeResults = [];
     this.editorRequest = this.videoService.getCatalogEdit(entry.category, entry.title).subscribe({
@@ -562,28 +567,67 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  async selectEditImage(input: HTMLInputElement): Promise<void> {
+  openEditImagePicker(input: HTMLInputElement): void {
+    this.editError = '';
+    try {
+      if (typeof input.showPicker === 'function') {
+        input.showPicker();
+        return;
+      }
+    } catch {
+      // Algunos navegadores solo permiten abrir el selector mediante click().
+    }
+    try {
+      input.click();
+    } catch {
+      this.editError = 'El navegador no pudo abrir el selector. Puedes arrastrar o pegar una imagen.';
+    }
+  }
+
+  selectEditImage(input: HTMLInputElement): void {
     const file = input.files?.[0];
-    if (!file) return;
-    if (file.size > 700 * 1024) {
-      this.editError = 'La portada debe pesar como máximo 700 KiB.';
-      input.value = '';
+    if (file) this.readEditImage(file, input);
+  }
+
+  dropEditImage(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const file = event.dataTransfer?.files[0];
+    if (file && !this.editorBusy) this.readEditImage(file);
+  }
+
+  pasteEditImage(event: ClipboardEvent): void {
+    const file = Array.from(event.clipboardData?.files || []).find(item => item.type.startsWith('image/'));
+    if (!file || this.editorBusy) return;
+    event.preventDefault();
+    this.readEditImage(file);
+  }
+
+  private readEditImage(file: File, input?: HTMLInputElement): void {
+    if (file.size > 700 * 1024 || !['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      this.editError = 'Selecciona una imagen JPG, PNG, WebP o GIF de hasta 700 KiB.';
+      if (input) input.value = '';
       return;
     }
     this.editorBusy = true;
     this.editError = '';
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (!this.editing) return;
-      let binary = '';
-      for (const byte of bytes) binary += String.fromCharCode(byte);
-      this.editImage = btoa(binary);
-      this.hasEditImage = true;
-    } catch {
-      this.editError = 'No se pudo leer la imagen.';
-    } finally {
+    const reader = new FileReader();
+    reader.onload = () => this.zone.run(() => {
+      if (this.editing && typeof reader.result === 'string') {
+        this.editImage = reader.result.slice(reader.result.indexOf(',') + 1);
+        this.editImageName = file.name || 'Imagen pegada';
+        this.hasEditImage = true;
+      }
       this.editorBusy = false;
-    }
+      this.changeDetector.markForCheck();
+    });
+    reader.onerror = () => this.zone.run(() => {
+      this.editorBusy = false;
+      this.editError = 'No se pudo leer la imagen.';
+      if (input) input.value = '';
+      this.changeDetector.markForCheck();
+    });
+    reader.readAsDataURL(file);
   }
 
   saveEdit(): void {
@@ -591,6 +635,7 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     if (!entry || this.editorBusy) return;
     this.editorBusy = true;
     this.editError = '';
+    this.editSuccess = '';
     this.editorRequest = this.videoService.saveCatalogEdit(entry.category, entry.title, {
       displayTitle: this.editTitle,
       synopsis: this.editSynopsis,
@@ -600,6 +645,8 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
     }).subscribe({
       next: () => {
         this.cancelEdit();
+        this.editSuccess = 'Ficha guardada.';
+        this.changeDetector.markForCheck();
         const url = new URL(entry.imageUrl, document.baseURI);
         url.searchParams.set('v', String(Date.now()));
         entry.imageUrl = url.href;
@@ -620,15 +667,36 @@ export class BrowserComponent implements OnInit, AfterViewInit, OnDestroy {
       error: response => {
         this.editorBusy = false;
         this.editError = response.error?.error || 'No se pudieron guardar los cambios.';
+        this.changeDetector.markForCheck();
       }
     });
   }
 
+  onThumbnailLoaded(event: Event): void {
+    const image = event.target as HTMLImageElement;
+    delete image.dataset['coverRetries'];
+    delete image.dataset['coverSource'];
+  }
+
   onThumbnailError(event: Event): void {
     const image = event.target as HTMLImageElement;
-    if (!image.src.endsWith('/miniatura_default.webp')) {
+    if (image.src.endsWith('/miniatura_default.webp')) return;
+    const source = image.dataset['coverSource'] || image.src;
+    const retries = Number(image.dataset['coverRetries'] || 0);
+    const delays = [1000, 3000, 6000, 12000, 20000, 30000];
+    if (retries >= delays.length) {
       image.src = 'assets/images/miniatura_default.webp';
+      return;
     }
+    image.dataset['coverSource'] = source;
+    image.dataset['coverRetries'] = String(retries + 1);
+    const failedUrl = image.src;
+    setTimeout(() => {
+      if (!image.isConnected || image.src !== failedUrl) return;
+      const url = new URL(source);
+      url.searchParams.set('retry', String(Date.now()));
+      image.src = url.href;
+    }, delays[retries]);
   }
 
   trackByTitle(index: number, entry: CatalogTitle): CatalogTitle {
