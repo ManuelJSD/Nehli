@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, viewChild } from '@angular/core';
 import { AnimeCard } from 'src/app/services/myanime.service';
 import { AnimeSectionComponent } from '../anime-section/anime-section.component';
 import { TarjetasComponent } from '../tarjetas/tarjetas.component';
@@ -11,6 +11,7 @@ import { AnimeDetailComponent } from '../anime-detail/anime-detail.component';
   styleUrl: './anime-discovery.component.css'
 })
 export class AnimeDiscoveryComponent {
+  readonly details = viewChild.required(AnimeDetailComponent);
   readonly title = input.required<string>();
   readonly description = input('');
   readonly items = input.required<AnimeCard[]>();

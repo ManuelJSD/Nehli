@@ -37,11 +37,17 @@ dialog::backdrop { background: #060c17cf; }
 .franchise { margin-block: 1rem; padding: .7rem; border: 1px solid #405474; border-radius: .55rem; }
 .franchise summary { cursor: pointer; font-weight: 600; }
 .franchise h3 { margin: .85rem 0 .3rem; }
-.franchise ol { padding-inline-start: 1.4rem; margin: .4rem 0; }
-.franchise li { padding: .3rem; overflow-wrap: anywhere; }
-.franchise li > * { margin-inline-end: .45rem; }
-.franchise a { color: #bcd8ff; }
-.franchise-next { background: #224162; border-radius: .35rem; }
+.saga-entries { display: grid; gap: .45rem; margin: .4rem 0; padding: 0; list-style: none; }
+.saga-main { padding-inline-start: 1.65rem; list-style: decimal; }
+.saga-main li::marker { color: #b7cbe5; font-variant-numeric: tabular-nums; }
+.saga-entries li { padding: .6rem .7rem; border-radius: .5rem; background: #18263b; }
+.saga-entries li.franchise-next { background: #224162; }
+.saga-title, .saga-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .65rem; }
+.saga-title a { color: #eef4ff; font-weight: 600; }
+.saga-facts, .saga-title small { color: #b7cbe5; font-size: .82rem; }
+.saga-facts { margin-top: .2rem; }
+.saga-available { color: #a4e5cf; }
+.saga-play { margin-top: .45rem; }
 .mal-link { margin-top: .5rem; }
 :is(button, a):focus-visible { outline: 2px solid #a9cbff; outline-offset: 2px; }
 @media (max-width: 480px) {

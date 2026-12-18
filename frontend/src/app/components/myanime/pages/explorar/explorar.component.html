@@ -1,8 +1,45 @@
-<app-anime-discovery title="Explorar anime" description="Encuentra anime en MyAnimeList por año, género, temática o estudio."
+<app-anime-discovery #discovery title="Explorar anime" description="Encuentra anime en MyAnimeList por año, género, temática o estudio."
   [compare]="true" [selectedIds]="compareIds" (compareToggle)="toggleComparison($event)"
   [items]="visible" [loading]="loading" [error]="!!error" [rateLimited]="rateLimited" [errorMessage]="error"
   [showEmpty]="hasSearched" (reload)="search()">
   <div animeControls class="explorer">
+    <details class="anime-draw">
+      <summary><i class="pi pi-compass" aria-hidden="true"></i> Anime al azar</summary>
+      <div class="anime-draw-controls">
+        <label class="filter-field"><span class="filter-label">Elegir de</span>
+          <select [(ngModel)]="drawSource" [disabled]="drawLoading">
+            <option value="plan_to_watch">Mis pendientes de MAL</option>
+            <option value="unlisted">Fuera de todas mis listas de MAL</option>
+            <option value="catalogue">Catálogo general</option>
+          </select>
+        </label>
+        <label class="anime-draw-filter">
+          <input type="checkbox" [(ngModel)]="drawUseFilters" [disabled]="drawLoading">
+          Aplicar los filtros de Explorar
+        </label>
+        <button type="button" class="anime-draw-button" [disabled]="drawLoading" (click)="drawAnime()">
+          {{ drawLoading ? 'Buscando…' : drawResult ? 'Volver a sortear' : 'Sortear anime' }}
+        </button>
+      </div>
+      @if (drawUseFilters) {
+        <p>Se aplican los filtros del formulario. La opción «Elegir de» determina qué lista se usa.</p>
+      } @else if (drawSource !== 'plan_to_watch') {
+        <p>El sorteo usa el catálogo de temporadas de {{ thisYear - 2 }} a {{ thisYear }}. Aplica los filtros para elegir otro intervalo.</p>
+      }
+      @if (drawLoading) { <p role="status">Consultando MyAnimeList…</p> }
+      @if (drawMessage) { <p role="status">{{ drawMessage }}</p> }
+      @if (drawResult && !drawLoading) {
+        <div class="anime-draw-result" aria-live="polite">
+          @if (drawResult.cover) { <img [src]="drawResult.cover" alt=""> }
+          <div>
+            <strong>{{ drawResult.title }}</strong>
+            <p>{{ drawCount }} {{ drawCount === 1 ? 'título elegible' : 'títulos elegibles' }}
+              @if (drawResult.inLibrary) { · En Nehli }</p>
+          </div>
+          <button type="button" class="anime-draw-button" (click)="discovery.details().open(drawResult)">Ver ficha</button>
+        </div>
+      }
+    </details>
     <form class="explorer-form" (ngSubmit)="search()" #exploration="ngForm">
       <div class="explorer-fields explorer-primary">
         <label class="filter-field"><span class="filter-label">Desde</span>

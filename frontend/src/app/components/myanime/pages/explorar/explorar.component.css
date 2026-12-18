@@ -89,3 +89,15 @@
 }
 
 .advanced-count { padding: .18rem .4rem; border-radius: .35rem; background: #223550; color: var(--anime-active); font-size: .75rem; }
+
+.anime-draw { padding: .8rem 1rem; border: 1px solid #354969; border-radius: .75rem; background: #111b2b; }
+.anime-draw summary { cursor: pointer; font-weight: 600; }
+.anime-draw summary .pi { margin-inline-end: .4rem; }
+.anime-draw-controls, .anime-draw-result { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: .75rem; }
+.anime-draw-filter { display: inline-flex; gap: .45rem; align-items: center; min-height: 2.75rem; }
+.anime-draw p { margin: .55rem 0 0; color: #b7cbe5; font-size: .9rem; }
+.anime-draw-button { min-height: 2.75rem; padding: .45rem .8rem; border: 1px solid #496385; border-radius: .5rem; background: #203653; color: #eef4ff; font: inherit; cursor: pointer; }
+.anime-draw-button:disabled { opacity: .7; cursor: wait; }
+.anime-draw-result { align-items: center; padding: .65rem; border-radius: .5rem; background: #18263b; }
+.anime-draw-result img { width: 2.75rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .3rem; }
+.anime-draw-result div { flex: 1; min-width: 8rem; overflow-wrap: anywhere; }

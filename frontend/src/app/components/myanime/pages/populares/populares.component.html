@@ -1,3 +1,9 @@
 <app-anime-discovery title="Anime popular" description="Los títulos con más usuarios en MyAnimeList."
                      [items]="populares" [loading]="isLoading" [error]="isError" [rateLimited]="rateLimited" (reload)="load()">
+  <div animePagination *ngIf="hasMore && !isLoading && !isError" class="pagination">
+    <span *ngIf="loadMoreError" role="alert">{{ loadMoreError }}</span>
+    <button type="button" [disabled]="loadingMore" (click)="loadMore()">
+      {{ loadingMore ? 'Cargando…' : loadMoreError ? 'Reintentar' : 'Cargar más' }}
+    </button>
+  </div>
 </app-anime-discovery>

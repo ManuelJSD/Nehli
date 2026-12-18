@@ -32,8 +32,8 @@ export class MyanimeService {
 
   constructor(private http: HttpClient) {}
 
-  obtenerPopulares(): Observable<AnimeCard[]> {
-    return this.discover({ kind: 'popular', page: '1' }).pipe(map(response => response.data));
+  obtenerPopulares(page: number): Observable<AnimePage> {
+    return this.discover({ kind: 'popular', page: String(page) });
   }
 
   obtenerSeason(temporada: string, anio: number): Observable<AnimeCard[]> {
