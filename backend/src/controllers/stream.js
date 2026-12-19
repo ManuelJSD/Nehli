@@ -6,6 +6,7 @@ const diagnostics = require('../utils/playbackDiagnostics');
 const { directPlayback, canUseUnfilteredHls, segmentCut } = require('../utils/streamPlaybackPlan');
 const segmentCache = require('../utils/segmentCache');
 const metadataCache = require('../utils/metadataCache');
+const { normalizeAssEscapes } = require('../utils/subtitleText');
 const preparation = require('../utils/videoPreparation');
 const { openingFor } = require('../utils/openingAnalysis');
 const { duringVideoConversion } = require('../utils/serverHealth');
@@ -395,7 +396,7 @@ function trimSubtitleCache(additionalEntries = 0) {
     }
 }
 
-function loadSubtitle(file, streamIndex, res, preview) {
+function loadSubtitle(file, streamIndex, res, preview, codec) {
     const fullKey = JSON.stringify([file.filename, file.version, streamIndex, false]);
     const full = preview && subtitleCache.get(fullKey);
     if (full && full.bytes !== undefined) return full.output;
@@ -415,6 +416,9 @@ function loadSubtitle(file, streamIndex, res, preview) {
         ...(preview ? ['-t', '120'] : []),
         '-map', '0:' + streamIndex, '-c:s', 'webvtt', '-f', 'webvtt', 'pipe:1'
     ], entry ? {} : { res }).then(buffer => {
+        if (codec === 'ass' || codec === 'ssa') {
+            buffer = Buffer.from(normalizeAssEscapes(buffer.toString('utf8')), 'utf8');
+        }
         const cueTiming = /^(?:\d{2,}:)?\d{2}:\d{2}\.\d{3}[ \t]+-->[ \t]+(?:\d{2,}:)?\d{2}:\d{2}\.\d{3}(?:[ \t].*)?\r?$/m;
         if (!preview && !cueTiming.test(buffer.toString('utf8'))) {
             throw httpError(422, 'La pista no contiene subtítulos de texto');
@@ -457,7 +461,8 @@ const getSubtitle = mediaHandler(async (req, res, file, media) => {
     if (!track) throw httpError(404, 'Pista de subtítulo no encontrada');
     if (track.image) throw httpError(415, 'Esta pista se reproduce sobre la imagen');
 
-    const output = await loadSubtitle(file, media.subtitleStreams[index].index, res, req.query.preview === '1');
+    const stream = media.subtitleStreams[index];
+    const output = await loadSubtitle(file, stream.index, res, req.query.preview === '1', stream.codec_name);
     if (!res.destroyed) res.type('text/vtt; charset=utf-8').send(output);
 });
 
