@@ -11,6 +11,8 @@ small, .details, time { color: #b6c8e0; font-size: .83rem; }
 .filters select, .button { font: inherit; color: inherit; background: #17253a; border: 1px solid #405775; border-radius: .5rem; min-height: 2.6rem; padding: .45rem .7rem; }
 .button { cursor: pointer; }
 .button:disabled { opacity: .6; cursor: default; }
+.danger { border-color: #7a3036; color: #ffabae; }
+.confirm { display: flex; flex-wrap: wrap; gap: .65rem; align-items: center; flex-basis: 100%; color: #ffd08b; }
 .timeline li { display: grid; grid-template-columns: 7rem minmax(0, 1fr) auto; gap: .8rem; padding: .75rem 0; border-top: 1px solid #2e405a; overflow-wrap: anywhere; }
 .details { display: flex; gap: .4rem .8rem; flex-wrap: wrap; margin-top: .2rem; }
 .badge { justify-self: start; background: #203653; color: #c6e0ff; padding: .15rem .45rem; border-radius: .35rem; font-size: .8rem; }

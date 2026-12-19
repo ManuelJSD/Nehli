@@ -50,6 +50,16 @@ async function importEvents(events) {
     }
 }
 
+async function clear() {
+    const entries = await readEntries();
+    // Remember the already imported events so they are not brought back from their sources.
+    imported ??= new Set(entries.filter(entry => ['pm2', 'system'].includes(entry.category)).map(entry => entry.id));
+    await Promise.all([file, file + '.previous'].map(name => fs.promises.unlink(name).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+    })));
+    return entries.length;
+}
+
 async function list({ category, level, before }) {
     const items = (await readEntries()).sort((a, b) => b.at.localeCompare(a.at));
     const start = before ? items.findIndex(item => item.id === before) + 1 : 0;
@@ -103,4 +113,4 @@ function observe(req, res, next) {
     next();
 }
 
-module.exports = { record, list, observe, importEvents };
+module.exports = { record, list, clear, observe, importEvents };

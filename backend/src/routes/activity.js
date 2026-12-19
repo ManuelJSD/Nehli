@@ -17,4 +17,14 @@ router.get('/', session, admin, async (req, res, next) => {
     } catch (error) { next(error); }
 });
 
+router.delete('/', session, admin, async (req, res, next) => {
+    try {
+        const removed = await log.clear();
+        log.record('admin', 'info', 'Se limpió el registro de actividad.', {
+            actor: String(req.user.username ?? '').slice(0, 100), actorId: Number(req.user.id)
+        });
+        res.json({ removed });
+    } catch (error) { next(error); }
+});
+
 module.exports = router;

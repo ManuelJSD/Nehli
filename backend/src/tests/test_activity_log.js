@@ -54,4 +54,10 @@ test('activity records only safe request fields and pages persisted results newe
     assert.equal(system.entries.length, 1);
     assert.equal(system.entries[0].at, new Date(event.at).toISOString());
     assert.doesNotMatch(await fs.readFile(filename, 'utf8'), /kernel:source-1/);
+
+    assert.ok(await activity.clear() > 0);
+    assert.equal((await activity.list({})).entries.length, 0);
+    await assert.rejects(fs.access(filename));
+    await activity.importEvents([event]);
+    assert.equal((await activity.list({ category: 'system' })).entries.length, 0);
 });

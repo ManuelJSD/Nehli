@@ -42,7 +42,22 @@
       <button type="button" class="button" [disabled]="loading" (click)="load()">
         <i class="pi pi-refresh" aria-hidden="true"></i> Actualizar
       </button>
+      @if (confirmClear) {
+        <div class="confirm">
+          <span>¿Limpiar todo el registro? Se eliminarán todos los eventos y esta acción no se puede deshacer.</span>
+          <button type="button" class="button danger" [disabled]="clearing" (click)="clear()">
+            <i class="pi pi-trash" aria-hidden="true"></i> Sí, limpiar
+          </button>
+          <button type="button" class="button" [disabled]="clearing" (click)="confirmClear = false">Volver</button>
+        </div>
+      } @else {
+        <button type="button" class="button danger" [disabled]="loading || clearing" (click)="confirmClear = true">
+          <i class="pi pi-trash" aria-hidden="true"></i> Limpiar registro
+        </button>
+      }
     </div>
+
+    @if (message) { <p role="status">{{ message }}</p> }
 
     <ol class="timeline">
       @for (entry of entries; track entry.id) {
