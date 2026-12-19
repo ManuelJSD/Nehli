@@ -222,6 +222,15 @@ export class MusicPlayerService {
     this.publish({ ...queue, tracks });
   }
 
+  retryCurrent(): void {
+    const queue = this.current.value;
+    if (queue) this.start(queue.tracks, queue.index);
+  }
+
+  stopAfterFailure(): void {
+    this.ended = true;
+  }
+
   advanceAfterFailure(paused = false): void {
     const queue = this.current.value;
     if (!queue) return;

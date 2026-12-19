@@ -14,6 +14,7 @@ export interface YoutubePlayer {
 interface YoutubeApi {
   Player: new (iframe: HTMLIFrameElement, options: {
     events: {
+      onAutoplayBlocked?: () => void;
       onError: (event: { data: number }) => void;
       onReady: () => void;
       onStateChange: (event: { data: number }) => void;

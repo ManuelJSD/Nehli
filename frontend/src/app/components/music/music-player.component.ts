@@ -6,6 +6,7 @@ import { MusicService } from '../../services/music.service';
 import { PlaybackFocusService } from '../../services/playback-focus.service';
 import { isYoutubeTrack, MusicPlayerService, MusicQueue, YoutubeQueueTrack } from '../../services/music-player.service';
 import { MusicTrack } from '../../services/music.service';
+import { PlaybackFailureGuard } from './playback-failure-guard';
 import { loadYoutubePlayer, YoutubePlayer } from './youtube-player';
 
 @Component({
@@ -26,9 +27,12 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   private youtubePlayer?: YoutubePlayer;
   private youtubeTimer?: ReturnType<typeof setInterval>;
   private resumePosition?: number;
+  private readonly failures = new PlaybackFailureGuard();
+  private stallTimer?: ReturnType<typeof setTimeout>;
+  private failedPlayback = false;
+  skipNotice = '';
   youtubeEmbed?: SafeResourceUrl;
   youtubeReady = false;
-  unavailableTrack?: YoutubeQueueTrack;
   selected: MusicQueue | null = null;
   error = '';
   showQueue = false;
@@ -67,17 +71,19 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       this.selected = selected;
       if (selected?.playbackId === previousId) return;
       this.playbackTitle.clear('music');
+      this.clearStall();
+      this.failedPlayback = false;
       this.error = '';
       this.artworkFailed = false;
       this.clearYoutube();
       if (!selected) {
         this.showQueue = false;
-        this.unavailableTrack = undefined;
         this.resetAudio();
         return;
       }
       const track = selected.tracks[selected.index];
       this.resumePosition = selected.resumeAt;
+      if (selected.resumeAt === undefined) this.watchStall(selected.playbackId);
       if (isYoutubeTrack(track)) {
         this.resetAudio();
         this.loadYoutube(track, selected.playbackId, selected.resumeAt);
@@ -144,7 +150,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     }
     const audio = this.audio.nativeElement;
     this.localPlayRequested = audio.paused;
-    if (this.localPlayRequested) void audio.play().catch(() => {});
+    if (this.localPlayRequested) this.playAudio();
     else audio.pause();
   }
 
@@ -162,6 +168,10 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onAudioPlaying(): void {
+    if (!this.localTrack) return;
+    this.clearStall();
+    this.failures.reset();
+    this.error = '';
     this.syncAudio();
     if (this.localTrack && this.playing) {
       this.playbackTitle.show('music', this.localTrack.title);
@@ -235,17 +245,89 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   onMediaError(): void {
     const track = this.localTrack;
-    if (!track) return;
-    if (this.converting) {
-      this.error = 'No se pudo reproducir esta pista.';
+    const queue = this.selected;
+    if (!track || !queue || !this.audio.nativeElement.error) return;
+    if (!this.converting) {
+      this.converting = true;
+      this.resumePosition = this.elapsed || this.resumePosition;
+      this.watchStall(queue.playbackId);
+      this.load(track, this.localPlayRequested);
       return;
     }
-    this.converting = true;
-    this.resumePosition = this.elapsed || this.resumePosition;
-    this.load(track, this.localPlayRequested);
+    this.failTrack(queue.playbackId, 'Biblioteca', track.title);
+  }
+
+  onAudioWaiting(): void {
+    if (this.localTrack && this.selected && this.localPlayRequested) this.watchStall(this.selected.playbackId);
+  }
+
+  onAudioPause(): void {
+    if (!this.localTrack) return;
+    if (!this.localPlayRequested) this.clearStall();
+    this.syncAudio(true);
+  }
+
+  retryPlayback(): void {
+    this.failures.reset();
+    this.skipNotice = '';
+    this.player.retryCurrent();
+  }
+
+  private clearStall(): void {
+    clearTimeout(this.stallTimer);
+    this.stallTimer = undefined;
+  }
+
+  private watchStall(id: number): void {
+    if (this.stallTimer !== undefined) return;
+    this.stallTimer = setTimeout(() => this.zone.run(() => {
+      this.stallTimer = undefined;
+      if (this.selected?.playbackId !== id) return;
+      this.failTrack(id, this.youtubeTrack ? 'YouTube' : 'Biblioteca', this.track?.title || '');
+    }), 25000);
+  }
+
+  private failTrack(id: number, source: string, title: string): void {
+    if (this.selected?.playbackId !== id || this.failedPlayback) return;
+    this.clearStall();
+    const result = this.failures.fail(id);
+    if (result === 'duplicate') return;
+    this.failedPlayback = true;
+    const paused = this.resumePosition !== undefined && this.selected.resumeAt !== undefined;
+    this.playing = false;
+    this.localPlayRequested = false;
+    this.playbackTitle.clear('music');
+    if (this.youtubeTrack) this.clearYoutube();
+    else this.resetAudio();
+    this.skipNotice = source + ' no pudo reproducir «' + title + '».';
+    if (result === 'stop') {
+      this.player.stopAfterFailure();
+      this.error = 'Varias pistas consecutivas fallaron. Comprueba la conexión y vuelve a intentarlo.';
+    } else {
+      this.player.advanceAfterFailure(paused);
+      if (this.selected?.playbackId === id) this.error = 'No se pudo reproducir esta pista.';
+    }
+  }
+
+  private playAudio(): void {
+    const id = this.selected?.playbackId;
+    if (id === undefined) return;
+    this.watchStall(id);
+    void this.audio.nativeElement.play().catch((error: DOMException) => this.zone.run(() => {
+      if (this.selected?.playbackId !== id || error.name === 'AbortError') return;
+      if (error.name === 'NotAllowedError') {
+        this.clearStall();
+        this.localPlayRequested = false;
+        this.error = 'Pulsa Reproducir para continuar.';
+        return;
+      }
+      if (!this.converting && this.audio.nativeElement.error) this.onMediaError();
+      else this.failTrack(id, 'Biblioteca', this.localTrack?.title || '');
+    }));
   }
 
   ngOnDestroy(): void {
+    this.clearStall();
     this.playbackTitle.clear('music');
     this.savePosition();
     this.restoreRequest?.unsubscribe();
@@ -331,27 +413,35 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
             this.playing = data === 1;
             if (data !== 1) this.playbackTitle.clear('music');
             if (data === 1) {
+              this.clearStall();
+              this.failures.reset();
+              this.error = '';
               this.playbackTitle.show('music', track.title);
               this.playbackFocus.notifyStarted('music');
               const position = this.resumePosition;
               this.resumePosition = undefined;
               if (position) this.youtubePlayer?.seekTo?.(position, true);
+            } else if (data === 3 && this.resumePosition === undefined) {
+              this.watchStall(playbackId);
             } else if (data === 2) {
+              this.clearStall();
               this.syncYoutube(true);
             }
             if (data === 0) this.player.finish();
           }),
-          onError: () => this.zone.run(() => {
+          onAutoplayBlocked: () => this.zone.run(() => {
             if (!current()) return;
-            this.playbackTitle.clear('music');
-            this.unavailableTrack = track;
-            this.playing = false;
-            this.clearYoutube();
-            this.player.advanceAfterFailure(this.resumePosition !== undefined);
+            this.clearStall();
+            this.error = 'Pulsa Reproducir para continuar.';
+          }),
+          onError: () => this.zone.run(() => {
+            if (current()) this.failTrack(playbackId, 'YouTube', track.title);
           })
         }
       });
-    } catch { /* The iframe retains its playback controls. */ }
+    } catch {
+      if (current()) this.zone.run(() => this.failTrack(playbackId, 'YouTube', track.title));
+    }
   }
 
   private load(track: MusicTrack, autoplay: boolean): void {
@@ -364,6 +454,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.playing = false;
     this.localPlayRequested = autoplay;
     audio.src = this.music.stream(track.id, this.converting);
-    if (autoplay) void audio.play().catch(() => {});
+    if (autoplay) this.playAudio();
   }
 }

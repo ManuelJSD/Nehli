@@ -121,13 +121,13 @@
     </form>
   </section>
   <audio #audio hidden preload="none" crossorigin="use-credentials"
-         (playing)="onAudioPlaying()" (pause)="syncAudio(true)" (timeupdate)="syncAudio()" (seeked)="syncAudio(true)"
+         (waiting)="onAudioWaiting()" (playing)="onAudioPlaying()" (pause)="onAudioPause()" (timeupdate)="syncAudio()" (seeked)="syncAudio(true)"
          (loadedmetadata)="onAudioMetadata()" (progress)="syncAudio()" (volumechange)="onAudioVolume()"
          (ended)="onLocalEnded()" (error)="onMediaError()"></audio>
-  <p *ngIf="unavailableTrack as unavailable" class="player-error" role="status">
-    YouTube no pudo reproducir «{{ unavailable.title }}».
-    <a routerLink="/musica" [queryParams]="{ youtubeQuery: youtubeVersionQuery(unavailable), exclude: unavailable.id }">Buscar otra versión</a>
-    <button class="icon-button" type="button" (click)="unavailableTrack = undefined" aria-label="Cerrar aviso"><i class="pi pi-times" aria-hidden="true"></i></button>
+  <p *ngIf="skipNotice" class="player-error" role="status">{{ skipNotice }}
+    <button type="button" class="icon-button" (click)="skipNotice = ''" aria-label="Cerrar aviso"><i class="pi pi-times" aria-hidden="true"></i></button>
   </p>
-  <p *ngIf="error" class="player-error" role="alert">{{ error }}</p>
+  <p *ngIf="error" class="player-error" role="alert">{{ error }}
+    <button type="button" class="icon-button" (click)="retryPlayback()" aria-label="Reintentar reproducción"><i class="pi pi-refresh" aria-hidden="true"></i></button>
+  </p>
 </div>
