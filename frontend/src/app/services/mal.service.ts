@@ -18,9 +18,15 @@ export const animeFormats = [
   { id: 'tv', name: 'Serie de TV' }, { id: 'movie', name: 'Película' }, { id: 'ova', name: 'OVA' },
   { id: 'ona', name: 'ONA' }, { id: 'special', name: 'Especial' }, { id: 'tv_special', name: 'Especial de TV' }
 ];
-export interface AnimePlaybackEpisode { id: number; number: number; title: string; }
-interface AnimePlaybackPath { category: string; title: string; path: string; }
 export interface AnimeTracking { status: AnimeStatus; episodes: number; score: number; }
+export interface AnimePlaybackEpisode {
+  id: number;
+  number: number;
+  title: string;
+  totalEpisodes?: number;
+  tracking?: AnimeTracking | null;
+}
+interface AnimePlaybackPath { category: string; title: string; path: string; }
 export interface AnimeDetail {
   synopsis?: string;
   coverUrl?: string;

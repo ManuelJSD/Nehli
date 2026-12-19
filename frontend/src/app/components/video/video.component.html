@@ -98,6 +98,18 @@
                     {{ updatingWatch ? 'Guardando…' : currentEpisodeWatched ? 'Desmarcar como visto en Nehli' : 'Marcar como visto en Nehli' }}
                   </button>
                   @if (watchError) { <span role="alert">{{ watchError }}</span> }
+                  @if (animeProgress.syncFeedback) { <span role="status">{{ animeProgress.syncFeedback }}</span> }
+                  @if (animeProgress.syncError) {
+                    <span role="alert">{{ animeProgress.syncError }}</span>
+                    <button type="button" class="sync-retry" [disabled]="animeProgress.syncingWatched"
+                            (click)="animeProgress.syncWatched(videoRelPath)">Reintentar en MyAnimeList</button>
+                  }
+                  @if (traktWatchMessage) { <span role="status">{{ traktWatchMessage }}</span> }
+                  @if (traktWatchError) {
+                    <span role="alert">{{ traktWatchError }}</span>
+                    <button type="button" class="sync-retry" [disabled]="traktWatchedSyncing"
+                            (click)="retryTraktWatched()">Reintentar en Trakt</button>
+                  }
                 }
 
                 <section class="watch-options"
@@ -225,6 +237,18 @@
               </button>
               @if (currentEpisodeWatched) { <span role="status">Visto en Nehli</span> }
               @if (watchError && !settingsOpen) { <span role="alert">{{ watchError }}</span> }
+              @if (animeProgress.syncFeedback && !settingsOpen) { <span role="status">{{ animeProgress.syncFeedback }}</span> }
+              @if (animeProgress.syncError && !settingsOpen) {
+                <span role="alert">{{ animeProgress.syncError }}</span>
+                <button type="button" class="sync-retry" [disabled]="animeProgress.syncingWatched"
+                        (click)="animeProgress.syncWatched(videoRelPath)">Reintentar en MyAnimeList</button>
+              }
+              @if (traktWatchMessage && !settingsOpen) { <span role="status">{{ traktWatchMessage }}</span> }
+              @if (traktWatchError && !settingsOpen) {
+                <span role="alert">{{ traktWatchError }}</span>
+                <button type="button" class="sync-retry" [disabled]="traktWatchedSyncing"
+                        (click)="retryTraktWatched()">Reintentar en Trakt</button>
+              }
             </div>
             <div class="episode-actions episode-navigation" *ngIf="nextEpisode">
             <button type="button" class="autoplay-switch" role="switch" [attr.aria-checked]="autoplay"

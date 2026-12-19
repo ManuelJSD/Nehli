@@ -672,6 +672,7 @@
 .episode-actions .episode-watch-toggle.is-watched,
 .episode-watch-toggle + [role="status"] { color: #9cddc7; }
 .episode-actions .episode-watch-toggle:disabled { opacity: .65; cursor: default; }
+.episode-actions .sync-retry { padding: .4rem .65rem; font-size: .85em; }
 
 .watch-party input { min-width: 0; max-width: 100%; padding: .5rem; border: 1px solid #405474; border-radius: .45rem; color: inherit; background: #172337; }
 

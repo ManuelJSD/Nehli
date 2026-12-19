@@ -5,7 +5,7 @@ import { LoginService } from 'src/app/services/login.service';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, OnDestroy, OnInit, ViewChild, inject } from '@angular/core';
 import { PlaybackFocusService } from 'src/app/services/playback-focus.service';
 import { ActivatedRoute } from '@angular/router';
-import { catchError, EMPTY, exhaustMap, finalize, firstValueFrom, Observable, Subscription, timer } from 'rxjs';
+import { catchError, EMPTY, exhaustMap, finalize, firstValueFrom, map, Observable, of, Subscription, switchMap, timeout, timer } from 'rxjs';
 import { WatchPartyService, type RoomPlayback } from 'src/app/services/watch-party.service';
 import { VideoMetadata, VideoQuality, VideoTrack } from 'src/app/interfaces/video.interface';
 import { SkipKind, VideoMarkers, skipSegments } from 'src/app/interfaces/video-markers';
@@ -28,7 +28,7 @@ import { PlaybackTrackPreferences } from './playback-track-preferences';
 import { PlayerPreparedCopy } from './player-prepared-copy';
 import { SourceTransition, type PlaybackSnapshot } from './source-transition';
 import { EpisodePlaybackLoad } from './episode-playback-load';
-import { findUnwatchedTraktEpisode, type TraktEpisodePrompt } from './trakt-episode-prompt';
+import { findUnwatchedTraktEpisode, findUnwatchedTraktItem, type TraktEpisodePrompt } from './trakt-episode-prompt';
 import { AnimePlaybackProgress } from './anime-playback-progress';
 import { SeekGestures } from './seek-gestures';
 import { playerShortcut } from './player-shortcuts';
@@ -83,6 +83,11 @@ export class VideoComponent implements OnInit, OnDestroy {
   traktSaving = false;
   traktError = '';
   traktMessage = '';
+  traktWatchMessage = '';
+  traktWatchError = '';
+  private readonly traktWatchPending = new Set<string>();
+  private readonly traktWatchRequests = new Subscription();
+  get traktWatchedSyncing(): boolean { return this.traktWatchPending.has(this.videoRelPath); }
   private viewingRequest?: Subscription;
   private readonly playbackTitle = inject(PlaybackTitleService);
   private readonly playbackFocus = inject(PlaybackFocusService);
@@ -360,6 +365,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.seekGestures.reset();
     this.seriesRequest?.unsubscribe();
     this.traktRequest?.unsubscribe();
+    this.traktWatchRequests.unsubscribe();
     this.animeProgress.dispose();
     this.episodeCard.close();
     this.viewingRequest?.unsubscribe();
@@ -487,20 +493,69 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   async toggleCurrentEpisodeWatched(): Promise<void> {
     const path = this.videoRelPath;
+    const category = this.category;
+    const title = this.subcategory;
+    const name = this.video;
     if (!path || this.loadingVideo || this.updatingWatch) return;
     const completed = !this.currentEpisodeWatched;
     const duration = this.seriesProgress.get(path)?.duration || this.metadata?.duration || 1;
     this.watchChanges.add(path);
     this.watchError = '';
+    this.traktWatchMessage = this.traktWatchError = '';
+    this.animeProgress.clearSyncFeedback();
     try {
       await firstValueFrom(this.progress.mark(this.category, this.subcategory, path, completed));
       this.seriesProgress.set(path, { path, completed, position: 0, duration });
       if (path === this.videoRelPath) this.playbackProgress.startEpisode();
+      if (completed) {
+        if (category.normalize('NFC').toLowerCase() === 'anime') this.animeProgress.syncWatched(path);
+        this.syncTraktWatched(path, category, title, name);
+      }
     } catch {
       if (path === this.videoRelPath) this.watchError = 'No se pudo actualizar el estado del episodio.';
     } finally {
       this.watchChanges.delete(path);
     }
+  }
+
+  retryTraktWatched(): void {
+    this.syncTraktWatched(this.videoRelPath, this.category, this.subcategory, this.video);
+  }
+
+  private syncTraktWatched(path: string, category: string, title: string, name: string): void {
+    const kind = traktKind(category);
+    if (!kind || !path || this.traktWatchPending.has(path)) return;
+    const episode = kind === 'show' ? traktEpisode(name, path) : undefined;
+    if (kind === 'show' && !episode) return;
+    this.traktWatchPending.add(path);
+    if (path === this.videoRelPath) this.traktWatchError = '';
+    this.traktWatchRequests.add(findUnwatchedTraktItem(this.trakt, title, episode, false).pipe(
+      switchMap(item => {
+        if (!item) return of(undefined);
+        return this.trakt.sync('history', item.title, item.episode ?? {}).pipe(map(() => item));
+      }),
+      timeout({ first: 10000 }),
+      finalize(() => this.traktWatchPending.delete(path))
+    ).subscribe({
+      next: item => {
+        if (!item || path !== this.videoRelPath || !this.currentEpisodeWatched) return;
+        this.traktWatchMessage = 'También marcado como visto en Trakt.';
+        if (item.episode) this.dismissTraktPromptFor(item.episode);
+      },
+      error: error => {
+        if (path === this.videoRelPath && this.currentEpisodeWatched) {
+          this.traktWatchError = error.error?.message || 'No se pudo marcar como visto en Trakt.';
+        }
+      }
+    }));
+  }
+
+  private dismissTraktPromptFor(episode: TraktEpisode): void {
+    const prompt = this.traktPrompt;
+    if (!prompt || prompt.episode.season !== episode.season || prompt.episode.episode !== episode.episode) return;
+    this.traktPrompt = undefined;
+    this.traktError = '';
+    this.offerNextEpisode();
   }
 
   saveProgress(completed = false): void {
@@ -521,6 +576,7 @@ export class VideoComponent implements OnInit, OnDestroy {
     this.traktRequest?.unsubscribe();
     this.traktPrompt = undefined;
     this.traktError = this.traktMessage = '';
+    this.traktWatchMessage = this.traktWatchError = '';
     this.watchError = '';
     this.externalSubtitleMessage = '';
     this.dismissNextEpisode();

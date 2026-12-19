@@ -472,9 +472,14 @@ async function update(id, values, token, node) {
 }
 
 async function episodeDetails(episode, token) {
-    const node = await request('anime/' + episode.id, { query: { fields: 'my_list_status' }, token });
+    const node = await request('anime/' + episode.id, { query: { fields: 'num_episodes,my_list_status' }, token });
     const tracking = listStatus(node?.my_list_status);
-    return { ...episode, watched: tracking ? tracking.status === 'completed' || tracking.episodes >= episode.number : null };
+    return {
+        ...episode,
+        watched: tracking ? tracking.status === 'completed' || tracking.episodes >= episode.number : null,
+        totalEpisodes: Number.isSafeInteger(node?.num_episodes) ? node.num_episodes : 0,
+        tracking
+    };
 }
 
 async function episodeProgress(episode, token, save = false) {

@@ -255,6 +255,31 @@ test('playback advances only the next episode and leaves the MAL score intact', 
     assert.deepEqual(writes[3], { status: 'completed', num_watched_episodes: '1' });
 });
 
+test('episode details expose the MAL tracking and total episodes', async () => {
+    const mal = loadModule('../utils/mal', {
+        '../models/malConnection': {}, '../config/mysql': {}, './malSettings': {}
+    }, {
+        async fetch(url, options) {
+            assert.equal(options.headers.Authorization, 'Bearer fixture');
+            if (url.pathname === '/v2/anime/22') {
+                assert.equal(url.searchParams.get('fields'), 'num_episodes,my_list_status');
+                return Response.json({ num_episodes: 12, my_list_status: { status: 'watching', num_episodes_watched: 3, score: 8 } });
+            }
+            assert.equal(url.pathname, '/v2/anime/23');
+            return Response.json({ num_episodes: 0 });
+        }
+    });
+    const details = await mal.episodeDetails({ id: 22, title: 'Anime', number: 4 }, 'fixture');
+    assert.deepEqual({ ...details, tracking: details.tracking && { ...details.tracking } }, {
+        id: 22, title: 'Anime', number: 4, watched: false, totalEpisodes: 12,
+        tracking: { status: 'watching', episodes: 3, score: 8 }
+    });
+    const absent = await mal.episodeDetails({ id: 23, title: 'Otro', number: 1 }, 'fixture');
+    assert.deepEqual({ ...absent }, {
+        id: 23, title: 'Otro', number: 1, watched: null, totalEpisodes: 0, tracking: null
+    });
+});
+
 test('remaining episode sort uses all pages and places unknown totals last', async () => {
     const calls = [];
     const entry = (id, total, watched) => ({
