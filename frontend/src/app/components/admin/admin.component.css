@@ -99,6 +99,9 @@ tbody td:last-child, time { white-space: nowrap; }
 }
 .review-title { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
 .review-title small { display: block; color: #aabbd4; margin-top: .15rem; }
+.scan-progress { display: flex; align-items: center; gap: .55rem; margin-top: .45rem; }
+.scan-progress progress { flex: 1 1 12rem; min-width: 0; max-width: 22rem; height: .45rem; accent-color: #a9cbff; }
+.scan-progress span { min-width: 2.8rem; color: #c8d8ee; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .review-issues { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
 .review-issues .role { color: #ffdfad; background: #483820; }
 .review-issues .review-pending { color: #c1d9ff; background: #243957; }

@@ -179,7 +179,12 @@
               <div class="review-title">
                 <strong>{{ kind === 'video' ? 'Vídeo' : 'Música' }}</strong>
                 <small *ngIf="!current[kind].available">Carpeta inaccesible</small>
-                <small *ngIf="current[kind].scanning" role="status">Escaneando…</small>
+                <small *ngIf="current[kind].scanning" role="status">{{ scanLabel(kind, current[kind]) }}</small>
+                <div class="scan-progress" *ngIf="current[kind].scanning">
+                  <progress max="100" [attr.value]="scanPercent(current[kind])"
+                            [attr.aria-label]="scanLabel(kind, current[kind])"></progress>
+                  <span *ngIf="scanPercent(current[kind]) !== null">{{ scanPercent(current[kind]) }} %</span>
+                </div>
                 <small *ngIf="current[kind].failed && current[kind].available">El último escaneo falló</small>
                 <small *ngIf="current[kind].lastScan">Último escaneo: {{ current[kind].lastScan | date:'dd/MM/yyyy HH:mm' }} · {{ current[kind].files }} archivos · {{ current[kind].added }} añadidos</small>
               </div>

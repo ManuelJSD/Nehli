@@ -119,6 +119,7 @@ async function scanDirectory(dirPath, scan) {
         } else if (await isVideo(itemPath, scan)) {
           result.videos.push(await videoEntry(item.name, itemPath));
         }
+        scanner.advance();
       }
     }
   } catch (err) {
@@ -133,6 +134,7 @@ async function scanDirectory(dirPath, scan) {
  */
 async function generateVideoCatalog() {
   console.log(`[Escáner] Iniciando escaneo profundo en: ${videoFolder}`);
+  scanner.setProgress('scanning');
   const catalog = Object.create(null);
   const scan = { probes: new Map(), ffprobeUnavailable: false };
 
@@ -161,10 +163,13 @@ async function generateVideoCatalog() {
             if (titles[entry.name]) result.videos.push(...titles[entry.name].videos);
             titles[entry.name] = result;
           }
-        } else if (entry.isFile() && await isVideo(entryPath, scan)) {
-          const titleName = path.parse(entry.name).name;
-          const title = titles[titleName] ??= { folders: {}, videos: [], thumbnails: [] };
-          title.videos.push(await videoEntry(entry.name, entryPath));
+        } else if (entry.isFile()) {
+          if (await isVideo(entryPath, scan)) {
+            const titleName = path.parse(entry.name).name;
+            const title = titles[titleName] ??= { folders: {}, videos: [], thumbnails: [] };
+            title.videos.push(await videoEntry(entry.name, entryPath));
+          }
+          scanner.advance();
         }
       }
       if (Object.keys(titles).length) catalog[categoryName] = titles;

@@ -110,7 +110,7 @@ export class AdminComponent implements OnInit, OnDestroy {
     this.polling.unsubscribe();
     this.polling = new Subscription();
     if (section === 'biblioteca') {
-      this.polling.add(timer(0, 5000).pipe(exhaustMap(() => this.api.scanStatus().pipe(
+      this.polling.add(timer(0, 2000).pipe(exhaustMap(() => this.api.scanStatus().pipe(
         catchError(() => { this.scanError = 'No se pudo consultar el estado de los escaneos.'; return EMPTY; })
       ))).subscribe(data => { this.scans = data; this.scanError = ''; }));
     }
@@ -145,6 +145,32 @@ export class AdminComponent implements OnInit, OnDestroy {
     if (bytes === null) return 'No disponible';
     if (bytes < 1024 ** 3) return (bytes / 1024 ** 2).toLocaleString('es', { maximumFractionDigits: 1 }) + ' MiB';
     return (bytes / 1024 ** 3).toLocaleString('es', { maximumFractionDigits: 1 }) + ' GiB';
+  }
+
+  scanLabel(kind: 'video' | 'music', status: ScanStatus): string {
+    const progress = status.progress;
+    if (progress?.phase === 'discovering') {
+      return progress.processed
+        ? `Explorando carpetas… ${progress.processed} ${progress.processed === 1 ? 'archivo encontrado' : 'archivos encontrados'}`
+        : 'Explorando carpetas…';
+    }
+    if (progress?.phase === 'reading') {
+      return progress.total
+        ? `Leyendo pistas… ${progress.processed} de ${progress.total}`
+        : 'Leyendo pistas…';
+    }
+    if (kind === 'video') {
+      return progress?.processed
+        ? `Explorando la biblioteca… ${progress.processed} ${progress.processed === 1 ? 'archivo revisado' : 'archivos revisados'}`
+        : 'Explorando la biblioteca…';
+    }
+    return 'Escaneando…';
+  }
+
+  scanPercent(status: ScanStatus): number | null {
+    const progress = status.progress;
+    if (!progress?.total || progress.total <= 0) return null;
+    return Math.min(100, Math.round(progress.processed / progress.total * 100));
   }
 
   get visibleAccounts(): AdminAccount[] {

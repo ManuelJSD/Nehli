@@ -38,6 +38,14 @@ export interface ServerHealth {
   recent: { job: string; url: string; failures: number; message: string }[];
 }
 
+export type ScanPhase = 'discovering' | 'reading' | 'scanning';
+
+export interface ScanProgress {
+  phase: ScanPhase;
+  processed: number;
+  total: number | null;
+}
+
 export interface ScanStatus {
   lastScan: number | null;
   files: number;
@@ -45,6 +53,7 @@ export interface ScanStatus {
   failed: boolean;
   available: boolean;
   scanning: boolean;
+  progress: ScanProgress | null;
 }
 
 @Injectable({ providedIn: 'root' })

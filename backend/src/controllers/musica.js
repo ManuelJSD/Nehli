@@ -105,7 +105,7 @@ async function localFile(filename) {
     }
 }
 
-async function inventory(directory, files, art) {
+async function inventory(directory, files, art, onTrack) {
     let entries;
     try { entries = await fs.readdir(directory, { withFileTypes: true }); }
     catch (error) { if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return; throw error; }
@@ -114,10 +114,13 @@ async function inventory(directory, files, art) {
         if (entry.name.startsWith('.')) continue;
         const filename = path.join(directory, entry.name);
         if (entry.isDirectory()) {
-            await inventory(filename, files, art);
+            await inventory(filename, files, art, onTrack);
         } else if (entry.isFile()) {
             const { ext, name } = path.parse(entry.name);
-            if (containers.has(ext.toLowerCase())) files.push(filename);
+            if (containers.has(ext.toLowerCase())) {
+                files.push(filename);
+                onTrack?.();
+            }
             if (artTypes.has(ext.toLowerCase()) && /^(cover|folder|front|portada)$/i.test(name)) {
                 const previous = art.get(directory);
                 if (!previous || entry.name.toLowerCase().startsWith('cover.')) art.set(directory, filename);
@@ -192,7 +195,9 @@ async function movedTrackIds(source, target, directory) {
 async function scan() {
     const files = [];
     const art = new Map();
-    await inventory(root, files, art);
+    scanner.setProgress('discovering');
+    await inventory(root, files, art, () => scanner.advance());
+    scanner.setProgress('reading', 0, files.length);
     const tracks = new Map();
     const albums = new Map();
 
@@ -209,6 +214,7 @@ async function scan() {
             }
             album.trackRows.push(row);
         }
+        scanner.setProgress('reading', Math.min(start + 2, files.length), files.length);
     }
 
     const ordered = [...albums.values()].sort((a, b) => collator.compare(a.artist, b.artist) || collator.compare(a.title, b.title));
