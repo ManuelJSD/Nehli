@@ -14,6 +14,32 @@ button:disabled, select:disabled, input:disabled { opacity: .6; }
 .jobs li div { display: grid; min-width: 0; gap: .15rem; overflow-wrap: anywhere; }
 progress { accent-color: #a9cbff; width: min(100%, 12rem); }
 .queue-notice { color: #ffda9d; }
+.order-trigger svg { width: 1.1rem; height: 1.1rem; }
+button.order-trigger:not(:disabled) {
+  display: inline-flex; align-items: center; gap: .4rem; min-height: 2rem;
+  padding: .3rem .65rem; border: 1px solid #405470; border-radius: .6rem;
+  background: transparent; color: #bcd4f5; font-size: .82rem; font-weight: 600;
+}
+button.order-trigger:hover:not(:disabled), button.order-trigger[aria-expanded="true"] {
+  background: #223751; border-color: #668bb9; color: #eef4ff;
+}
+.order-panel {
+  flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: end; gap: .75rem 1.5rem;
+  padding: .8rem 1rem; border: 1px solid #354d6b; border-radius: .7rem;
+  background: linear-gradient(115deg, #1a2c44, #15243a);
+}
+.jobs li .order-panel-group { display: grid; gap: .4rem; }
+.order-label { color: #a9bfdc; font-size: .72rem; font-weight: 650; letter-spacing: .035em; }
+.jobs li .order-buttons, .jobs li .priority-switch { display: flex; gap: .25rem; align-items: center; }
+.order-panel button:not(:disabled) {
+  min-height: 2rem; padding: .3rem .65rem; border: 1px solid #405975;
+  border-radius: .45rem; background: #20344e; color: #dceaff; font-size: .82rem;
+}
+.order-panel button:hover:not(:disabled) { background: #304b6a; }
+.priority-switch { padding: .2rem; border: 1px solid #354b68; border-radius: .55rem; background: #111f32; }
+.priority-switch button:not(:disabled) { border-color: transparent; background: transparent; color: #b8cce5; }
+.priority-switch button.selected:not(:disabled) { background: #335783; color: #f2f7ff; border-color: #5279a9; }
+.order-panel button:focus-visible, .order-trigger:focus-visible { outline: 2px solid #a9cbff; outline-offset: 2px; }
 .queue-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .75rem; }
 .jobs li .job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
 button.secondary:not(:disabled), button.cancel:not(:disabled) { background: #17273e; color: inherit; }

@@ -28,6 +28,13 @@ router.get('/', admin, async (_req, res, next) => {
     catch (error) { next(error); }
 });
 router.get('/location', admin, (_req, res) => res.json(queue.storageLocation()));
+router.put('/:id/order', admin, (req, res, next) => {
+    try { queue.updateOrder(req.params.id, req.body); res.sendStatus(204); }
+    catch (error) {
+        if (error.status) return res.status(error.status).json({ message: error.message });
+        next(error);
+    }
+});
 router.put('/location', admin, (req, res, next) => {
     try { res.json(queue.changeLocation(req.body?.directory)); }
     catch (error) {

@@ -4,6 +4,7 @@ import { environments } from 'src/environments/environments';
 import { LoginService } from './login.service';
 
 export type PreparationState = 'queued' | 'running' | 'paused' | 'ready' | 'failed' | 'cancelled';
+export type PreparationPriority = 'high' | 'normal' | 'low';
 export interface PreparationJob {
   id: string;
   category: string;
@@ -13,6 +14,8 @@ export interface PreparationJob {
   progress: number;
   failureReason?: string;
   canRemoveCopy?: boolean;
+  priority?: PreparationPriority;
+  queuePosition?: number;
 }
 export interface OpeningJob {
   id: string;
@@ -67,6 +70,9 @@ export class VideoPreparationService {
   }
   cancel(id?: string) {
     return this.http.delete<{ cancelled: number }>(id ? this.url + '/' + encodeURIComponent(id) : this.url);
+  }
+  updateOrder(id: string, change: { direction: 'up' | 'down' } | { priority: PreparationPriority }) {
+    return this.http.put<void>(this.url + '/' + encodeURIComponent(id) + '/order', change);
   }
   location() { return this.http.get<PreparationLocation>(this.url + '/location'); }
   saveLocation(directory: string) { return this.http.put<PreparationLocation>(this.url + '/location', { directory }); }

@@ -256,8 +256,48 @@ function enqueueNext(entry) {
     return enqueue([{ ...entry, automatic: true }]);
 }
 
-function nextQueued() {
-    return jobs.find(job => job.state === 'queued' && !job.automatic) || jobs.find(job => job.state === 'queued');
+const priorityRank = { high: 2, normal: 1, low: 0 };
+function priorityOf(job) {
+    return Object.hasOwn(priorityRank, job.priority) ? job.priority : job.automatic ? 'low' : 'normal';
+}
+function orderedQueue() {
+    return jobs.filter(job => job.state === 'queued')
+        .sort((a, b) => priorityRank[priorityOf(b)] - priorityRank[priorityOf(a)]);
+}
+function nextQueued() { return orderedQueue()[0]; }
+
+function updateOrder(id, change) {
+    const fail = (status, message) => Object.assign(new Error(message), { status });
+    const { direction, priority } = change || {};
+    if ((direction === undefined) === (priority === undefined) ||
+        (direction !== undefined && !['up', 'down'].includes(direction)) ||
+        (priority !== undefined && (typeof priority !== 'string' || !Object.hasOwn(priorityRank, priority)))) {
+        throw fail(400, 'Indica una dirección o prioridad válida.');
+    }
+    const ordered = orderedQueue();
+    const index = ordered.findIndex(job => job.id === id);
+    if (index < 0) throw fail(409, 'El vídeo ya no está pendiente en la cola.');
+    const job = ordered[index];
+    let updated;
+    let neighbor;
+    if (direction) {
+        neighbor = ordered[index + (direction === 'up' ? -1 : 1)];
+        if (!neighbor) return;
+        updated = { ...job, priority: priorityOf(neighbor) };
+    } else {
+        if (priorityOf(job) === priority) return;
+        updated = { ...job, priority };
+    }
+    const previous = jobs;
+    jobs = jobs.filter(item => item !== job);
+    if (neighbor) {
+        jobs.splice(jobs.indexOf(neighbor) + (direction === 'down' ? 1 : 0), 0, updated);
+    } else {
+        jobs.push(updated);
+    }
+    try { persist(); }
+    catch (error) { jobs = previous; throw error; }
+    storageBlockedJob = undefined;
 }
 
 function retry(id) {
@@ -289,10 +329,12 @@ async function state() {
     const requiredBytes = (next && storageBlockedJob?.id === next.id)
         ? storageBlockedJob.requiredBytes : minimumFreeBytes;
     const storagePause = space === null ? 'unavailable' : space < requiredBytes ? 'low' : null;
+    const positions = new Map(orderedQueue().map((job, index) => [job.id, index]));
     return { pausedForPlayback: blocked(), storage: {
         freeBytes: space, requiredBytes, pause: storagePause, preparedBytes: usage?.bytes ?? null, preparedCount: usage?.count ?? null
     }, jobs: jobs.map(({ path: _path, copy, ...job }) => ({
-        ...job, canRemoveCopy: job.state === 'ready' && copy !== false
+        ...job, ...(job.state === 'queued' ? { priority: priorityOf(job), queuePosition: positions.get(job.id) } : {}),
+        canRemoveCopy: job.state === 'ready' && copy !== false
     })) };
 }
 
@@ -587,4 +629,4 @@ function start(resolveVideo) {
     }
 }
 
-module.exports = { enqueue, enqueueVideos, enqueueNext, setAutoNext, retry, cancel, state, prepared, playback, start, removeCopy, clearHistory, copies, currentCopy, replacement, storageLocation, changeLocation, watchedCopies, cleanWatched, blocked };
+module.exports = { enqueue, enqueueVideos, enqueueNext, setAutoNext, retry, cancel, state, prepared, playback, start, removeCopy, clearHistory, copies, currentCopy, replacement, storageLocation, changeLocation, watchedCopies, cleanWatched, blocked, updateOrder };

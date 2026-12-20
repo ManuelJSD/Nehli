@@ -19,6 +19,26 @@ function loadQueue(dependencies, globals = {}) {
     return module.exports;
 }
 
+test('queued jobs can be moved and reprioritized across restarts', async t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nehli-order-test-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const boot = () => loadQueue({ './metadataCache': { playbackBusy: () => false } }, { process: { platform: process.platform, env: {
+        VIDEO_PREPARATION_FOLDER: root, VIDEO_PREPARATION_SETTINGS_FILE: path.join(root, 'settings.json')
+    } } });
+    const queue = boot();
+    queue.enqueue([{ path: 'a' }, { path: 'b' }, { path: 'c', automatic: true }]);
+    const ordered = async instance => (await instance.state()).jobs.filter(job => job.state === 'queued')
+        .sort((a, b) => a.queuePosition - b.queuePosition);
+    const [a, b, c] = await ordered(queue);
+    queue.updateOrder(c.id, { priority: 'high' });
+    assert.deepEqual(Array.from(await ordered(queue), job => job.id), [c.id, a.id, b.id]);
+    queue.updateOrder(b.id, { direction: 'up' });
+    const restored = await ordered(boot());
+    assert.deepEqual(Array.from(restored, job => job.id), [c.id, b.id, a.id]);
+    assert.equal(restored[0].priority, 'high');
+    assert.throws(() => queue.updateOrder(a.id, { priority: 'invalid' }), /válida/);
+});
+
 test('disk reserve pauses jobs and resumes after the volume is available', async () => {
     const GiB = 1024 ** 3;
     let free = 2 * GiB;

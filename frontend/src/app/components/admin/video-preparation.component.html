@@ -113,6 +113,15 @@
                 <progress [value]="job.progress" max="100" [attr.aria-label]="'Preparación de ' + job.name"></progress>
               }
             </div>
+            @if (job.state === 'queued') {
+              <button type="button" class="order-trigger" [attr.aria-expanded]="expandedOrderId === job.id"
+                      [attr.aria-controls]="expandedOrderId === job.id ? 'order-' + job.id : null"
+                      [attr.aria-label]="'Ordenar ' + job.name"
+                      (click)="expandedOrderId = expandedOrderId === job.id ? undefined : job.id">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14M3 10h10M3 15h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+                Ordenar
+              </button>
+            }
             @if (canCancel(job)) {
               <button type="button" class="cancel" [disabled]="saving || cancelling" [attr.aria-label]="'Cancelar ' + job.name" (click)="cancel(job.id)">Cancelar</button>
             }
@@ -126,6 +135,30 @@
               <button type="button" class="secondary" [disabled]="saving || cancelling" [attr.aria-label]="'Reintentar ' + job.name" (click)="retry(job)">Reintentar</button>
             }
           </div>
+          @if (job.state === 'queued' && expandedOrderId === job.id) {
+            <section class="order-panel" [id]="'order-' + job.id" [attr.aria-label]="'Orden de ' + job.name">
+              <div class="order-panel-group">
+                <span class="order-label">Posición en la cola</span>
+                <div class="order-buttons">
+                  <button type="button" [disabled]="orderBusy || job.queuePosition === 0" (click)="updateOrder(job, { direction: 'up' })">
+                    <i class="pi pi-arrow-up" aria-hidden="true"></i> Subir
+                  </button>
+                  <button type="button" [disabled]="orderBusy || job.queuePosition === queuedCount - 1" (click)="updateOrder(job, { direction: 'down' })">
+                    <i class="pi pi-arrow-down" aria-hidden="true"></i> Bajar
+                  </button>
+                </div>
+              </div>
+              <div class="order-panel-group">
+                <span class="order-label">Prioridad</span>
+                <div class="priority-switch" role="group" [attr.aria-label]="'Prioridad de ' + job.name">
+                  @for (option of priorityOptions; track option.value) {
+                    <button type="button" [class.selected]="job.priority === option.value" [attr.aria-pressed]="job.priority === option.value"
+                            [disabled]="orderBusy" (click)="updateOrder(job, { priority: option.value })">{{ option.label }}</button>
+                  }
+                </div>
+              </div>
+            </section>
+          }
           @if (job.state === 'failed' && expandedFailureId === job.id) {
             <p class="failure-reason" [id]="'failure-' + job.id" aria-live="polite">
               {{ job.failureReason || 'Este fallo se registró sin detalles. Reintenta el vídeo para obtener un diagnóstico si vuelve a fallar.' }}

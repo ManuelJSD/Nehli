@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, OnDestroy, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { catchError, EMPTY, exhaustMap, finalize, Subscription, timer } from 'rxjs';
+import { catchError, EMPTY, exhaustMap, finalize, Subscription, switchMap, timer } from 'rxjs';
 import { videoFiles } from '../../interfaces/catalog-navigation';
 import { Video } from '../../interfaces/video.interface';
 import { VideoService } from '../../services/video.service';
-import { OpeningJob, OpeningSeason, PreparationJob, PreparationState, PreparationStorage, PreparedVideoCopy, ReplacementCheck, PreparationLocation, WatchedCopyPreview, VideoPreparationService } from '../../services/video-preparation.service';
+import { OpeningJob, OpeningSeason, PreparationJob, PreparationPriority, PreparationState, PreparationStorage, PreparedVideoCopy, ReplacementCheck, PreparationLocation, WatchedCopyPreview, VideoPreparationService } from '../../services/video-preparation.service';
 
 @Component({
   selector: 'app-video-preparation',
@@ -40,6 +40,11 @@ export class VideoPreparationComponent implements OnDestroy {
   loading = false;
   saving = false;
   cancelling = false;
+  orderBusy = false;
+  expandedOrderId?: string;
+  readonly priorityOptions: { value: PreparationPriority; label: string }[] = [
+    { value: 'high', label: 'Alta' }, { value: 'normal', label: 'Normal' }, { value: 'low', label: 'Baja' }
+  ];
   confirmCancelAll = false;
   confirmRemoveCopyId?: string;
   replacementId?: string;
@@ -70,7 +75,12 @@ export class VideoPreparationComponent implements OnDestroy {
 
   get hasPendingJobs(): boolean { return this.jobs.some(job => this.canCancel(job)); }
   get hasFailedJobs(): boolean { return this.jobs.some(job => job.state === 'failed'); }
-  get queueJobs(): PreparationJob[] { return this.jobs.filter(job => !job.canRemoveCopy); }
+  get queueJobs(): PreparationJob[] {
+    const rank = (job: PreparationJob) => job.state === 'running' || job.state === 'paused' ? 0 : job.state === 'queued' ? 1 : 2;
+    return this.jobs.filter(job => !job.canRemoveCopy)
+      .sort((a, b) => rank(a) - rank(b) || (a.queuePosition ?? 0) - (b.queuePosition ?? 0));
+  }
+  get queuedCount(): number { return this.jobs.filter(job => job.state === 'queued').length; }
   get hasHistory(): boolean { return this.queueJobs.some(job => !this.canCancel(job)); }
   get copyGroups() {
     const groups = new Map<string, PreparedVideoCopy[]>();
@@ -93,6 +103,18 @@ export class VideoPreparationComponent implements OnDestroy {
     return job.state === 'queued' || job.state === 'running' || job.state === 'paused';
   }
 
+  updateOrder(job: PreparationJob, change: { direction: 'up' | 'down' } | { priority: PreparationPriority }): void {
+    if (job.state !== 'queued' || this.orderBusy) return;
+    this.orderBusy = true;
+    this.error = '';
+    this.requests.add(this.preparation.updateOrder(job.id, change).pipe(
+      switchMap(() => this.preparation.status()), finalize(() => this.orderBusy = false)
+    ).subscribe({
+      next: result => { this.jobs = result.jobs; },
+      error: response => { this.error = response.error?.message || 'No se pudo actualizar la cola.'; }
+    }));
+  }
+
   toggle(open: boolean): void {
     this.polling?.unsubscribe();
     if (!open) {
@@ -102,6 +124,7 @@ export class VideoPreparationComponent implements OnDestroy {
       this.replacementId = undefined;
       this.replacement = undefined;
       this.expandedFailureId = undefined;
+      this.expandedOrderId = undefined;
       return;
     }
     if (!this.categories.length && !this.loading) this.loadCatalog();
