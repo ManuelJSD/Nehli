@@ -7,6 +7,7 @@ import { PlaybackFocusService } from '../../services/playback-focus.service';
 import { isYoutubeTrack, MusicPlayerService, MusicQueue, YoutubeQueueTrack } from '../../services/music-player.service';
 import { MusicTrack } from '../../services/music.service';
 import { PlaybackFailureGuard } from './playback-failure-guard';
+import { MusicMediaSession } from './music-media-session';
 import { loadYoutubePlayer, YoutubePlayer } from './youtube-player';
 
 @Component({
@@ -28,6 +29,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   private youtubeTimer?: ReturnType<typeof setInterval>;
   private resumePosition?: number;
   private readonly failures = new PlaybackFailureGuard();
+  private readonly mediaSession = new MusicMediaSession(typeof navigator !== 'undefined' ? navigator.mediaSession : undefined);
   private stallTimer?: ReturnType<typeof setTimeout>;
   private failedPlayback = false;
   skipNotice = '';
@@ -52,6 +54,13 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   constructor(public player: MusicPlayerService, public music: MusicService) {}
 
   ngAfterViewInit(): void {
+    this.mediaSession.bind({
+      play: () => { if (this.localTrack && this.audio.nativeElement.paused) { this.localPlayRequested = true; this.playAudio(); } },
+      pause: () => { if (this.localTrack) { this.localPlayRequested = false; this.audio.nativeElement.pause(); } },
+      next: () => { if (this.localTrack) this.player.skip(1); },
+      previous: () => { if (this.localTrack) this.player.skip(-1); },
+      seek: time => { if (this.localTrack && Number.isFinite(time)) this.seek(String(time)); }
+    });
     const savedVolume = this.player.readVolume();
     this.volume = savedVolume.volume;
     this.muted = savedVolume.muted;
@@ -76,6 +85,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       this.error = '';
       this.artworkFailed = false;
       this.clearYoutube();
+      this.mediaSession.clear();
       if (!selected) {
         this.showQueue = false;
         this.resetAudio();
@@ -173,6 +183,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.failures.reset();
     this.error = '';
     this.syncAudio();
+    this.updateMediaSession(true);
     if (this.localTrack && this.playing) {
       this.playbackTitle.show('music', this.localTrack.title);
       this.playbackFocus.notifyStarted('music');
@@ -199,7 +210,16 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   @HostListener('document:visibilitychange')
   savePositionWhenHidden(): void {
-    if (document.visibilityState === 'hidden') this.savePosition();
+    if (document.visibilityState === 'hidden') {
+      this.clearStall();
+      this.savePosition();
+      return;
+    }
+    if (!this.localTrack || !this.localPlayRequested || !this.selected) return;
+    const audio = this.audio.nativeElement;
+    if (audio.ended) this.onLocalEnded();
+    else if (audio.paused) this.playAudio();
+    else if (audio.readyState < 3) this.watchStall(this.selected.playbackId);
   }
 
   seek(value: string): void {
@@ -265,6 +285,13 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     if (!this.localTrack) return;
     if (!this.localPlayRequested) this.clearStall();
     this.syncAudio(true);
+    if (!document.hidden || !this.localPlayRequested) this.updateMediaSession(false);
+  }
+
+  private updateMediaSession(playing: boolean): void {
+    const track = this.localTrack;
+    this.mediaSession.update(track ? { title: track.title, artist: track.artist,
+      artwork: track.artworkId ? this.music.artwork(track.artworkId) : undefined } : undefined, playing);
   }
 
   retryPlayback(): void {
@@ -279,9 +306,11 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private watchStall(id: number): void {
+    if (document.visibilityState === 'hidden') return;
     if (this.stallTimer !== undefined) return;
     this.stallTimer = setTimeout(() => this.zone.run(() => {
       this.stallTimer = undefined;
+      if (document.visibilityState === 'hidden') return;
       if (this.selected?.playbackId !== id) return;
       this.failTrack(id, this.youtubeTrack ? 'YouTube' : 'Biblioteca', this.track?.title || '');
     }), 25000);
@@ -317,6 +346,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       if (this.selected?.playbackId !== id || error.name === 'AbortError') return;
       if (error.name === 'NotAllowedError') {
         this.clearStall();
+        if (document.hidden && this.localPlayRequested) return;
         this.localPlayRequested = false;
         this.error = 'Pulsa Reproducir para continuar.';
         return;
@@ -328,6 +358,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.clearStall();
+    this.mediaSession.dispose();
     this.playbackTitle.clear('music');
     this.savePosition();
     this.restoreRequest?.unsubscribe();
@@ -340,6 +371,8 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   onLocalEnded(): void {
     if (!this.localTrack) return;
     this.syncAudio();
+    this.localPlayRequested = false;
+    this.updateMediaSession(false);
     this.player.finish();
   }
 
