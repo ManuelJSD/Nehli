@@ -8,6 +8,7 @@ const segmentCache = require('../utils/segmentCache');
 const metadataCache = require('../utils/metadataCache');
 const { normalizeAssEscapes } = require('../utils/subtitleText');
 const preparation = require('../utils/videoPreparation');
+const { mp4Keyframes } = require('../utils/mp4Keyframes');
 const { openingFor } = require('../utils/openingAnalysis');
 const { duringVideoConversion } = require('../utils/serverHealth');
 const { canAccessCategory } = require('../utils/accessPolicy');
@@ -474,10 +475,12 @@ function remuxPlan(file, media, prepared = false) {
 
     // Use full keyframe boundaries. Cutting stream copy at an arbitrary time can repeat
     // the previous GOP and shift both subtitles and seeking.
-    media.remuxPlan ??= runMediaTool('ffprobe', [
+    media.remuxPlan ??= (prepared && container.split(',').includes('mp4') && Math.abs(startTime) < 0.001
+        ? mp4Keyframes(file.filename).then(times => Buffer.from((times || []).map(time => time.toFixed(6) + ',K_').join('\n')))
+        : runMediaTool('ffprobe', [
         '-v', 'error', '-protocol_whitelist', 'file', '-select_streams', String(video.index),
         '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', file.filename
-    ], { timeout: 4000 }).then(output => {
+    ], { timeout: 4000 })).then(output => {
         const starts = [0];
         let first;
         for (const line of output.toString('utf8').split('\n')) {
