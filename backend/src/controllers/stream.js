@@ -8,8 +8,9 @@ const segmentCache = require('../utils/segmentCache');
 const metadataCache = require('../utils/metadataCache');
 const { normalizeAssEscapes } = require('../utils/subtitleText');
 const preparation = require('../utils/videoPreparation');
+const { preparationVideoEncoders } = require('../utils/videoEncoding');
 const { mp4Keyframes } = require('../utils/mp4Keyframes');
-const { openingFor } = require('../utils/openingAnalysis');
+const { markersFor } = require('../utils/openingAnalysis');
 const { duringVideoConversion } = require('../utils/serverHealth');
 const { canAccessCategory } = require('../utils/accessPolicy');
 
@@ -331,8 +332,8 @@ const getVideoMetadata = mediaHandler(async (req, res, file, { audios, subtitles
         if (error.code !== 'ENOENT') throw error;
     });
     const tracks = sidecar?.isFile() ? [...subtitles, externalSubtitleTrack(subtitles.length)] : subtitles;
-    const opening = await openingFor(file).catch(() => undefined);
-    res.json({ audios, subtitles: tracks, directPlay: directPlay || (Boolean(prepared) && audios.length <= 1), duration, chapters, qualities, opening });
+    const { opening, ending } = await markersFor(file).catch(() => ({}));
+    res.json({ audios, subtitles: tracks, directPlay: directPlay || (Boolean(prepared) && audios.length <= 1), prepared: Boolean(prepared), duration, chapters, qualities, opening, ending });
 });
 
 function isCompatibleVideo(video) {
@@ -348,12 +349,12 @@ async function preparationInput(encodedPath) {
     const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-progress', 'pipe:1',
         '-threads', '1', '-protocol_whitelist', 'file', '-i', file.filename,
         '-map', '0:' + media.video.index, '-map', '0:a?'];
-    const videoArgs = copyVideo ? ['-c:v', 'copy'] : [
-        '-filter_threads', '1',
-        '-vf', "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-        '-c:v', 'libx264', '-threads:v', '2', '-preset', 'ultrafast', '-crf', '22', '-bf', '0',
-        '-force_key_frames', 'expr:gte(t,n_forced*2)', '-pix_fmt', 'yuv420p'];
-    return { file, media, args: args.concat(videoArgs, '-c:a', 'aac', '-ac', '2', '-b:a', '128k', '-movflags', '+faststart') };
+    const encoders = preparationVideoEncoders(copyVideo);
+    const audio = ['-c:a', 'aac', '-ac', '2', '-b:a', '128k', '-movflags', '+faststart'];
+    return {
+        file, media, args: args.concat(encoders.cpu, audio),
+        hardwareArgs: encoders.hardware ? args.concat(encoders.hardware, audio) : undefined
+    };
 }
 
 const getVideoDuration = mediaHandler((req, res, file, { duration }) => res.json({ duration }));
@@ -576,7 +577,7 @@ const getSegment = mediaHandler(async (req, res, file, media) => {
     if (!cut) throw httpError(404, 'Segmento no encontrado');
 
     const { start, duration } = cut;
-    const key = JSON.stringify([file.filename, file.version, tracks.audio?.index, tracks.subtitle?.index, start, duration,
+    const key = JSON.stringify([...(req.query.prepared && req.query.remux ? ['prepared-idr-v1'] : []), file.filename, file.version, tracks.audio?.index, tracks.subtitle?.index, start, duration,
         req.query.remux !== undefined, ...(quality === standardQuality ? [] : [req.query.quality])]);
     const started = performance.now();
     let mode;

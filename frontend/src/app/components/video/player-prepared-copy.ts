@@ -1,8 +1,11 @@
 import { Subscription } from 'rxjs';
 import type { VideoPreparationService } from '../../services/video-preparation.service';
 
+export type PreparedCopyStatus = 'idle' | 'checking' | 'available' | 'unavailable' | 'error';
+
 export class PlayerPreparedCopy {
   id?: string;
+  status: PreparedCopyStatus = 'idle';
   confirmRemoval = false;
   busy = false;
   message = '';
@@ -15,13 +18,22 @@ export class PlayerPreparedCopy {
     this.dispose();
     this.path = path;
     this.id = undefined;
+    this.status = 'idle';
     this.confirmRemoval = false;
     this.message = '';
     if (!path) return;
 
+    this.status = 'checking';
     this.lookup = this.service.currentCopy(path).subscribe({
-      next: copy => { this.id = copy.available ? copy.id : undefined; },
-      error: () => {}
+      next: copy => {
+        const available = copy.available && Boolean(copy.id);
+        this.id = available ? copy.id : undefined;
+        this.status = available ? 'available' : 'unavailable';
+      },
+      error: () => {
+        this.id = undefined;
+        this.status = 'error';
+      }
     });
   }
 
@@ -41,6 +53,7 @@ export class PlayerPreparedCopy {
         if (this.path !== path) return;
         this.lookup?.unsubscribe();
         this.id = undefined;
+        this.status = 'unavailable';
         this.confirmRemoval = false;
         this.message = 'Copia preparada eliminada. El original se conserva.';
       },

@@ -36,15 +36,15 @@ function consider(start, end, offset, best, fingerprint) {
     return { start, end, length, offset };
 }
 
-function consensus(matches) {
+function consensus(matches, offsetSeconds = 0) {
     for (const first of matches) {
         const second = matches.find(other => other !== first &&
             Math.abs(first.start - other.start) * frameSeconds <= 5 &&
             Math.abs(first.end - other.end) * frameSeconds <= 5);
         if (!second) continue;
         // Use the shared interior so a boundary error cannot skip extra dialogue.
-        const start = Math.max(first.start, second.start) * frameSeconds;
-        const end = Math.min(first.end, second.end) * frameSeconds;
+        const start = offsetSeconds + Math.max(first.start, second.start) * frameSeconds;
+        const end = offsetSeconds + Math.min(first.end, second.end) * frameSeconds;
         if (end - start >= 20) return { start: Math.round(start * 10) / 10, end: Math.round(end * 10) / 10 };
     }
 }

@@ -55,6 +55,26 @@ describe('VideoComponent', () => {
     expect(section.textContent).toContain('El original se conserva.');
   });
 
+  it('shows whether the prepared copy exists and is being loaded', () => {
+    spyOn(TestBed.inject(LoginService), 'isAdmin').and.returnValue(true);
+    const http = TestBed.inject(HttpTestingController);
+    component.preparedCopy.load('Series/Serie/S01E01.mp4');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-label="Copia preparada"]').textContent)
+      .toContain('Comprobando si el vídeo tiene copia preparada');
+    http.expectOne(req => req.method === 'GET' && req.url.endsWith('/preparation/current-copy'))
+      .flush({ available: true, id: 'ready-copy' });
+    component.loadingVideo = true;
+    (component as unknown as { metadata: { prepared: boolean } }).metadata = { prepared: true };
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-label="Copia preparada"]').textContent)
+      .toContain('Cargando la copia preparada');
+    component.loadingVideo = false;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[aria-label="Copia preparada"]').textContent)
+      .toContain('se está usando en la reproducción');
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
   });

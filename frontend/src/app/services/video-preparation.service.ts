@@ -17,16 +17,20 @@ export interface PreparationJob {
   priority?: PreparationPriority;
   queuePosition?: number;
 }
+export type MarkerKind = 'opening' | 'ending' | 'both';
 export interface OpeningJob {
   id: string;
   title: string;
   season: string;
+  kind?: MarkerKind;
   state: PreparationState;
   phase: 'fingerprinting' | 'matching';
   processed: number;
   total: number;
   failed: number;
   detected: number;
+  openingsDetected?: number;
+  endingsDetected?: number;
   message?: string;
 }
 export interface OpeningSeason { id: string; count: number; }
@@ -57,11 +61,23 @@ export class VideoPreparationService {
   private readonly url = environments.baseURL + '/api/preparation';
 
   status() { return this.http.get<{ pausedForPlayback: boolean; storage?: PreparationStorage; jobs: PreparationJob[]; openingJobs: OpeningJob[] }>(this.url); }
+  markerSeasons(category: string, title: string) {
+    return this.http.get<OpeningSeason[]>(this.url + '/analysis/seasons', { params: { category, title } });
+  }
   openingSeasons(category: string, title: string) {
     return this.http.get<OpeningSeason[]>(this.url + '/openings/seasons', { params: { category, title } });
   }
+  analyzeMarkers(category: string, title: string, season: string, kind: MarkerKind) {
+    return this.http.post<void>(this.url + '/analysis', { category, title, season, kind });
+  }
   analyzeOpening(category: string, title: string, season: string) {
-    return this.http.post<void>(this.url + '/openings', { category, title, season });
+    return this.analyzeMarkers(category, title, season, 'opening');
+  }
+  analyzeEnding(category: string, title: string, season: string) {
+    return this.analyzeMarkers(category, title, season, 'ending');
+  }
+  analyzeOpeningAndEnding(category: string, title: string, season: string) {
+    return this.analyzeMarkers(category, title, season, 'both');
   }
   copies() { return this.http.get<PreparedVideoCopy[]>(this.url + '/copies'); }
   clearHistory() { return this.http.delete<{ removed: number }>(this.url + '/history'); }
@@ -82,7 +98,7 @@ export class VideoPreparationService {
   }
   watchedCopies() { return this.http.get<WatchedCopyPreview>(this.url + '/copies/watched'); }
   removeWatchedCopies(ids: string[]) {
-    return this.http.post<{ removed: number; bytes: number; remaining: number }>(this.url + '/copies/watched', { confirmed: true, ids });
+    return this.http.post<{ removed: number; bytes: number; remaining: number; reasons?: Record<string, number> }>(this.url + '/copies/watched', { confirmed: true, ids });
   }
   currentCopy(path: string) { return this.http.get<{ available: boolean; id?: string }>(this.url + '/current-copy', { params: { path } }); }
   checkReplacement(id: string) { return this.http.get<ReplacementCheck>(this.url + '/copies/' + encodeURIComponent(id) + '/replacement'); }

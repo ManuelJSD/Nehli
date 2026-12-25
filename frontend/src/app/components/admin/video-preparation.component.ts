@@ -4,7 +4,7 @@ import { catchError, EMPTY, exhaustMap, finalize, Subscription, switchMap, timer
 import { videoFiles } from '../../interfaces/catalog-navigation';
 import { Video } from '../../interfaces/video.interface';
 import { VideoService } from '../../services/video.service';
-import { OpeningJob, OpeningSeason, PreparationJob, PreparationPriority, PreparationState, PreparationStorage, PreparedVideoCopy, ReplacementCheck, PreparationLocation, WatchedCopyPreview, VideoPreparationService } from '../../services/video-preparation.service';
+import { MarkerKind, OpeningJob, OpeningSeason, PreparationJob, PreparationPriority, PreparationState, PreparationStorage, PreparedVideoCopy, ReplacementCheck, PreparationLocation, WatchedCopyPreview, VideoPreparationService } from '../../services/video-preparation.service';
 
 @Component({
   selector: 'app-video-preparation',
@@ -148,7 +148,7 @@ export class VideoPreparationComponent implements OnDestroy {
     this.openingSeasons = [];
     this.openingSeason = this.openingMessage = this.openingError = '';
     if (!this.category || !this.title) return;
-    this.openingRequest = this.preparation.openingSeasons(this.category, this.title).subscribe({
+    this.openingRequest = this.preparation.markerSeasons(this.category, this.title).subscribe({
       next: seasons => {
         this.openingSeasons = seasons;
         const eligible = seasons.filter(season => season.count >= 3 && season.count <= 200);
@@ -163,15 +163,38 @@ export class VideoPreparationComponent implements OnDestroy {
     return season === 'unclassified' ? 'Episodios sin temporada identificada' : 'Temporada ' + season;
   }
 
-  analyzeOpening(): void {
+  analysisName(kind?: MarkerKind): string {
+    if (kind === 'ending') return 'Ending';
+    if (kind === 'both') return 'Opening y ending';
+    return 'Opening';
+  }
+
+  analysisReady(job: OpeningJob): string {
+    if (job.kind === 'both') {
+      return `${job.openingsDetected ?? 0}/${job.total} con opening · ${job.endingsDetected ?? 0}/${job.total} con ending`;
+    }
+    const kind = job.kind === 'ending' ? 'ending' : 'opening';
+    const detected = kind === 'ending' ? job.endingsDetected ?? job.detected : job.openingsDetected ?? job.detected;
+    return `${detected}/${job.total} con ${kind} detectado`;
+  }
+
+  analyzeOpening(): void { this.analyzeMarkers('opening'); }
+  analyzeEnding(): void { this.analyzeMarkers('ending'); }
+  analyzeOpeningAndEnding(): void { this.analyzeMarkers('both'); }
+
+  private analyzeMarkers(kind: MarkerKind): void {
     if (!this.openingSeason || !this.title || this.openingBusy) return;
     this.openingBusy = true;
     this.openingMessage = this.openingError = '';
-    this.requests.add(this.preparation.analyzeOpening(this.category, this.title, this.openingSeason)
-      .pipe(finalize(() => this.openingBusy = false)).subscribe({
-        next: () => { this.openingMessage = 'Temporada añadida a la cola de análisis.'; },
-        error: response => { this.openingError = response.error?.message || 'No se pudo iniciar el análisis.'; }
-      }));
+    const request$ = kind === 'ending'
+      ? this.preparation.analyzeEnding(this.category, this.title, this.openingSeason)
+      : kind === 'both'
+        ? this.preparation.analyzeOpeningAndEnding(this.category, this.title, this.openingSeason)
+        : this.preparation.analyzeOpening(this.category, this.title, this.openingSeason);
+    this.requests.add(request$.pipe(finalize(() => this.openingBusy = false)).subscribe({
+      next: () => { this.openingMessage = 'Temporada añadida a la cola de análisis.'; },
+      error: response => { this.openingError = response.error?.message || 'No se pudo iniciar el análisis.'; }
+    }));
   }
 
   toggleCopies(open: boolean): void {
@@ -316,6 +339,11 @@ export class VideoPreparationComponent implements OnDestroy {
         this.watchedPreview = undefined;
         this.watchedMessage = 'Copias eliminadas: ' + result.removed + ' · Espacio recuperado: ' + this.formatBytes(result.bytes) +
           (result.remaining ? '. Quedaron ' + result.remaining + ' sin eliminar.' : '.');
+        const reasons = result.reasons || {};
+        if (reasons['playing']) this.watchedMessage += ' Hay una reproducción activa. Espera unos segundos tras detenerla.';
+        if (reasons['permissions']) this.watchedMessage += ' El servidor no tiene permiso para borrar algunas copias.';
+        if (reasons['unavailable'] || reasons['replaced']) this.watchedMessage += ' Algunas copias ya no están disponibles para borrar de forma segura.';
+        if (reasons['error']) this.watchedMessage += ' Se produjo un error al acceder al almacenamiento.';
         this.loadCopies();
       },
       error: response => this.watchedMessage = response.error?.message || 'No se pudo completar la limpieza.'

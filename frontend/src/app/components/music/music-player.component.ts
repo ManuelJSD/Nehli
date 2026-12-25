@@ -9,6 +9,8 @@ import { MusicTrack } from '../../services/music.service';
 import { PlaybackFailureGuard } from './playback-failure-guard';
 import { MusicMediaSession } from './music-media-session';
 import { loadYoutubePlayer, YoutubePlayer } from './youtube-player';
+import { VideoPreparationService } from '../../services/video-preparation.service';
+import { PlaybackActivity } from '../video/playback-activity';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -24,6 +26,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   private readonly zone = inject(NgZone);
   private readonly playbackTitle = inject(PlaybackTitleService);
   private readonly playbackFocus = inject(PlaybackFocusService);
+  private readonly playbackActivity = new PlaybackActivity(inject(VideoPreparationService));
   private readonly iframe = viewChild<ElementRef<HTMLIFrameElement>>('youtubeFrame');
   private youtubePlayer?: YoutubePlayer;
   private youtubeTimer?: ReturnType<typeof setInterval>;
@@ -185,6 +188,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.syncAudio();
     this.updateMediaSession(true);
     if (this.localTrack && this.playing) {
+      this.playbackActivity.start();
       this.playbackTitle.show('music', this.localTrack.title);
       this.playbackFocus.notifyStarted('music');
     }
@@ -282,6 +286,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onAudioPause(): void {
+    this.playbackActivity.stop();
     if (!this.localTrack) return;
     if (!this.localPlayRequested) this.clearStall();
     this.syncAudio(true);
@@ -357,6 +362,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.playbackActivity.stop();
     this.clearStall();
     this.mediaSession.dispose();
     this.playbackTitle.clear('music');
@@ -369,6 +375,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onLocalEnded(): void {
+    this.playbackActivity.stop();
     if (!this.localTrack) return;
     this.syncAudio();
     this.localPlayRequested = false;
@@ -381,6 +388,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private resetAudio(): void {
+    this.playbackActivity.stop();
     const audio = this.audio.nativeElement;
     audio.pause();
     audio.removeAttribute('src');
@@ -391,6 +399,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private clearYoutube(): void {
+    this.playbackActivity.stop();
     clearInterval(this.youtubeTimer);
     this.youtubeTimer = undefined;
     this.youtubeReady = false;
@@ -444,6 +453,8 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
           onStateChange: ({ data }) => this.zone.run(() => {
             if (!current()) return;
             this.playing = data === 1;
+            if (this.playing) this.playbackActivity.start();
+            else this.playbackActivity.stop();
             if (data !== 1) this.playbackTitle.clear('music');
             if (data === 1) {
               this.clearStall();

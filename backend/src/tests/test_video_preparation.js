@@ -9,6 +9,64 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(require.resolve('../utils/videoPreparation'), 'utf8');
 
+test('preparation prefers hardware on Linux ARM and bounds CPU threads', () => {
+    const { preparationVideoEncoders } = require('../utils/videoEncoding');
+    const options = { platform: 'linux', arch: 'arm', cores: 4, env: {} };
+    const encoders = preparationVideoEncoders(false, options);
+    assert.ok(encoders.hardware.includes('h264_v4l2m2m'));
+    assert.ok(encoders.cpu.includes('libx264'));
+    assert.equal(encoders.cpu[encoders.cpu.indexOf('-threads:v') + 1], '4');
+    assert.equal(preparationVideoEncoders(false, { ...options, env: { VIDEO_PREPARATION_ENCODER: 'cpu' } }).hardware, undefined);
+    assert.equal(preparationVideoEncoders(false, { ...options, platform: 'win32' }).hardware, undefined);
+    assert.deepEqual(preparationVideoEncoders(true, options).cpu, ['-c:v', 'copy']);
+});
+
+test('a failed hardware conversion retries with CPU before publishing', async t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nehli-encoder-test-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const attempts = [];
+    let tick;
+    const fakeFs = { ...fs, promises: { ...fs.promises, statfs: async () => ({ bavail: 20 * 1024 ** 3, bsize: 1 }) } };
+    const queue = loadQueue({
+        'node:fs': fakeFs,
+        './metadataCache': { playbackBusy: () => false },
+        'node:child_process': {
+            spawn(command, args) {
+                const child = new EventEmitter();
+                child.stdout = new EventEmitter();
+                child.stderr = new EventEmitter();
+                child.stdout.setEncoding = () => child.stdout;
+                child.stderr.setEncoding = () => child.stderr;
+                attempts.push(args[0]);
+                setImmediate(() => {
+                    if (args[0] === 'cpu') fs.writeFileSync(args.at(-1), 'prepared');
+                    child.emit('close', args[0] === 'cpu' ? 0 : 1);
+                });
+                return child;
+            }
+        }
+    }, {
+        process: { platform: process.platform, env: {
+            VIDEO_PREPARATION_FOLDER: root, VIDEO_PREPARATION_SETTINGS_FILE: path.join(root, 'settings.json')
+        }, once() {} },
+        setInterval(fn) { tick = fn; return { unref() {} }; }
+    });
+    const input = path.join(root, 'input.mkv');
+    fs.writeFileSync(input, 'source');
+    queue.start(async () => ({
+        file: { filename: input, version: '1' }, media: { duration: 60 },
+        args: ['cpu'], hardwareArgs: ['hardware']
+    }));
+    queue.enqueue([{ path: 'test' }]);
+    for (let i = 0; i < 100; i++) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+        tick();
+        if ((await queue.state()).jobs[0].state === 'ready') break;
+    }
+    assert.deepEqual(attempts, ['hardware', 'cpu'], JSON.stringify(await queue.state()));
+    assert.equal((await queue.state()).jobs[0].state, 'ready');
+});
+
 function loadQueue(dependencies, globals = {}) {
     const module = { exports: {} };
     dependencies = { './activityLog': { record() {} }, './videoOriginalReplacement': require('../utils/videoOriginalReplacement'), ...dependencies };
@@ -191,6 +249,12 @@ test('watched cleanup preserves originals and manages copies after changing the 
     assert.ok(fs.existsSync(path.join(old, jobs[0].copy)));
     assert.equal((await queue.watchedCopies(watched, resolveVideo, new Set(['1']))).length, 0);
 
+    queue.playback(1, 'test', true, 1);
+    const paused = await queue.cleanWatched(preview, resolveVideo);
+    assert.equal(paused.removed, 0);
+    assert.equal(paused.reasons.playing, 1);
+    assert.ok(fs.existsSync(path.join(old, jobs[0].copy)));
+    queue.playback(1, 'test', false, 2);
     const result = await queue.cleanWatched(preview, resolveVideo);
     assert.equal(result.removed, 1);
     assert.ok(result.bytes > 0);

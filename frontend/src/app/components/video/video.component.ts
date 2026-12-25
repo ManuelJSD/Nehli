@@ -294,6 +294,10 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (!this.skips.intro && opening) {
       this.skips.intro = skipSegments([{ ...opening, title: 'Opening' }], {}, duration).intro;
     }
+    const ending = this.metadata?.ending;
+    if (!this.skips.credits && ending) {
+      this.skips.credits = skipSegments([{ ...ending, title: 'Ending' }], {}, duration).credits;
+    }
   }
 
   timestamp(seconds?: number): string {
@@ -677,6 +681,31 @@ export class VideoComponent implements OnInit, OnDestroy {
     if (!this.isAdmin) return;
     const playing = Boolean(this.player && !this.player.paused() && !this.player.ended());
     this.preparedCopy.remove(playing);
+  }
+
+  private get usesPreparedCopy(): boolean {
+    return Boolean(this.metadata?.prepared && this.quality === 'automatic' && !this.selectedSubtitle()?.image);
+  }
+
+  get preparedCopyStatus(): string {
+    const { status } = this.preparedCopy;
+    if (status === 'checking') return 'Comprobando si el vídeo tiene copia preparada…';
+    if (status === 'error') return 'No se pudo comprobar si el vídeo tiene copia preparada.';
+    if (status === 'unavailable') return 'Este vídeo no tiene copia preparada.';
+    if (status !== 'available') return '';
+    if (!this.metadata) {
+      return this.loadingVideo
+        ? 'Este vídeo tiene copia preparada. Preparando la reproducción…'
+        : 'Este vídeo tiene copia preparada.';
+    }
+    if (!this.usesPreparedCopy) {
+      return this.loadingVideo
+        ? 'Este vídeo tiene copia preparada, pero se está cargando el vídeo original.'
+        : 'Este vídeo tiene copia preparada, pero se está reproduciendo el original.';
+    }
+    return this.loadingVideo
+      ? 'Este vídeo tiene copia preparada. Cargando la copia preparada…'
+      : 'Este vídeo tiene copia preparada y se está usando en la reproducción.';
   }
 
   private readonly watchParty = inject(WatchPartyService);

@@ -309,8 +309,9 @@
                 </section>
               }
 
-              @if (preparedCopy.id || preparedCopy.message) {
+              @if (preparedCopy.status !== 'idle' || preparedCopy.message) {
                 <section class="playback-diagnostic" aria-label="Copia preparada">
+                  @if (preparedCopyStatus) { <p role="status">{{ preparedCopyStatus }}</p> }
                   @if (preparedCopy.id) {
                     @if (preparedCopy.confirmRemoval) {
                       <p>¿Eliminar la copia preparada de este episodio? El original seguirá disponible.</p>

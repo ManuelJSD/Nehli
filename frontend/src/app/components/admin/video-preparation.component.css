@@ -81,9 +81,11 @@ button.cancel:hover:not(:disabled) { background: #39263b; }
 .opening-panel[open] > summary { border-bottom: 1px solid #2c405d; }
 .opening-content { display: grid; gap: .85rem; padding: 1rem; }
 .opening-description { margin: 0; max-width: 70ch; line-height: 1.5; }
-.opening-panel .opening-form { grid-template-columns: minmax(0, 1fr) max-content; gap: .75rem; }
+.opening-panel .opening-form { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .opening-form :is(button, select) { box-sizing: border-box; min-height: 2.75rem; padding-inline: .75rem; }
 .opening-form select { width: 100%; }
+.opening-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.opening-actions button { flex: 1 1 auto; }
 .opening-feedback {
   margin: 0;
   padding: .6rem .75rem;
@@ -101,6 +103,6 @@ button.cancel:hover:not(:disabled) { background: #39263b; }
 .opening-job-state[data-state="paused"] > span { background: #3a3025; color: #ffda9d; }
 .opening-job-state[data-state="failed"] > span { background: #382937; color: #ffb7bd; }
 @container (max-width: 32rem) {
-  .opening-panel .opening-form { grid-template-columns: minmax(0, 1fr); }
+  .opening-actions { flex-direction: column; }
   .opening-jobs .opening-job { display: grid; }
 }

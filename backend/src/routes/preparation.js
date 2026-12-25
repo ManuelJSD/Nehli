@@ -9,7 +9,7 @@ const { preparationInput, findVideo, probeVideo } = require('../controllers/stre
 const { getVideos } = require('../controllers/video');
 
 queue.start(preparationInput);
-openings.start(findVideo, queue.blocked);
+openings.start(findVideo, queue.blocked, probeVideo);
 router.use(session, (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
@@ -65,6 +65,8 @@ router.post('/copies/watched', admin, async (req, res, next) => {
     try {
         const entries = await queue.watchedCopies(await watchedPaths(req.user.id), findVideo, new Set(ids));
         const result = await queue.cleanWatched(entries, findVideo);
+        const missing = new Set(ids).size - entries.length;
+        if (missing > 0) result.reasons.unavailable = (result.reasons.unavailable || 0) + missing;
         res.json({ ...result, remaining: new Set(ids).size - result.removed });
     } catch (error) { next(error); }
 });
@@ -122,7 +124,9 @@ router.delete(['/', '/:id'], admin, (req, res) => {
     res.json({ cancelled: queue.cancel(req.params.id) });
 });
 
-async function openingSeasons(input) {
+const analysisKinds = new Set(['opening', 'ending', 'both']);
+
+async function analysisSeasons(input) {
     const { category, title } = input || {};
     if ([category, title].some(value => typeof value !== 'string' || !value || value.length > 4096)) return undefined;
     const catalog = await getVideos();
@@ -130,28 +134,36 @@ async function openingSeasons(input) {
     return openings.seasons(catalog[category][title]);
 }
 
-router.get('/openings/seasons', admin, async (req, res, next) => {
+router.get(['/openings/seasons', '/endings/seasons', '/analysis/seasons'], admin, async (req, res, next) => {
     try {
-        const seasons = await openingSeasons(req.query);
+        const seasons = await analysisSeasons(req.query);
         if (!seasons) return res.sendStatus(404);
         res.json([...seasons].map(([id, episodes]) => ({ id, count: episodes.length })));
     } catch (error) { next(error); }
 });
 
-router.post('/openings', admin, async (req, res, next) => {
-    try {
-        const seasons = await openingSeasons(req.body);
-        const episodes = seasons?.get(req.body?.season);
-        if (!episodes || episodes.length < 3 || episodes.length > 200) {
-            return res.status(400).json({ message: 'Selecciona un grupo de entre 3 y 200 episodios.' });
-        }
-        const { category, title, season } = req.body;
-        if (!openings.enqueue(category, title, season, episodes)) {
-            return res.status(409).json({ message: 'La temporada ya está en análisis o la cola está llena.' });
-        }
-        res.sendStatus(202);
-    } catch (error) { next(error); }
-});
+function enqueueAnalysis(defaultKind) {
+    return async (req, res, next) => {
+        try {
+            const kind = req.body?.kind ?? defaultKind;
+            if (!analysisKinds.has(kind)) return res.status(400).json({ message: 'Tipo de análisis no válido.' });
+            const seasons = await analysisSeasons(req.body);
+            const episodes = seasons?.get(req.body?.season);
+            if (!episodes || episodes.length < 3 || episodes.length > 200) {
+                return res.status(400).json({ message: 'Selecciona un grupo de entre 3 y 200 episodios.' });
+            }
+            const { category, title, season } = req.body;
+            if (!openings.enqueue(category, title, season, episodes, kind)) {
+                return res.status(409).json({ message: 'La temporada ya está en análisis o la cola está llena.' });
+            }
+            res.sendStatus(202);
+        } catch (error) { next(error); }
+    };
+}
+
+router.post('/analysis', admin, enqueueAnalysis('opening'));
+router.post('/openings', admin, enqueueAnalysis('opening'));
+router.post('/endings', admin, enqueueAnalysis('ending'));
 
 function files(entry) {
     return [...(entry.videos || []), ...Object.values(entry.folders || {}).flatMap(files)];

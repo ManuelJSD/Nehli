@@ -4,7 +4,6 @@ const path = require('node:path');
 const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { createHash, randomUUID } = require('node:crypto');
-const { playbackBusy } = require('./metadataCache');
 const { backupName, replaceOriginal } = require('./videoOriginalReplacement');
 
 const defaultDirectory = path.resolve(process.env.VIDEO_PREPARATION_FOLDER || path.join(os.homedir(), '.local', 'share', 'nehli', 'prepared-video'));
@@ -182,7 +181,7 @@ function preparedUsage() {
 function blocked() {
     const now = Date.now();
     for (const [key, lease] of leases) if (now >= lease.expires) leases.delete(key);
-    return [...leases.values()].some(lease => lease.playing) || playbackBusy();
+    return [...leases.values()].some(lease => lease.playing);
 }
 
 function playback(account, id, playing, sequence) {
@@ -416,21 +415,29 @@ async function watchedCopies(watched, resolveFile, requested) {
 async function cleanWatched(entries, resolveFile) {
     let removed = 0;
     let bytes = 0;
-    for (const entry of entries) {
+    const reasons = {};
+    for (let index = 0; index < entries.length; index++) {
+        const entry = entries[index];
         try {
             const result = await removeCopy(entry.id, resolveFile, true);
-            if (result === 'playing') break;
-            if (result !== 'removed') continue;
+            if (result === 'playing') {
+                reasons.playing = entries.length - index;
+                break;
+            }
+            if (result !== 'removed') {
+                reasons[result] = (reasons[result] || 0) + 1;
+                continue;
+            }
             removed++;
             bytes += entry.size;
         } catch (error) {
             console.error('Preparación de vídeo: no se pudo eliminar una copia vista:', error.code || error.message);
-            break;
+            const reason = ['EACCES', 'EPERM', 'EROFS'].includes(error.code) ? 'permissions' : 'error';
+            reasons[reason] = (reasons[reason] || 0) + 1;
         }
     }
-    return { removed, bytes, remaining: entries.length - removed };
+    return { removed, bytes, remaining: entries.length - removed, reasons };
 }
-
 async function removeCopy(id, resolveFile, requireOriginal = false) {
     const job = jobs.find(item => item.id === id && item.state === 'ready' && item.copy !== false);
     if (!job) return 'unavailable';
@@ -491,7 +498,7 @@ function failureReason(error, task) {
 }
 
 async function prepare(job, task) {
-    const { file, media, args } = await inspect(job.path);
+    const { file, media, args, hardwareArgs } = await inspect(job.path);
     if (task.cancelled) return;
     if (media.directPlay) {
         job.copy = false;
@@ -518,8 +525,8 @@ async function prepare(job, task) {
     if (task.cancelled || blocked()) return 'queued';
     try {
         task.phase = 'convert';
-        await new Promise((resolve, reject) => {
-            const child = spawn(process.env.FFMPEG_PATH || 'ffmpeg', [...args, '-f', 'mp4', temporary],
+        const convert = conversionArgs => new Promise((resolve, reject) => {
+            const child = spawn(process.env.FFMPEG_PATH || 'ffmpeg', [...conversionArgs, '-f', 'mp4', temporary],
                 { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
             task.child = child;
             child.stderr.setEncoding('utf8').on('data', chunk => {
@@ -539,9 +546,23 @@ async function prepare(job, task) {
             child.once('close', code => {
                 task.child = undefined;
                 if (code === 0 || task.interrupted || task.cancelled) resolve();
-                else reject(new Error('FFmpeg terminó sin completar el vídeo.'));
+                else reject(Object.assign(new Error('FFmpeg terminó sin completar el vídeo.'), { encodingFailed: true }));
             });
         });
+        if (hardwareArgs) {
+            try {
+                await convert(hardwareArgs);
+            } catch (error) {
+                if (!error.encodingFailed || task.cancelled || task.interrupted) throw error;
+                await fs.promises.rm(temporary, { force: true });
+                task.stderr = '';
+                job.progress = 0;
+                if (blocked()) return 'queued';
+                await convert(args);
+            }
+        } else {
+            await convert(args);
+        }
         if (task.cancelled || task.interrupted) return 'queued';
         task.phase = 'output';
         fs.renameSync(temporary, target);

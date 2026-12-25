@@ -18,7 +18,9 @@ async function translateSynopsis(synopsis) {
         const translations = [];
         for (const text of segments) {
             const url = new URL('https://api.mymemory.translated.net/get');
-            url.search = new URLSearchParams({ q: text, langpair: 'en|es' });
+            const params = new URLSearchParams({ q: text, langpair: 'en|es' });
+            if (process.env.MYMEMORY_EMAIL?.trim()) params.set('de', process.env.MYMEMORY_EMAIL.trim());
+            url.search = params;
             const response = await fetch(url, { signal });
             if (!response.ok) throw new Error('Translation unavailable');
             const data = await response.json();

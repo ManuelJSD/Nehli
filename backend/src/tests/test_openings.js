@@ -26,6 +26,9 @@ test('finds an opening at different offsets and requires agreement from two othe
     const opening = consensus([a, b]);
     assert.ok(opening.start > 14 && opening.start < 16);
     assert.ok(opening.end > 53 && opening.end < 55);
+    const ending = consensus([a, b], 850);
+    assert.ok(ending.start > 864 && ending.start < 866);
+    assert.ok(ending.end > 903 && ending.end < 905);
     assert.equal(await matchPair(first, fingerprint(11, 720)), undefined);
     assert.equal(await matchPair(new Uint32Array(400), new Uint32Array(400)), undefined);
 });
