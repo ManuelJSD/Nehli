@@ -138,6 +138,8 @@ test('animeResults maps source, rating, season, members and broadcast', async ()
         process: { env: { MAL_CLIENT_ID: 'fixture' } },
         async fetch(url) {
             assert.match(url.searchParams.get('fields'), /source,rating,broadcast/);
+            assert.ok(url.searchParams.get('fields').split(',').includes('num_list_users'));
+            assert.ok(!url.searchParams.get('fields').split(',').includes('anime_num_list_users'));
             return Response.json({ data: [{ node: {
                 id: 5, title: 'Temporada', start_date: '2024-04-05', media_type: 'tv', num_episodes: 12,
                 average_episode_duration: 1420, mean: 8.1, num_list_users: 12345,

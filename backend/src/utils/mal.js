@@ -4,7 +4,7 @@ const { sequelize } = require('../config/mysql');
 const settings = require('./malSettings');
 
 const pending = new Map();
-const fields = 'id,title,main_picture,alternative_titles,num_episodes,mean,start_date,media_type';
+const fields = 'id,title,main_picture,alternative_titles,num_episodes,mean,start_date,media_type,num_list_users';
 const statuses = new Set(['watching', 'completed', 'on_hold', 'dropped', 'plan_to_watch']);
 const pageSize = 24;
 const catalogFields = 'alternative_titles,start_date,synopsis,mean,genres,main_picture';
@@ -644,7 +644,7 @@ async function discover({ kind, year, season, genre, page = 1 }) {
         let offset = 0;
         for (;;) {
             const result = await request(endpoint, {
-                query: { limit: 500, offset, fields: fields + ',genres,status,studios,average_episode_duration,anime_num_list_users,source,rating,broadcast', sort: 'anime_num_list_users' }
+                query: { limit: 500, offset, fields: fields + ',genres,status,studios,average_episode_duration,source,rating,broadcast', sort: 'anime_num_list_users' }
             });
             const { items, more } = animeResults(result);
             for (const item of items) if (!titles.has(item.id)) titles.set(item.id, item);
