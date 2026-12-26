@@ -8,6 +8,9 @@
       } @else {
         <i class="pi pi-image poster-placeholder" aria-hidden="true"></i>
       }
+      @if (anime.inLibrary) {
+        <span class="card-library"><i class="pi pi-check" aria-hidden="true"></i> En Nehli</span>
+      }
       @if (anime.score; as score) {
         <span class="card-score"><i class="pi pi-star-fill" aria-hidden="true"></i> {{ score | number:'1.0-2' }}</span>
       }
@@ -18,15 +21,20 @@
         @if (anime.year) { <span>{{ anime.year }}</span> }
         @if (anime.episodes; as episodes) { <span>{{ episodes }} {{ episodes === 1 ? 'episodio' : 'episodios' }}</span> }
       </span>
+      @if (extraLine(anime); as extra) {
+        <span class="card-extra" [attr.title]="extra">{{ extra }}</span>
+      }
       @if (anime.genres?.join(' · '); as genres) {
         <span class="card-genres" [attr.title]="genres">{{ genres }}</span>
       }
     </button>
   </div>
-  @if (anime.inLibrary || compare()) {
+  @if (anime.inLibrary || compare() || quickActions()) {
     <div class="card-actions">
       @if (anime.inLibrary) {
-        <span>{{ anime.localEpisodeCount ? anime.localEpisodeCount + (anime.localEpisodeCount === 1 ? ' episodio local' : ' episodios locales') : 'En mi biblioteca' }}</span>
+        <span class="card-library-note">
+          {{ anime.localEpisodeCount ? anime.localEpisodeCount + (anime.localEpisodeCount === 1 ? ' episodio local' : ' episodios locales') : 'En tu biblioteca' }}
+        </span>
         @if (anime.localEpisode; as episode) {
           @if (videoLink(episode.category, episode.title, episode); as link) {
             <a [routerLink]="link.url" [queryParams]="link.params" [attr.aria-label]="'Reproducir ' + anime.title + ', episodio ' + episode.number">
@@ -39,6 +47,26 @@
         <button type="button" [attr.aria-pressed]="selected()" [disabled]="comparisonFull() && !selected()"
           [attr.aria-label]="(selected() ? 'Quitar de comparación ' : 'Comparar ') + anime.title"
           (click)="compareToggle.emit()">{{ selected() ? 'Seleccionado' : 'Comparar' }}</button>
+      }
+      @if (quickActions()) {
+        <div class="card-quick">
+          <button type="button" (click)="dismissAnime.emit()" [disabled]="actionBusy()"
+            [attr.aria-label]="'No me interesa ' + anime.title">
+            <i class="pi pi-ban" aria-hidden="true"></i> No me interesa
+          </button>
+          @if (!anime.trackingStatus) {
+            <button type="button" (click)="planAnime.emit()" [disabled]="actionBusy()"
+              [attr.aria-label]="'Añadir ' + anime.title + ' a pendientes en MyAnimeList'">
+              <i class="pi pi-plus" aria-hidden="true"></i> Pendiente
+            </button>
+          } @else if (planned()) {
+            <span class="card-state"><i class="pi pi-check" aria-hidden="true"></i> En pendientes MAL</span>
+          }
+          <button type="button" (click)="moreLike.emit()"
+            [attr.aria-label]="'Buscar títulos similares a ' + anime.title">
+            <i class="pi pi-search" aria-hidden="true"></i> Más como este
+          </button>
+        </div>
       }
     </div>
   }

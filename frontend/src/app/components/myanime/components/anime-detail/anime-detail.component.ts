@@ -1,10 +1,11 @@
 import { SynopsisComponent } from '../../../synopsis.component';
 import { DecimalPipe } from '@angular/common';
-import { Component, ElementRef, Pipe, PipeTransform, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Pipe, PipeTransform, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
 import { AnimeDetail, AnimeFranchise, AnimeFranchiseItem, MalService, animeStatuses } from 'src/app/services/mal.service';
+import { broadcastLabel } from '../../anime-broadcast';
 
 export interface AnimePreview {
   id: number;
@@ -14,6 +15,16 @@ export interface AnimePreview {
   episodes?: number;
   score?: number | null;
   mean?: number | null;
+  genres?: string[];
+  genreIds?: number[];
+  studios?: string[];
+  format?: string;
+  airingStatus?: string;
+  broadcast?: { day: string; time: string } | null;
+  episodeDuration?: number;
+  inLibrary?: boolean;
+  localEpisodeCount?: number;
+  trackingStatus?: string;
 }
 
 @Pipe({ name: 'franchiseGroup' })
@@ -48,6 +59,17 @@ export class AnimeDetailComponent {
   readonly failedCover = signal<string | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
+  readonly compareEnabled = input(false);
+  readonly moreLikeEnabled = input(false);
+  readonly compareFull = input(false);
+  readonly selectedIds = input<readonly number[]>([]);
+  readonly compareToggle = output<AnimePreview>();
+  readonly moreLikeRequest = output<AnimePreview>();
+  readonly compareSelected = computed(() => {
+    const id = this.anime()?.id;
+    return id !== undefined && this.selectedIds().includes(id);
+  });
+  readonly broadcastLabel = broadcastLabel;
 
   open(anime: AnimePreview, enlarged = false) {
     this.requests.unsubscribe();
@@ -81,6 +103,25 @@ export class AnimeDetailComponent {
       next: data => { this.franchise.set(data); this.franchiseLoading.set(false); },
       error: () => { this.franchiseError.set('No se pudo cargar la franquicia.'); this.franchiseLoading.set(false); }
     }));
+  }
+
+  requestCompare() {
+    const item = this.anime();
+    if (!item || (this.compareFull() && !this.compareSelected())) return;
+    this.compareToggle.emit(item);
+    this.closeDialog();
+  }
+
+  requestMoreLike() {
+    const item = this.anime();
+    if (!item) return;
+    this.moreLikeRequest.emit(item);
+    this.closeDialog();
+  }
+
+  private closeDialog() {
+    const dialog = this.dialog().nativeElement;
+    if (dialog.open) dialog.close();
   }
 
   close() { this.requests.unsubscribe(); }

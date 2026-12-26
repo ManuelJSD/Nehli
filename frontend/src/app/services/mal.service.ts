@@ -46,11 +46,31 @@ export interface MalAnime {
   airingStatus?: string;
   genres?: string[];
   genreIds?: number[];
+  studios?: string[];
+  source?: string;
+  rating?: string;
+  season?: string;
+  members?: number;
+  broadcast?: { day: string; time: string } | null;
   episodeDuration?: number;
   inLibrary?: boolean;
   localEpisodeCount?: number;
   localEpisode?: LocalAnimeEpisode;
   tracking: AnimeTracking | null;
+}
+export interface AnimeView {
+  name: string;
+  filters: Record<string, unknown>;
+  isDefault: boolean;
+}
+export interface MalExploreResponse {
+  items: MalAnime[];
+  total?: number;
+  more?: boolean;
+  partial?: boolean;
+  warning?: string;
+  count?: number;
+  reset?: boolean;
 }
 export interface AnimeFranchiseItem extends MalAnime { group: 'main' | 'extra' | 'alternative'; }
 export interface AnimeFranchise { items: AnimeFranchiseItem[]; nextId?: number; trackingState: 'available' | 'disconnected' | 'unavailable'; partial: boolean; }
@@ -175,4 +195,17 @@ export class MalService {
     localStorage.setItem('nehli.malAutoProgress:' + this.login.username, String(enabled));
   }
   save(id: number, entry: AnimeTracking) { return this.http.patch<AnimeTracking>(this.url + '/list/' + id, entry); }
+  explore(body: Record<string, unknown>) { return this.http.post<MalExploreResponse>(this.url + '/explore', body); }
+  views() { return this.http.get<{ views: AnimeView[] }>(this.url + '/views'); }
+  saveView(name: string, filters: Record<string, unknown>, makeDefault?: boolean) {
+    return this.http.put<{ views: AnimeView[] }>(this.url + '/views/' + encodeURIComponent(name),
+      makeDefault === undefined ? { filters } : { filters, makeDefault });
+  }
+  deleteView(name: string) { return this.http.delete<{ views: AnimeView[] }>(this.url + '/views/' + encodeURIComponent(name)); }
+  renameView(name: string, to: string) {
+    return this.http.post<{ views: AnimeView[] }>(this.url + '/views/' + encodeURIComponent(name) + '/rename', { to });
+  }
+  setDefaultView(name: string) {
+    return this.http.put<{ views: AnimeView[] }>(this.url + '/views/' + encodeURIComponent(name) + '/default', {});
+  }
 }

@@ -128,12 +128,21 @@ function listStatus(status) {
     };
 }
 
+function seasonFromDate(date) {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}/.test(date)) return '';
+    const month = Number(date.slice(5, 7));
+    if (month < 1 || month > 12) return '';
+    return month <= 3 ? 'winter' : month <= 6 ? 'spring' : month <= 9 ? 'summer' : 'fall';
+}
+
 function animeResults(payload) {
     if (!Array.isArray(payload?.data)) throw new MalError(502);
     return {
         items: payload.data.flatMap(({ node, list_status }) => {
             if (!Number.isSafeInteger(node?.id) || node.id <= 0 || typeof node.title !== 'string') return [];
             const cover = node.main_picture?.medium;
+            const members = Number.isSafeInteger(node.num_list_users) && node.num_list_users >= 0
+                ? node.num_list_users : Number(node.anime_num_list_users) || 0;
             return [{
                 id: node.id, title: node.title, alternativeTitle: node.alternative_titles?.en || '',
                 cover: validCover(cover) ? cover : null,
@@ -146,8 +155,13 @@ function animeResults(payload) {
                 airingStatus: typeof node.status === 'string' ? node.status : '',
                 genres: Array.isArray(node.genres) ? node.genres.map(genre => genre?.name).filter(name => typeof name === 'string') : [],
                 genreIds: Array.isArray(node.genres) ? node.genres.map(genre => genre?.id).filter(Number.isSafeInteger) : [],
-                popularity: Number(node.anime_num_list_users) || 0,
+                popularity: members,
+                members,
                 studios: Array.isArray(node.studios) ? node.studios.map(studio => studio?.name).filter(name => typeof name === 'string') : [],
+                source: typeof node.source === 'string' ? node.source : '',
+                rating: typeof node.rating === 'string' ? node.rating : '',
+                season: typeof node.start_season?.season === 'string' ? node.start_season.season : seasonFromDate(node.start_date),
+                broadcast: broadcastTime(node.broadcast),
                 tracking: listStatus(list_status ?? node.my_list_status)
             }];
         }),
@@ -218,7 +232,7 @@ async function userAnimeList(token) {
     const library = new Map();
     for (let offset = 0; ; offset += 1000) {
         const page = await request('users/@me/animelist', {
-            token, query: { offset, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status,status,genres,studios,average_episode_duration', nsfw: true }
+            token, query: { offset, limit: 1000, sort: 'list_updated_at', fields: fields + ',list_status,status,genres,studios,average_episode_duration,source,rating,broadcast', nsfw: true }
         });
         const listPage = animeResults(page);
         for (const item of listPage.items) library.set(item.id, item);
@@ -630,7 +644,7 @@ async function discover({ kind, year, season, genre, page = 1 }) {
         let offset = 0;
         for (;;) {
             const result = await request(endpoint, {
-                query: { limit: 500, offset, fields: fields + ',genres,status,studios,average_episode_duration,anime_num_list_users', sort: 'anime_num_list_users' }
+                query: { limit: 500, offset, fields: fields + ',genres,status,studios,average_episode_duration,anime_num_list_users,source,rating,broadcast', sort: 'anime_num_list_users' }
             });
             const { items, more } = animeResults(result);
             for (const item of items) if (!titles.has(item.id)) titles.set(item.id, item);

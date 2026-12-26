@@ -1,5 +1,5 @@
 <app-anime-section>
-  <section aria-labelledby="discovery-title">
+  <section aria-labelledby="discovery-title" [attr.aria-busy]="loading()">
     <header class="discovery-hero" [class.with-art]="artwork().length">
       @if (artwork().length) {
         <div class="discovery-art" aria-hidden="true">
@@ -16,20 +16,42 @@
 
     <ng-content select="[animeControls]"></ng-content>
 
+    @if (warning() && !loading() && !error()) {
+      <p class="discovery-warning" role="status">
+        <i class="pi pi-exclamation-triangle" aria-hidden="true"></i> {{ warning() }}
+      </p>
+    }
+
     @if (loading()) {
-      <p class="discovery-status" role="status"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i> Cargando anime…</p>
+      <div class="discovery-skeleton" role="status">
+        <span class="sr-only">Cargando anime…</span>
+        @for (skeleton of skeletons; track skeleton) {
+          <span class="skeleton-card" aria-hidden="true">
+            <span class="skeleton-poster"></span>
+            <span class="skeleton-line"></span>
+            <span class="skeleton-line short"></span>
+          </span>
+        }
+      </div>
     } @else if (error()) {
       <div class="discovery-status" role="alert">
         <span>{{ rateLimited() ? 'MyAnimeList ha limitado temporalmente las consultas. Inténtalo en un momento.' : (errorMessage() || 'No se pudo cargar el listado de MyAnimeList.') }}</span>
         <button type="button" (click)="reload.emit()">Reintentar</button>
       </div>
     } @else if (!items().length && showEmpty()) {
-      <p class="discovery-status">No hay títulos para esta selección.</p>
+      @if (customEmpty()) {
+        <ng-content select="[animeEmpty]"></ng-content>
+      } @else {
+        <p class="discovery-status">No hay títulos para esta selección.</p>
+      }
     } @else if (items().length) {
       <ul class="discovery-grid" aria-label="Títulos de anime">
         @for (anime of items(); track anime.id) {
           <li><app-tarjetas [data]="anime" [compare]="compare()" [selected]="selectedIds().includes(anime.id)"
-            [comparisonFull]="selectedIds().length >= 3" (compareToggle)="compareToggle.emit(anime)"
+            [comparisonFull]="selectedIds().length >= 3" [quickActions]="quickActions()"
+            [actionBusy]="actionBusyId() === anime.id"
+            (compareToggle)="compareToggle.emit(anime)" (dismissAnime)="dismissAnime.emit(anime)"
+            (planAnime)="planAnime.emit(anime)" (moreLike)="moreLike.emit(anime)"
             (preview)="details.open(anime, $event)"></app-tarjetas></li>
         }
         </ul>
@@ -38,4 +60,6 @@
     <ng-content select="[animePagination]"></ng-content>
   </section>
 </app-anime-section>
-<app-anime-detail #details></app-anime-detail>
+<app-anime-detail #details [compareEnabled]="compare()" [moreLikeEnabled]="moreLikeEnabled()"
+  [compareFull]="selectedIds().length >= 3" [selectedIds]="selectedIds()"
+  (compareToggle)="detailCompare($event)" (moreLikeRequest)="detailMoreLike($event)"></app-anime-detail>

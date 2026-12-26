@@ -15,10 +15,17 @@ export interface AnimeCard {
   airingStatus?: string;
   genres?: string[];
   genreIds?: number[];
+  studios?: string[];
+  source?: string;
+  rating?: string;
+  season?: string;
+  members?: number;
+  broadcast?: { day: string; time: string } | null;
   episodeDuration?: number;
   inLibrary?: boolean;
   localEpisodeCount?: number;
   localEpisode?: LocalAnimeEpisode;
+  trackingStatus?: string;
   url: string;
 }
 

@@ -10,6 +10,11 @@ const localModel = require('../utils/localModel');
 const animeChat = require('../utils/animeChat');
 const Connection = require('../models/malConnection');
 const AnimeDismissal = require('../models/animeDismissal');
+const AnimeView = require('../models/animeView');
+const { sequelize } = require('../config/mysql');
+const metadataCache = require('../utils/metadataCache');
+const { parseExploreFilters, normalizeViewName, matchesFilters, sortItems, paginate, pickWeighted,
+    createLimiter, MAX_VIEWS } = require('../utils/animeExplore');
 
 router.use(session, (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
@@ -185,15 +190,21 @@ router.get('/details/:id/synopsis-es', limit, async (req, res) => {
 });
 
 const explorationSeasons = ['winter', 'spring', 'summer', 'fall'];
+const explorationTtl = 15 * 60_000;
 const explorationCache = new Map();
+const explorationLimit = createLimiter(4);
 
 function explorationSeason(year, season) {
-    const key = year + ':' + season;
+    const key = (mal.clientId() || 'default') + ':' + year + ':' + season;
     const cached = explorationCache.get(key);
     if (cached?.expires > Date.now()) return cached.result;
-    if (explorationCache.size >= 48) explorationCache.delete(explorationCache.keys().next().value);
-    const result = mal.discover({ kind: 'season', year, season });
-    explorationCache.set(key, { result, expires: Date.now() + 15 * 60_000 });
+    if (explorationCache.size >= 96) explorationCache.delete(explorationCache.keys().next().value);
+    const result = explorationLimit(async () => {
+        const data = await metadataCache.load('json', 'anime-season:' + key, explorationTtl,
+            async () => Buffer.from(JSON.stringify(await mal.discover({ kind: 'season', year, season }))));
+        return JSON.parse(Buffer.isBuffer(data) ? data.toString('utf8') : String(data));
+    });
+    explorationCache.set(key, { result, expires: Date.now() + explorationTtl });
     void result.catch(() => {
         if (explorationCache.get(key)?.result === result) explorationCache.delete(key);
     });
@@ -201,25 +212,12 @@ function explorationSeason(year, season) {
 }
 
 router.post('/explore', limit, async (req, res) => {
-    const { from, to, include = [], exclude = [], match = 'all', formats = [], studio = '',
-        maxEpisodes = 0, maxMinutes = 0, airing = '', list = '', library = false,
-        minScore = 0, sort = 'popular', draw = false, previousId = 0, allPending = false } = req.body || {};
-    const validTags = values => Array.isArray(values) && values.length <= 100 &&
-        values.every(id => Number.isInteger(id) && id > 0 && id <= 999);
-    const validNumber = (value, max) => Number.isInteger(value) && value >= 0 && value <= max;
-    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1917 || to < from ||
-        to > new Date().getFullYear() + 2 || to - from > 9 || !validTags(include) || !validTags(exclude) ||
-        !['all', 'any'].includes(match) || !Array.isArray(formats) || formats.length > 6 ||
-        !formats.every(value => ['tv', 'movie', 'ova', 'ona', 'special', 'tv_special'].includes(value)) ||
-        typeof studio !== 'string' || studio.length > 100 || !validNumber(maxEpisodes, 9999) ||
-        !validNumber(maxMinutes, 60000) || !validNumber(minScore, 10) ||
-        !['', 'finished_airing', 'currently_airing', 'not_yet_aired'].includes(airing) ||
-        !(list === '' || list === 'unseen' || list === 'unlisted' || mal.statuses.has(list)) ||
-        typeof library !== 'boolean' || typeof draw !== 'boolean' || !validNumber(previousId, Number.MAX_SAFE_INTEGER) ||
-        typeof allPending !== 'boolean' || (allPending && (!draw || list !== 'plan_to_watch')) ||
-        !['popular', 'score', 'score_asc', 'newest'].includes(sort)) {
+    const filters = parseExploreFilters(req.body);
+    if (!filters) {
         return res.status(400).json({ message: 'Comprueba los filtros. Puedes seleccionar hasta diez años por búsqueda.' });
     }
+    const { from, to, list, library, draw, sort, weighted, allListed, previousId,
+        excludeIds, limit: pageLimit, offset, seed } = filters;
     try {
         if (!mal.clientId()) return res.status(503).json({ message: 'Configura MyAnimeList en Administración para explorar anime.' });
         let tracked;
@@ -232,50 +230,58 @@ router.post('/explore', limit, async (req, res) => {
             });
         }
         const titles = new Map();
-        if (allPending) {
+        let partial = false;
+        let warning = '';
+        if (draw && allListed) {
             for (const [id, item] of tracked) titles.set(id, item);
-        }
-        for (let year = from; !allPending && year <= to; year++) {
-            const seasons = await Promise.all(explorationSeasons.map(season => explorationSeason(year, season)));
-            for (const { items } of seasons) {
-                for (const item of items) if (!titles.has(item.id)) titles.set(item.id, item);
+        } else {
+            const tasks = [];
+            for (let year = from; year <= to; year++) {
+                for (const season of explorationSeasons) tasks.push({ year, season });
             }
+            const settled = await Promise.allSettled(tasks.map(({ year, season }) => explorationSeason(year, season)));
+            let failures = 0;
+            let firstError;
+            for (const outcome of settled) {
+                if (outcome.status === 'rejected') {
+                    failures++;
+                    firstError ??= outcome.reason;
+                    continue;
+                }
+                for (const item of outcome.value.items || []) if (!titles.has(item.id)) titles.set(item.id, item);
+            }
+            if (failures && !titles.size) throw firstError ?? new Error('No se pudo consultar MyAnimeList.');
+            partial = failures > 0;
+            if (partial) warning = 'No se pudieron consultar ' + failures + ' de ' + tasks.length + ' temporadas. Los resultados pueden estar incompletos.';
         }
-        const studioQuery = studio.trim().toLowerCase();
-        let items = [...titles.values()].filter(item => {
-            const status = tracked?.get(item.id)?.tracking?.status;
-            const listMatches = !list || (list === 'unseen' ? status !== 'completed' :
-                list === 'unlisted' ? !status : status === list);
-            return listMatches &&
-                (!include.length || (match === 'all' ? include.every(id => item.genreIds.includes(id)) :
-                    include.some(id => item.genreIds.includes(id)))) &&
-                !exclude.some(id => item.genreIds.includes(id)) &&
-                (!formats.length || formats.includes(item.format)) &&
-                (!studioQuery || item.studios.some(name => name.toLowerCase().includes(studioQuery))) &&
-                (!airing || item.airingStatus === airing) &&
-                (!minScore || (item.mean ?? 0) >= minScore) &&
-                (!maxEpisodes || (item.episodes > 0 && item.episodes <= maxEpisodes)) &&
-                (!maxMinutes || (item.episodes > 0 && item.episodeDuration > 0 &&
-                    item.episodes * item.episodeDuration <= maxMinutes * 60));
-        });
+        let dismissed;
+        if (filters.hideDismissed) {
+            const rows = await AnimeDismissal.findAll({ where: { accountId: req.user.id }, attributes: ['animeId'], raw: true });
+            dismissed = new Set(rows.map(row => row.animeId));
+        }
+        let items = [...titles.values()].filter(item => matchesFilters(item, filters, {
+            trackedStatus: tracked?.get(item.id)?.tracking?.status, dismissed, ignoreYears: allListed
+        }));
         if (items.length) {
             const { recommendationLibrary } = require('../controllers/thumbnail');
             const { canAccessCategory } = require('../utils/accessPolicy');
-            items = items.map(item => ({ ...item, tracking: tracked?.get(item.id)?.tracking ?? null }));
+            items = items.map(item => ({ ...item, tracking: tracked?.get(item.id)?.tracking ?? item.tracking ?? null }));
             const matches = await recommendationLibrary(items, category => canAccessCategory(req, category));
             if (library) items = items.filter(item => matches.has(item.id));
             items = items.map(item => ({ ...item, ...matches.get(item.id) }));
         }
         if (draw) {
-            const candidates = items.filter(item => item.id !== previousId);
-            const pool = candidates.length ? candidates : items;
-            const item = pool[Math.floor(Math.random() * pool.length)];
-            return res.json({ items: item ? [item] : [], count: items.length });
+            const excluded = new Set(excludeIds);
+            let candidates = items.filter(item => item.id !== previousId && !excluded.has(item.id));
+            const reset = excludeIds.length > 0 && candidates.length === 0 && items.some(item => excluded.has(item.id));
+            if (!candidates.length) candidates = items.filter(item => item.id !== previousId);
+            if (!candidates.length) candidates = items;
+            const item = pickWeighted(candidates, weighted);
+            return res.json({ items: item ? [item] : [], count: items.length, reset });
         }
-        items.sort((a, b) => (sort === 'score' ? (b.mean ?? 0) - (a.mean ?? 0) :
-            sort === 'score_asc' ? (a.mean ?? 11) - (b.mean ?? 11) :
-            sort === 'newest' ? Number(b.year) - Number(a.year) : 0) || b.popularity - a.popularity || a.id - b.id);
-        res.json({ items });
+        const sorted = sortItems(items, sort, seed);
+        const page = paginate(sorted, pageLimit, offset);
+        return res.json({ items: page.items, total: page.total, more: page.more, partial, warning });
     } catch (error) { providerError(res, error); }
 });
 
@@ -559,6 +565,89 @@ router.patch('/list/:id', limit, (req, res) => {
         return res.status(400).json({ message: 'Comprueba el estado, los episodios vistos y la puntuación.' });
     }
     return withToken(req, res, token => writeProgress(req.user.id, id, () => mal.update(id, { status, score, episodes }, token)));
+});
+
+async function animeViewsFor(accountId) {
+    const rows = await AnimeView.findAll({ where: { accountId }, order: [['createdAt', 'ASC'], ['name', 'ASC']] });
+    const views = [];
+    for (const row of rows) {
+        try {
+            const filters = parseExploreFilters(JSON.parse(row.filters));
+            if (filters) views.push({ name: row.name, filters, isDefault: Boolean(row.isDefault) });
+        } catch { /* Se omiten las vistas dañadas. */ }
+    }
+    return views;
+}
+
+router.get('/views', limit, async (req, res, next) => {
+    try { res.json({ views: await animeViewsFor(req.user.id) }); }
+    catch (error) { next(error); }
+});
+
+router.put('/views/:name', limit, async (req, res, next) => {
+    const name = normalizeViewName(req.params.name);
+    const filters = parseExploreFilters(req.body?.filters);
+    const makeDefault = req.body?.makeDefault;
+    if (!name || !filters || (makeDefault !== undefined && typeof makeDefault !== 'boolean')) {
+        return res.status(400).json({ message: 'Comprueba el nombre y los filtros de la vista.' });
+    }
+    try {
+        const existing = await AnimeView.findByPk([req.user.id, name]);
+        if (!existing) {
+            const count = await AnimeView.count({ where: { accountId: req.user.id } });
+            if (count >= MAX_VIEWS) return res.status(409).json({ message: 'Puedes guardar hasta ' + MAX_VIEWS + ' vistas.' });
+        }
+        await sequelize.transaction(async transaction => {
+            if (makeDefault) await AnimeView.update({ isDefault: false }, { where: { accountId: req.user.id }, transaction });
+            const stored = JSON.stringify(filters);
+            if (existing) {
+                await existing.update({ filters: stored, ...(makeDefault !== undefined && { isDefault: Boolean(makeDefault) }) }, { transaction });
+            } else {
+                await AnimeView.create({ accountId: req.user.id, name, filters: stored, isDefault: Boolean(makeDefault) }, { transaction });
+            }
+        });
+        res.json({ views: await animeViewsFor(req.user.id) });
+    } catch (error) { next(error); }
+});
+
+router.delete('/views/:name', limit, async (req, res, next) => {
+    const name = normalizeViewName(req.params.name);
+    if (!name) return res.sendStatus(400);
+    try {
+        await AnimeView.destroy({ where: { accountId: req.user.id, name } });
+        res.json({ views: await animeViewsFor(req.user.id) });
+    } catch (error) { next(error); }
+});
+
+router.post('/views/:name/rename', limit, async (req, res, next) => {
+    const from = normalizeViewName(req.params.name);
+    const to = normalizeViewName(req.body?.to);
+    if (!from || !to) return res.status(400).json({ message: 'Introduce un nombre de hasta 60 caracteres sin barras.' });
+    try {
+        const row = await AnimeView.findByPk([req.user.id, from]);
+        if (!row) return res.status(404).json({ message: 'La vista ya no existe.' });
+        if (from !== to) {
+            if (await AnimeView.findByPk([req.user.id, to])) {
+                return res.status(409).json({ message: 'Ya existe una vista con ese nombre.' });
+            }
+            await AnimeView.update({ name: to }, { where: { accountId: req.user.id, name: from } });
+        }
+        res.json({ views: await animeViewsFor(req.user.id) });
+    } catch (error) { next(error); }
+});
+
+router.put('/views/:name/default', limit, async (req, res, next) => {
+    const name = normalizeViewName(req.params.name);
+    if (!name) return res.sendStatus(400);
+    try {
+        const row = await AnimeView.findByPk([req.user.id, name]);
+        if (!row) return res.status(404).json({ message: 'La vista ya no existe.' });
+        await sequelize.transaction(async transaction => {
+            await AnimeView.update({ isDefault: false }, { where: { accountId: req.user.id }, transaction });
+            await AnimeView.update({ isDefault: true }, { where: { accountId: req.user.id, name }, transaction });
+        });
+        res.json({ views: await animeViewsFor(req.user.id) });
+    } catch (error) { next(error); }
 });
 
 module.exports = router;

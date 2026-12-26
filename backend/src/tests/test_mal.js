@@ -541,6 +541,10 @@ test('random draw uses the requested MAL list and avoids the preceding pick when
         '../middleware/session': () => {},
         '../middleware/rol': () => () => {},
         '../models/malConnection': {},
+        '../models/animeDismissal': { findAll: async () => [] },
+        '../models/animeView': {},
+        '../config/mysql': { sequelize: { transaction: async run => run({}) } },
+        '../utils/metadataCache': { load: async (_type, _key, _ttl, generate) => generate() },
         '../utils/mal': {
             statuses: new Set(['plan_to_watch', 'completed']),
             clientId: () => 'fixture', oauthConfig: () => ({}), accessToken: async () => token,

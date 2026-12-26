@@ -42,6 +42,27 @@
   background: #192942; color: #ecf4ff; font: inherit; cursor: pointer;
 }
 .discovery-status button:focus-visible { outline: 2px solid var(--anime-accent); outline-offset: 2px; }
+.discovery-warning {
+  display: flex; align-items: center; gap: .5rem; margin: 0 0 .85rem; padding: .65rem .8rem;
+  border: 1px solid #8a6a32; border-radius: .6rem; background: #2c2417; color: #ffe1a3; font-size: .86rem;
+}
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+.discovery-skeleton {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: clamp(.6rem, 1.4vw, 1.05rem);
+}
+.skeleton-card { display: grid; gap: .45rem; padding-bottom: .65rem; border: 1px solid var(--anime-line); border-radius: .75rem; overflow: hidden; background: var(--anime-panel); }
+.skeleton-poster, .skeleton-line { background: linear-gradient(100deg, #1a2a42 30%, #2a405f 50%, #1a2a42 70%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s linear infinite; }
+.skeleton-poster { display: block; aspect-ratio: 2 / 3; }
+.skeleton-line { display: block; height: .7rem; border-radius: .3rem; margin-inline: .65rem; }
+.skeleton-line.short { width: 55%; }
+@keyframes skeleton-shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-poster, .skeleton-line { animation: none; }
+}
 @media (max-width: 650px) {
   .discovery-hero.with-art .discovery-heading { width: min(78%, 27rem); }
   .discovery-hero.with-art::after { background: linear-gradient(90deg, #121e30 28%, #121e30ba 64%, #121e3033); }
@@ -50,4 +71,5 @@
   .discovery-art img:nth-child(3) { display: none; }
   .discovery-heading p { font-size: .85rem; }
   .discovery-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.3rem), 1fr)); }
+  .discovery-skeleton { grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.3rem), 1fr)); }
 }

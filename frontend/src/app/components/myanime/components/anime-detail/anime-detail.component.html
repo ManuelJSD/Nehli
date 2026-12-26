@@ -18,11 +18,28 @@
         <div class="detail-facts">
           @if (info?.year || item.year; as year) { <span>{{ year }}</span> }
           @if (item.episodes; as episodes) { <span>{{ episodes }} {{ episodes === 1 ? 'episodio' : 'episodios' }}</span> }
+          @if (broadcastLabel(item.broadcast); as schedule) { <span>Emite: {{ schedule }}</span> }
           @if (info?.rating || item.score || item.mean; as rating) {
             <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ rating | number:'1.0-2' }}/10 en MAL</span>
           }
         </div>
         @if (info?.genres?.length) { <p class="genres">{{ info?.genres?.join(' · ') }}</p> }
+        @if (compareEnabled() || moreLikeEnabled()) {
+          <div class="detail-actions">
+            @if (compareEnabled()) {
+              <button type="button" class="detail-button" [attr.aria-pressed]="compareSelected()"
+                [disabled]="compareFull() && !compareSelected()" (click)="requestCompare()">
+                <i class="pi" [class.pi-check]="compareSelected()" [class.pi-plus]="!compareSelected()" aria-hidden="true"></i>
+                {{ compareSelected() ? 'Quitar de comparación' : 'Comparar' }}
+              </button>
+            }
+            @if (moreLikeEnabled()) {
+              <button type="button" class="detail-button" (click)="requestMoreLike()">
+                <i class="pi pi-search" aria-hidden="true"></i> Más como este
+              </button>
+            }
+          </div>
+        }
         @if (loading()) {
           <p role="status">Cargando ficha…</p>
         } @else if (error()) {

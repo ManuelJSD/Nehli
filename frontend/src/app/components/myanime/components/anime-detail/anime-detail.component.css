@@ -33,7 +33,9 @@ dialog::backdrop { background: #060c17cf; }
   background: #1b2b43; color: #eef4ff; font: inherit; text-decoration: none; cursor: pointer;
 }
 .detail-button:hover:not(:disabled) { background: #2b4363; }
-.detail-button:disabled { opacity: .7; cursor: wait; }
+.detail-button[aria-pressed="true"] { background: #274c77; }
+.detail-button:disabled { opacity: .55; cursor: default; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: .9rem; }
 .franchise { margin-block: 1rem; padding: .7rem; border: 1px solid #405474; border-radius: .55rem; }
 .franchise summary { cursor: pointer; font-weight: 600; }
 .franchise h3 { margin: .85rem 0 .3rem; }
