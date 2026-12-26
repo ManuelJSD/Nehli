@@ -592,7 +592,7 @@ router.put('/views/:name', limit, async (req, res, next) => {
         return res.status(400).json({ message: 'Comprueba el nombre y los filtros de la vista.' });
     }
     try {
-        const existing = await AnimeView.findByPk([req.user.id, name]);
+        const existing = await AnimeView.findOne({ where: { accountId: req.user.id, name } });
         if (!existing) {
             const count = await AnimeView.count({ where: { accountId: req.user.id } });
             if (count >= MAX_VIEWS) return res.status(409).json({ message: 'Puedes guardar hasta ' + MAX_VIEWS + ' vistas.' });
@@ -624,10 +624,10 @@ router.post('/views/:name/rename', limit, async (req, res, next) => {
     const to = normalizeViewName(req.body?.to);
     if (!from || !to) return res.status(400).json({ message: 'Introduce un nombre de hasta 60 caracteres sin barras.' });
     try {
-        const row = await AnimeView.findByPk([req.user.id, from]);
+        const row = await AnimeView.findOne({ where: { accountId: req.user.id, name: from } });
         if (!row) return res.status(404).json({ message: 'La vista ya no existe.' });
         if (from !== to) {
-            if (await AnimeView.findByPk([req.user.id, to])) {
+            if (await AnimeView.findOne({ where: { accountId: req.user.id, name: to } })) {
                 return res.status(409).json({ message: 'Ya existe una vista con ese nombre.' });
             }
             await AnimeView.update({ name: to }, { where: { accountId: req.user.id, name: from } });
@@ -640,7 +640,7 @@ router.put('/views/:name/default', limit, async (req, res, next) => {
     const name = normalizeViewName(req.params.name);
     if (!name) return res.sendStatus(400);
     try {
-        const row = await AnimeView.findByPk([req.user.id, name]);
+        const row = await AnimeView.findOne({ where: { accountId: req.user.id, name } });
         if (!row) return res.status(404).json({ message: 'La vista ya no existe.' });
         await sequelize.transaction(async transaction => {
             await AnimeView.update({ isDefault: false }, { where: { accountId: req.user.id }, transaction });

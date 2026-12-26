@@ -306,7 +306,8 @@ function viewHarness() {
             return [...rows.values()].filter(row => matches(row, where))
                 .sort((a, b) => a.createdAt - b.createdAt || a.name.localeCompare(b.name)).map(wrap);
         },
-        async findByPk([accountId, name]) { const row = rows.get(key(accountId, name)); return row ? wrap(row) : null; },
+        async findOne({ where }) { const row = [...rows.values()].find(item => matches(item, where)); return row ? wrap(row) : null; },
+        findByPk() { throw new Error('Las vistas tienen clave compuesta: usa findOne.'); },
         async count({ where }) { return [...rows.values()].filter(row => matches(row, where)).length; },
         async create(values) {
             const row = { ...values, createdAt: ++order };
