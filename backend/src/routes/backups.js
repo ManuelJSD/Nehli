@@ -6,6 +6,7 @@ const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const { sequelize } = require('../config/mysql');
 const overrides = require('../utils/metadataOverrides');
+const { writeDatabaseDump } = require('../utils/databaseBackup');
 const tables = {
     accounts: require('../models/cuentas'),
     policies: require('../models/accountPolicy'),
@@ -47,6 +48,36 @@ router.post('/export', passwordLimiter, async (req, res, next) => {
         const json = JSON.stringify(backup);
         if (Buffer.byteLength(json) > 23 * 1024 * 1024) return res.status(413).json({ error: 'La copia supera el límite de 23 MiB.' });
         res.attachment('nehli-backup-' + new Date().toISOString().slice(0, 10) + '.json').type('json').send(json);
+    } catch (error) { next(error); }
+});
+
+router.post('/database', passwordLimiter, async (req, res, next) => {
+    try {
+        if (!await verifyPassword(req)) return res.sendStatus(403);
+        const filename = 'nehli-base-de-datos-' + new Date().toISOString().slice(0, 10) + '.sql';
+        res.attachment(filename).type('application/sql');
+        const write = chunk => {
+            if (res.destroyed) return Promise.reject(new Error('El cliente cerró la conexión.'));
+            if (res.write(chunk)) return Promise.resolve();
+            return new Promise((resolve, reject) => {
+                const done = () => { cleanup(); resolve(); };
+                const closed = () => { cleanup(); reject(new Error('El cliente cerró la conexión.')); };
+                const cleanup = () => { res.off('drain', done); res.off('close', closed); };
+                res.once('drain', done);
+                res.once('close', closed);
+            });
+        };
+        try {
+            await writeDatabaseDump(sequelize, write);
+            res.end();
+        } catch (error) {
+            if (!res.headersSent) {
+                res.removeHeader('Content-Disposition');
+                res.removeHeader('Content-Type');
+                throw error;
+            }
+            res.destroy();
+        }
     } catch (error) { next(error); }
 });
 

@@ -4,6 +4,8 @@
   <label for="backup-password">Contraseña de administrador</label>
   <input id="backup-password" type="password" autocomplete="current-password" [(ngModel)]="password" [disabled]="busy">
   <button type="button" [disabled]="busy || !password" (click)="exportBackup()">Exportar copia</button>
+  <button type="button" [disabled]="busy || !password" (click)="exportDatabase()">Exportar base de datos (SQL)</button>
+  <p>La copia SQL incluye todas las tablas de MySQL y puede importarse con el cliente de MySQL.</p>
 
   <label for="backup-file">Archivo para restaurar</label>
   <input id="backup-file" type="file" accept=".json,application/json" #file [disabled]="busy" (change)="inspect(file)">

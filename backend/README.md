@@ -100,7 +100,9 @@ Los campos son opcionales. Guarda la imagen junto al JSON. También se detectan 
 
 El panel exporta cuentas, permisos, progreso, preferencias, títulos guardados para más tarde, colecciones musicales y fichas editadas. La vista previa de restauración comprueba el archivo y detecta conflictos. Para exportar o ejecutar una restauración se pide la contraseña del administrador.
 
-Guarda el JSON en un lugar privado porque contiene datos de cuentas y hashes de contraseñas. Conserva por separado los medios, el archivo `.env` y una copia de MySQL según tu instalación.
+**Exportar base de datos (SQL)** descarga un volcado completo de las tablas de MySQL con su estructura y sus datos, listo para importar con el cliente de MySQL. Se genera en streaming y también requiere la contraseña del administrador.
+
+Guarda el JSON y el volcado SQL en un lugar privado porque contienen datos de cuentas y hashes de contraseñas. Conserva por separado los medios, el archivo `.env` y una copia de MySQL según tu instalación.
 
 ## API
 

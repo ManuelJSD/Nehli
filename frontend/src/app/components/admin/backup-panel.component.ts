@@ -48,17 +48,26 @@ export class BackupPanelComponent {
     this.resetMessage();
     this.http.post(this.url + '/export', { password: this.password }, { responseType: 'blob' }).subscribe({
       next: blob => {
-        const link = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        link.href = url;
-        link.download = 'nehli-backup-' + new Date().toISOString().slice(0, 10) + '.json';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.download(blob, 'nehli-backup-' + new Date().toISOString().slice(0, 10) + '.json');
         this.password = '';
         this.busy = false;
         this.status = 'Copia descargada.';
       },
       error: response => this.fail(response.status === 403 ? 'Contraseña incorrecta.' : response.status === 413 ? 'La copia supera el límite de 23 MiB.' : 'No se pudo exportar la copia.')
+    });
+  }
+
+  exportDatabase(): void {
+    if (this.busy || !this.password) return;
+    this.resetMessage();
+    this.http.post(this.url + '/database', { password: this.password }, { responseType: 'blob' }).subscribe({
+      next: blob => {
+        this.download(blob, 'nehli-base-de-datos-' + new Date().toISOString().slice(0, 10) + '.sql');
+        this.password = '';
+        this.busy = false;
+        this.status = 'Backup de la base de datos descargado.';
+      },
+      error: response => this.fail(response.status === 403 ? 'Contraseña incorrecta.' : 'No se pudo exportar la base de datos.')
     });
   }
 
@@ -95,6 +104,15 @@ export class BackupPanelComponent {
       },
       error: response => this.fail(response.error?.error || (response.status === 403 ? 'Contraseña incorrecta.' : 'No se pudo restaurar la copia.'))
     });
+  }
+
+  private download(blob: Blob, filename: string): void {
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   private resetMessage(): void { this.error = this.status = ''; this.busy = true; }
