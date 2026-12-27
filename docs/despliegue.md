@@ -5,7 +5,7 @@ Nehli ejecuta la API con PM2 y sirve la interfaz Angular desde un servidor web. 
 ## 1. Preparar la Raspberry
 
 - Usa Node.js 22 LTS y npm. Si también compilas el frontend con esa rama, usa Node.js 22.22.3 o posterior.
-- Prepara MySQL, una base de datos para Nehli y un usuario con permisos sobre ella. Instala FFmpeg y FFprobe. Añade yt-dlp si vas a importar música desde YouTube.
+- Prepara MySQL, una base de datos para Nehli y un usuario con permisos sobre ella. Instala FFmpeg y FFprobe. Añade yt-dlp si vas a importar música desde YouTube o reproducir YouTube Music abriendo la interfaz mediante una dirección IP.
 - Monta los volúmenes de vídeo y música en las rutas que vas a configurar. Comprueba que el usuario de PM2 puede leerlos y escribir donde corresponda.
 - Para actualizar con el instalador, comprueba que el usuario de despliegue puede escribir en el backend y en el directorio padre del frontend. La carpeta de versiones debe estar en el mismo volumen que el backend.
 

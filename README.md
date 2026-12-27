@@ -34,7 +34,7 @@ Los MP4 compatibles se sirven directamente. Para otros vídeos o combinaciones d
 - Un servidor MySQL y una base de datos vacía para Nehli.
 - FFmpeg y FFprobe accesibles desde la cuenta que ejecutará el backend.
 - Un directorio de vídeo y otro de música. El backend necesita permiso de escritura en Música para importar y gestionar archivos.
-- Opcionalmente, `yt-dlp` con soporte de YouTube y el entorno JavaScript que requiera su versión. Solo se usa para importar vídeos o listas de YouTube.
+- Opcionalmente, `yt-dlp` con soporte de YouTube y el entorno JavaScript que requiera su versión. Se usa para importar vídeos o listas de YouTube y para reproducir YouTube Music cuando la interfaz se abre mediante una dirección IP.
 
 ### 2. Arranca la API
 

@@ -77,4 +77,8 @@ export class MusicService {
   stream(id: string, convert: boolean) {
     return this.url + '/track/' + encodeURIComponent(id) + (convert ? '?convert=1' : '');
   }
+
+  youtubeAudio(id: string) {
+    return this.url + '/youtube-audio/' + encodeURIComponent(id);
+  }
 }

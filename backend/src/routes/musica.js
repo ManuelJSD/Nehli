@@ -4,6 +4,7 @@ const session = require('../middleware/session');
 const admin = require('../middleware/rol')(['admin']);
 const { canAccessMusic, requireMusic, setMediaCookie } = require('../utils/accessPolicy');
 const { notePlayback } = require('../utils/metadataCache');
+const { streamYoutubeAudio } = require('../utils/youtubeAudio');
 const controller = require('../controllers/musica');
 
 router.use((req, res, next) => {
@@ -75,6 +76,7 @@ router.get('/youtube-music', session, requireMusic, async (req, res) => {
     if (!query || !['songs', 'videos'].includes(section)) {
         return res.status(400).json({ error: 'Elige un género o tipo de resultado válido.' });
     }
+    setMediaCookie(req, res);
     const key = JSON.stringify([section, query.toLowerCase(), q === undefined]);
     if (!youtubeMusicPending.has(key)) {
         const cached = youtubeMusicCache.get(key);
@@ -127,6 +129,10 @@ router.get('/artwork/candidate/:kind/:id', session.mediaSession, requireMusic, a
     catch (error) { next(error); }
 });
 router.get('/artwork/:id', session.mediaSession, requireMusic, controller.sendArtwork);
+router.get('/youtube-audio/:id', session.mediaSession, requireMusic, (req, res) => {
+    setMediaCookie(req, res);
+    return streamYoutubeAudio(req, res);
+});
 router.get('/track/:id', session.mediaSession, requireMusic, notePlayback, controller.playTrack);
 router.get('/download/:id', session.mediaSession, requireMusic, controller.downloadTrack);
 

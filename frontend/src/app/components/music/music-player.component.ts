@@ -4,11 +4,12 @@ import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
 import { MusicService } from '../../services/music.service';
 import { PlaybackFocusService } from '../../services/playback-focus.service';
-import { isYoutubeTrack, MusicPlayerService, MusicQueue, YoutubeQueueTrack } from '../../services/music-player.service';
+import { isYoutubeTrack, MusicPlayerService, MusicQueue, MusicQueueTrack, YoutubeQueueTrack } from '../../services/music-player.service';
 import { MusicTrack } from '../../services/music.service';
 import { PlaybackFailureGuard } from './playback-failure-guard';
 import { MusicMediaSession } from './music-media-session';
 import { loadYoutubePlayer, YoutubePlayer } from './youtube-player';
+import { youtubeNeedsAudioFallback } from './youtube-origin';
 import { VideoPreparationService } from '../../services/video-preparation.service';
 import { PlaybackActivity } from '../video/playback-activity';
 
@@ -33,6 +34,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   private resumePosition?: number;
   private readonly failures = new PlaybackFailureGuard();
   private readonly mediaSession = new MusicMediaSession(typeof navigator !== 'undefined' ? navigator.mediaSession : undefined);
+  private readonly youtubeFallback = typeof window !== 'undefined' && youtubeNeedsAudioFallback(window.location.hostname);
   private stallTimer?: ReturnType<typeof setTimeout>;
   private failedPlayback = false;
   skipNotice = '';
@@ -58,11 +60,11 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.mediaSession.bind({
-      play: () => { if (this.localTrack && this.audio.nativeElement.paused) { this.localPlayRequested = true; this.playAudio(); } },
-      pause: () => { if (this.localTrack) { this.localPlayRequested = false; this.audio.nativeElement.pause(); } },
-      next: () => { if (this.localTrack) this.player.skip(1); },
-      previous: () => { if (this.localTrack) this.player.skip(-1); },
-      seek: time => { if (this.localTrack && Number.isFinite(time)) this.seek(String(time)); }
+      play: () => { if (this.audioTrack && this.audio.nativeElement.paused) { this.localPlayRequested = true; this.playAudio(); } },
+      pause: () => { if (this.audioTrack) { this.localPlayRequested = false; this.audio.nativeElement.pause(); } },
+      next: () => { if (this.audioTrack) this.player.skip(1); },
+      previous: () => { if (this.audioTrack) this.player.skip(-1); },
+      seek: time => { if (this.audioTrack && Number.isFinite(time)) this.seek(String(time)); }
     });
     const savedVolume = this.player.readVolume();
     this.volume = savedVolume.volume;
@@ -70,16 +72,16 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.applyAudioVolume();
     this.focusRequest = this.playbackFocus.started$.subscribe(source => {
       if (source !== 'video') return;
-      if (this.youtubeTrack) {
+      if (this.youtubeTrack && !this.youtubeFallback) {
         if (this.youtubeReady) this.youtubePlayer?.pauseVideo();
-      } else if (this.localTrack && !this.audio.nativeElement.paused) {
+      } else if (this.audioTrack && !this.audio.nativeElement.paused) {
         this.localPlayRequested = false;
         this.audio.nativeElement.pause();
       }
     });
     this.request = this.player.current$.subscribe(selected => {
       const previousId = this.selected?.playbackId;
-      if (selected?.playbackId !== previousId && this.youtubeTrack) this.syncYoutubeVolume();
+      if (selected?.playbackId !== previousId && this.youtubeTrack && !this.youtubeFallback) this.syncYoutubeVolume();
       this.selected = selected;
       if (selected?.playbackId === previousId) return;
       this.playbackTitle.clear('music');
@@ -97,11 +99,11 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       const track = selected.tracks[selected.index];
       this.resumePosition = selected.resumeAt;
       if (selected.resumeAt === undefined) this.watchStall(selected.playbackId);
-      if (isYoutubeTrack(track)) {
+      if (isYoutubeTrack(track) && !this.youtubeFallback) {
         this.resetAudio();
         this.loadYoutube(track, selected.playbackId, selected.resumeAt);
       } else {
-        this.converting = !this.audio.nativeElement.canPlayType(track.mime);
+        this.converting = !isYoutubeTrack(track) && !this.audio.nativeElement.canPlayType(track.mime);
         this.load(track, selected.resumeAt === undefined);
       }
     });
@@ -148,6 +150,14 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     return isYoutubeTrack(this.track) ? undefined : this.track;
   }
 
+  get audioTrack(): MusicQueueTrack | undefined {
+    return this.youtubeTrack && this.youtubeFallback ? this.youtubeTrack : this.localTrack;
+  }
+
+  get embedYoutubeTrack(): YoutubeQueueTrack | undefined {
+    return this.youtubeFallback ? undefined : this.youtubeTrack;
+  }
+
   isFromYoutube = isYoutubeTrack;
 
   get volumePercent(): number {
@@ -155,7 +165,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   togglePlayback(): void {
-    if (this.youtubeTrack) {
+    if (this.youtubeTrack && !this.youtubeFallback) {
       if (!this.youtubeReady) return;
       if (this.playing) this.youtubePlayer?.pauseVideo();
       else this.youtubePlayer?.playVideo();
@@ -168,7 +178,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   syncAudio(flush = false): void {
-    if (!this.localTrack || !this.selected) return;
+    if (!this.audioTrack || !this.selected) return;
     const audio = this.audio.nativeElement;
     this.elapsed = this.resumePosition ?? (audio.currentTime || 0);
     this.duration = Number.isFinite(audio.duration) ? audio.duration : this.track?.duration || 0;
@@ -181,22 +191,23 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onAudioPlaying(): void {
-    if (!this.localTrack) return;
+    const track = this.audioTrack;
+    if (!track) return;
     this.clearStall();
     this.failures.reset();
     this.error = '';
     this.syncAudio();
     this.updateMediaSession(true);
-    if (this.localTrack && this.playing) {
+    if (this.playing) {
       this.playbackActivity.start();
-      this.playbackTitle.show('music', this.localTrack.title);
+      this.playbackTitle.show('music', track.title);
       this.playbackFocus.notifyStarted('music');
     }
   }
 
   onAudioMetadata(): void {
     const audio = this.audio.nativeElement;
-    if (this.localTrack && this.resumePosition !== undefined) {
+    if (this.audioTrack && this.resumePosition !== undefined) {
       audio.currentTime = Number.isFinite(audio.duration) && this.resumePosition >= audio.duration ? 0 : this.resumePosition;
       this.resumePosition = undefined;
     }
@@ -205,7 +216,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   @HostListener('window:pagehide')
   savePosition(): void {
-    if (this.youtubeTrack) {
+    if (this.youtubeTrack && !this.youtubeFallback) {
       this.syncYoutubeVolume();
       this.syncYoutube(true);
     }
@@ -219,7 +230,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       this.savePosition();
       return;
     }
-    if (!this.localTrack || !this.localPlayRequested || !this.selected) return;
+    if (!this.audioTrack || !this.localPlayRequested || !this.selected) return;
     const audio = this.audio.nativeElement;
     if (audio.ended) this.onLocalEnded();
     else if (audio.paused) this.playAudio();
@@ -243,7 +254,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onAudioVolume(): void {
-    if (this.youtubeTrack) return;
+    if (this.youtubeTrack && !this.youtubeFallback) return;
     const audio = this.audio.nativeElement;
     this.updateVolume(audio.volume, audio.muted);
   }
@@ -268,9 +279,13 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onMediaError(): void {
-    const track = this.localTrack;
+    const track = this.audioTrack;
     const queue = this.selected;
     if (!track || !queue || !this.audio.nativeElement.error) return;
+    if (isYoutubeTrack(track)) {
+      this.failTrack(queue.playbackId, 'YouTube', track.title);
+      return;
+    }
     if (!this.converting) {
       this.converting = true;
       this.resumePosition = this.elapsed || this.resumePosition;
@@ -282,21 +297,22 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onAudioWaiting(): void {
-    if (this.localTrack && this.selected && this.localPlayRequested) this.watchStall(this.selected.playbackId);
+    if (this.audioTrack && this.selected && this.localPlayRequested) this.watchStall(this.selected.playbackId);
   }
 
   onAudioPause(): void {
     this.playbackActivity.stop();
-    if (!this.localTrack) return;
+    if (!this.audioTrack) return;
     if (!this.localPlayRequested) this.clearStall();
     this.syncAudio(true);
     if (!document.hidden || !this.localPlayRequested) this.updateMediaSession(false);
   }
 
   private updateMediaSession(playing: boolean): void {
-    const track = this.localTrack;
-    this.mediaSession.update(track ? { title: track.title, artist: track.artist,
-      artwork: track.artworkId ? this.music.artwork(track.artworkId) : undefined } : undefined, playing);
+    const track = this.audioTrack;
+    const artwork = track ? (isYoutubeTrack(track) ? 'https://i.ytimg.com/vi/' + track.id + '/mqdefault.jpg' :
+      track.artworkId ? this.music.artwork(track.artworkId) : undefined) : undefined;
+    this.mediaSession.update(track ? { title: track.title, artist: track.artist, artwork } : undefined, playing);
   }
 
   retryPlayback(): void {
@@ -331,7 +347,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.playing = false;
     this.localPlayRequested = false;
     this.playbackTitle.clear('music');
-    if (this.youtubeTrack) this.clearYoutube();
+    if (this.youtubeTrack && !this.youtubeFallback) this.clearYoutube();
     else this.resetAudio();
     this.skipNotice = source + ' no pudo reproducir «' + title + '».';
     if (result === 'stop') {
@@ -357,7 +373,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
         return;
       }
       if (!this.converting && this.audio.nativeElement.error) this.onMediaError();
-      else this.failTrack(id, 'Biblioteca', this.localTrack?.title || '');
+      else this.failTrack(id, this.youtubeTrack ? 'YouTube' : 'Biblioteca', this.track?.title || '');
     }));
   }
 
@@ -376,7 +392,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   onLocalEnded(): void {
     this.playbackActivity.stop();
-    if (!this.localTrack) return;
+    if (!this.audioTrack) return;
     this.syncAudio();
     this.localPlayRequested = false;
     this.updateMediaSession(false);
@@ -488,7 +504,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     }
   }
 
-  private load(track: MusicTrack, autoplay: boolean): void {
+  private load(track: MusicQueueTrack, autoplay: boolean): void {
     const audio = this.audio.nativeElement;
     this.applyAudioVolume();
     audio.preload = autoplay ? 'none' : 'metadata';
@@ -497,7 +513,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.seekable = false;
     this.playing = false;
     this.localPlayRequested = autoplay;
-    audio.src = this.music.stream(track.id, this.converting);
+    audio.src = isYoutubeTrack(track) ? this.music.youtubeAudio(track.id) : this.music.stream(track.id, this.converting);
     if (autoplay) this.playAudio();
   }
 }
