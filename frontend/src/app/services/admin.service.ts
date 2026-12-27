@@ -32,6 +32,7 @@ export interface ServerHealth {
   };
   disks: Record<'video' | 'music', { total: number; free: number } | null>;
   caches: Record<'segments' | 'metadata' | 'index', number | null>;
+  videoEncoder?: { name: string; hardware: boolean; device?: string };
   videoConversions: number;
   musicConversions: number;
   youtubeConversions: number;

@@ -8,7 +8,15 @@ const segmentCache = require('../utils/segmentCache');
 const metadataCache = require('../utils/metadataCache');
 const { normalizeAssEscapes } = require('../utils/subtitleText');
 const preparation = require('../utils/videoPreparation');
-const { preparationVideoEncoders } = require('../utils/videoEncoding');
+const {
+    isHardwareEncoder,
+    scaleExpression,
+    encoderInputArgs,
+    encoderFilterSuffix,
+    hardwareOutputArgs,
+    preparationVideoEncoders
+} = require('../utils/videoEncoding');
+const videoEncoder = require('../utils/videoEncoder');
 const { mp4Keyframes } = require('../utils/mp4Keyframes');
 const { markersFor } = require('../utils/openingAnalysis');
 const { duringVideoConversion } = require('../utils/serverHealth');
@@ -257,10 +265,13 @@ function pickQuality(value) {
     return reducedQualities.get(value);
 }
 
-function transcodeArgs(filename, video, tracks, inputStart, start, duration, quality) {
-    const scale = `scale=w='min(${quality.width},iw)':h='min(${quality.height},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2`;
+function transcodeArgs(filename, video, tracks, inputStart, start, duration, quality, encoder) {
+    const scale = scaleExpression(quality.width, quality.height);
+    const suffix = encoderFilterSuffix(encoder);
+    const videoFilter = suffix ? `${scale},${suffix}` : scale;
     const args = [
         '-hide_banner', '-loglevel', 'error',
+        ...encoderInputArgs(encoder),
         ...(inputStart > 0 ? ['-ss', String(inputStart)] : []),
         '-protocol_whitelist', 'file', '-i', filename,
         ...(start > inputStart ? ['-ss', String(start - inputStart)] : []),
@@ -273,17 +284,21 @@ function transcodeArgs(filename, video, tracks, inputStart, start, duration, qua
             : '';
         const subtitleInput = fitSubtitle ? '[subtitle]' : '[0:' + tracks.subtitle.index + ']';
         args.push('-filter_complex_threads', '2', '-filter_complex',
-            fitSubtitle + '[0:' + video.index + ']' + subtitleInput + 'overlay=eof_action=pass,' + scale + '[video]',
+            fitSubtitle + '[0:' + video.index + ']' + subtitleInput + 'overlay=eof_action=pass,' + videoFilter + '[video]',
             '-map', '[video]');
     } else {
-        args.push('-map', '0:' + video.index, '-filter_threads', '2', '-vf', scale);
+        args.push('-map', '0:' + video.index, '-filter_threads', '2', '-vf', videoFilter);
     }
 
     if (tracks.audio) {
         args.push('-map', '0:' + tracks.audio.index, '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', quality.audio,
             '-af', 'aresample=async=1:first_pts=0,apad', '-shortest');
     }
-    return args.concat('-c:v', 'libx264', '-threads:v', '2', '-preset', 'ultrafast', '-crf', '22', '-maxrate', quality.rate, '-bufsize', quality.buffer, '-pix_fmt', 'yuv420p');
+    const videoArgs = isHardwareEncoder(encoder)
+        ? hardwareOutputArgs(encoder, { quality })
+        : ['-c:v', 'libx264', '-threads:v', '2', '-preset', 'ultrafast', '-crf', '22', '-maxrate', quality.rate,
+            '-bufsize', quality.buffer, '-pix_fmt', 'yuv420p'];
+    return args.concat(videoArgs);
 }
 
 function mediaHandler(handler) {
@@ -346,14 +361,18 @@ async function preparationInput(encodedPath) {
     // Multiple audio tracks use HLS, so copying also requires safe segment boundaries.
     const copyVideo = isCompatibleVideo(media.video) &&
         (media.audioStreams.length <= 1 || Boolean(await remuxPlan(file, media)));
-    const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-progress', 'pipe:1',
-        '-threads', '1', '-protocol_whitelist', 'file', '-i', file.filename,
-        '-map', '0:' + media.video.index, '-map', '0:a?'];
-    const encoders = preparationVideoEncoders(copyVideo);
+    const encoder = copyVideo ? undefined : await videoEncoder.selectVideoEncoder();
+    const encoders = preparationVideoEncoders(copyVideo, { encoder });
+    const flags = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-progress', 'pipe:1',
+        '-threads', '1', '-protocol_whitelist', 'file'];
+    const input = ['-i', file.filename, '-map', '0:' + media.video.index, '-map', '0:a?'];
     const audio = ['-c:a', 'aac', '-ac', '2', '-b:a', '128k', '-movflags', '+faststart'];
     return {
-        file, media, args: args.concat(encoders.cpu, audio),
-        hardwareArgs: encoders.hardware ? args.concat(encoders.hardware, audio) : undefined
+        file, media,
+        args: [...flags, ...input, ...encoders.cpu, ...audio],
+        hardwareArgs: encoders.hardware
+            ? [...flags, ...encoders.inputArgs, ...input, ...encoders.hardware, ...audio]
+            : undefined
     };
 }
 
@@ -595,8 +614,24 @@ const getSegment = mediaHandler(async (req, res, file, media) => {
             }
         }
         const inputStart = await bitmapInputStart(file, media, tracks.subtitle, start);
-        const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start, duration, quality);
-        return duringVideoConversion(() => runMediaTool('ffmpeg', args.concat('-f', 'mpegts', 'pipe:1'), { timeout: 90000, signal }));
+        const transcode = async encoder => {
+            const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start, duration, quality, encoder);
+            return duringVideoConversion(() => runMediaTool('ffmpeg', args.concat('-f', 'mpegts', 'pipe:1'),
+                { timeout: 90000, signal }));
+        };
+        const encoder = await videoEncoder.selectVideoEncoder();
+        if (encoder.hardware) {
+            try {
+                return await transcode(encoder);
+            } catch (error) {
+                signal.throwIfAborted();
+                if (res.destroyed) throw error;
+                console.error(`Transcodificación con ${encoder.name} fallida; se reintenta con CPU.`);
+                videoEncoder.markVideoEncoderFailed(encoder);
+                return await transcode({ name: 'libx264', hardware: false });
+            }
+        }
+        return await transcode({ name: 'libx264', hardware: false });
     }, result => { cache = result; });
     if (!res.destroyed) {
         diagnostics.record(req, mode || 'segment', started, cache);
@@ -623,11 +658,22 @@ const streamVideo = mediaHandler(async (req, res, file, media, next) => {
     }
 
     const inputStart = await bitmapInputStart(file, media, tracks.subtitle, start);
-    const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start, undefined, quality);
+    const stream = async encoder => {
+        const args = transcodeArgs(file.filename, media.video, tracks, inputStart, start, undefined, quality, encoder);
+        return duringVideoConversion(() => runMediaTool('ffmpeg', args.concat('-movflags', 'frag_keyframe+empty_moov+default_base_moof',
+            '-f', 'mp4', 'pipe:1'), { res, passthrough: true }));
+    };
+    const encoder = await videoEncoder.selectVideoEncoder();
     diagnostics.record(req, 'transcode', started);
     res.type('video/mp4');
-    await duringVideoConversion(() => runMediaTool('ffmpeg', args.concat('-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-        '-f', 'mp4', 'pipe:1'), { res, passthrough: true }));
+    try {
+        await stream(encoder);
+    } catch (error) {
+        if (!encoder.hardware || res.headersSent || res.destroyed) throw error;
+        console.error(`Transcodificación con ${encoder.name} fallida; se reintenta con CPU.`);
+        videoEncoder.markVideoEncoderFailed(encoder);
+        await stream({ name: 'libx264', hardware: false });
+    }
     if (!res.destroyed) res.end();
 });
 

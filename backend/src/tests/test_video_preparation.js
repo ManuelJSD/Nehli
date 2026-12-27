@@ -9,15 +9,19 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(require.resolve('../utils/videoPreparation'), 'utf8');
 
-test('preparation prefers hardware on Linux ARM and bounds CPU threads', () => {
+test('preparation encoding uses the detected encoder and bounds CPU threads', () => {
     const { preparationVideoEncoders } = require('../utils/videoEncoding');
-    const options = { platform: 'linux', arch: 'arm', cores: 4, env: {} };
-    const encoders = preparationVideoEncoders(false, options);
+    const options = { platform: 'linux', arch: 'arm', cores: 4 };
+    const encoders = preparationVideoEncoders(false, { ...options, encoder: { name: 'h264_v4l2m2m', hardware: true } });
     assert.ok(encoders.hardware.includes('h264_v4l2m2m'));
+    assert.deepEqual(encoders.inputArgs, []);
     assert.ok(encoders.cpu.includes('libx264'));
     assert.equal(encoders.cpu[encoders.cpu.indexOf('-threads:v') + 1], '4');
-    assert.equal(preparationVideoEncoders(false, { ...options, env: { VIDEO_PREPARATION_ENCODER: 'cpu' } }).hardware, undefined);
-    assert.equal(preparationVideoEncoders(false, { ...options, platform: 'win32' }).hardware, undefined);
+    const cpuOnly = preparationVideoEncoders(false, { ...options, encoder: { name: 'libx264', hardware: false } });
+    assert.equal(cpuOnly.hardware, undefined);
+    const vaapi = preparationVideoEncoders(false, { ...options, encoder: { name: 'h264_vaapi', hardware: true, device: '/dev/dri/renderD129' } });
+    assert.deepEqual(vaapi.inputArgs, ['-vaapi_device', '/dev/dri/renderD129']);
+    assert.ok(vaapi.hardware.some(arg => arg.includes('format=nv12,hwupload')));
     assert.deepEqual(preparationVideoEncoders(true, options).cpu, ['-c:v', 'copy']);
 });
 

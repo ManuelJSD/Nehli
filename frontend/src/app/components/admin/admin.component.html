@@ -250,6 +250,9 @@
             <li><div class="review-title"><strong>Cachés</strong>
               <small>Segmentos {{ formatStorage(info.caches.segments) }} · Metadatos {{ formatStorage(info.caches.metadata) }} · Índices {{ formatStorage(info.caches.index) }}</small>
             </div></li>
+            <li *ngIf="info.videoEncoder as encoder"><div class="review-title"><strong>Transcodificación de vídeo</strong>
+              <small>{{ encoder.hardware ? 'Hardware (' + encoder.name + ')' : 'CPU (libx264)' }}<ng-container *ngIf="encoder.device"> · {{ encoder.device }}</ng-container></small>
+            </div></li>
             <li><div class="review-title"><strong>Conversiones en curso</strong>
               <small>Vídeo {{ info.videoConversions }} · Música {{ info.musicConversions }} · YouTube {{ info.youtubeConversions }}</small>
             </div></li>

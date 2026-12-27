@@ -18,6 +18,7 @@ Ejecuta `npm ci` desde `backend/` y copia [`.env.example`](.env.example) a `.env
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Servidor y credenciales de correo. Para recuperación de contraseña, configura SMTP y comprueba que se entreguen los mensajes. |
 | `VIDEO_FOLDER`, `MUSIC_FOLDER` | Rutas de las bibliotecas. Las relativas se resuelven desde el directorio de trabajo del backend. |
 | `FFMPEG_PATH`, `FFPROBE_PATH`, `YT_DLP_PATH` | Rutas opcionales a ejecutables disponibles en el servidor. Por defecto se buscan `ffmpeg`, `ffprobe` y `yt-dlp` en el `PATH`. |
+| `VIDEO_ENCODER`, `VAAPI_DEVICE` | Codificador de vídeo para preparaciones y transcodificación en directo. `auto` (por defecto) localiza y prueba `h264_v4l2m2m`, `h264_vaapi`, `h264_qsv` y `h264_nvenc`, y usa `libx264` por CPU si ninguno funciona. Puedes fijar `cpu` o un encoder concreto. `VAAPI_DEVICE` cambia el nodo VAAPI, por defecto `/dev/dri/renderD128`. `VIDEO_PREPARATION_ENCODER=cpu` se sigue respetando como alias heredado. |
 | `CATALOG_INDEX_FOLDER` | Índices persistentes de vídeo y música. Por defecto, `~/.cache/nehli-index`. |
 | `METADATA_CACHE_FOLDER`, `SEGMENT_CACHE_FOLDER` | Cachés de fichas, imágenes y segmentos HLS. Por defecto, `~/.cache/nehli-metadata` y `~/.cache/nehli-segments`. |
 | `METADATA_OVERRIDE_FOLDER` | Fichas y portadas editadas desde Administración. Por defecto, `~/.local/share/nehli/metadata`. Conserva este directorio entre versiones. |
@@ -62,6 +63,7 @@ A partir de ahí, usa **Administración** para generar invitaciones, aprobar usu
 
 - Instala FFmpeg y FFprobe con los demultiplexores y decodificadores que necesites, además de `libx264` y `aac`. Verifica ambos ejecutables desde la cuenta del servicio.
 - Nehli sirve MP4 compatibles directamente y puede generar HLS con vídeo H.264 hasta 1080p y audio AAC cuando es necesario. Puede copiar vídeo H.264 compatible al preparar HLS si los fotogramas clave permiten segmentarlo.
+- Antes de transcodificar, Nehli prueba el encoder de hardware disponible (`h264_v4l2m2m`, `h264_vaapi`, `h264_qsv` o `h264_nvenc`) con una codificación corta y lo usa tanto en la cola de preparación como en la reproducción en vivo. Si el encoder falla durante un segmento, se reintenta con `libx264` y se vuelve a CPU durante unos minutos. El encoder activo aparece en **Administración → Estado del servidor**.
 - Las pistas de texto se sirven como WebVTT. Las pistas de imagen se integran en el vídeo cuando se seleccionan. La transcodificación consume CPU, especialmente en equipos pequeños.
 - Los índices persistentes permiten cargar el último catálogo al iniciar. **Administración** muestra el estado de los escaneos y permite volver a escanear.
 
