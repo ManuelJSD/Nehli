@@ -157,6 +157,11 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     return buildFilterChips(this.filters, this.thisYear, this.tagNames, this.formatNames);
   }
 
+  get activePresetId(): string {
+    const current = filtersToQuery(normalizeFilters(this.filters, this.thisYear), this.thisYear);
+    return this.presets.find(preset => filtersToQuery(preset.filters, this.thisYear) === current)?.id ?? '';
+  }
+
   get studioSuggestions(): string[] {
     const names = new Set(this.defaultStudios);
     for (const item of [...this.results, ...this.compared]) {

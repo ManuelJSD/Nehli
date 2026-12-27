@@ -123,7 +123,8 @@ function matchesFilters(item, filters, { trackedStatus, dismissed, ignoreYears =
     }
     const members = Number.isFinite(item.members) ? item.members : (Number(item.popularity) || 0);
     if (filters.minMembers > 0 && members < filters.minMembers) return false;
-    if (filters.maxMembers > 0 && (members === 0 || members > filters.maxMembers)) return false;
+    // Un recuento ausente (0) no debe vaciar el filtro «hasta X miembros».
+    if (filters.maxMembers > 0 && members > filters.maxMembers) return false;
     return true;
 }
 

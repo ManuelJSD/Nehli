@@ -86,6 +86,9 @@ test('matchesFilters applies new filters, list state and dismissals', () => {
     assert.equal(explore.matchesFilters({ ...good, episodes: 25 }, filters, context), false);
     assert.equal(explore.matchesFilters({ ...good, members: 300 }, filters, context), false);
     assert.equal(explore.matchesFilters({ ...good, members: 9000 }, filters, context), false);
+    const maxMembersOnly = explore.parseExploreFilters(baseFilters({ maxMembers: 5000 }), 2026);
+    assert.equal(explore.matchesFilters({ ...good, members: 0 }, maxMembersOnly, { dismissed: new Set() }), true);
+    assert.equal(explore.matchesFilters({ ...good, members: undefined, popularity: 0 }, maxMembersOnly, { dismissed: new Set() }), true);
     assert.equal(explore.matchesFilters({ ...good, mean: 9.5 }, filters, context), false);
     assert.equal(explore.matchesFilters({ ...good, mean: null }, filters, context), false);
     assert.equal(explore.matchesFilters({ ...good, format: 'movie' }, filters, context), false);

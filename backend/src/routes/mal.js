@@ -195,7 +195,7 @@ const explorationCache = new Map();
 const explorationLimit = createLimiter(4);
 
 function explorationSeason(year, season) {
-    const key = (mal.clientId() || 'default') + ':' + year + ':' + season;
+    const key = 'v2:' + (mal.clientId() || 'default') + ':' + year + ':' + season;
     const cached = explorationCache.get(key);
     if (cached?.expires > Date.now()) return cached.result;
     if (explorationCache.size >= 96) explorationCache.delete(explorationCache.keys().next().value);
