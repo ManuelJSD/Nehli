@@ -180,3 +180,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .cover-choice small { display: block; opacity: .8; }
 
 .track-duration { flex: 0 0 auto; color: #bdd0eb; font-variant-numeric: tabular-nums; }
+
+.for-you-track { grid-template-columns: 3.25rem minmax(0, 1fr) auto 1rem; }
+.for-you-cover { width: 3.25rem; border-radius: .5rem; }
+.for-you-cover img[hidden] { display: none; }
+.for-you-play { color: #a9cbff; }
+@media (max-width: 36rem) {
+  .for-you-track { grid-template-columns: 2.75rem minmax(0, 1fr) auto; gap: .45rem; }
+  .for-you-cover { width: 2.75rem; }
+  .for-you-play { display: none; }
+}

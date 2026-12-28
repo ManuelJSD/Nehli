@@ -46,10 +46,15 @@
     </p>
     <ul class="track-list" *ngIf="youtubeRecommendations.length">
       <li class="collection-row" *ngFor="let track of youtubeRecommendations">
-        <button type="button" class="track" (click)="player.playYoutube(track)">
-          <i class="pi pi-play" aria-hidden="true"></i>
+        <button type="button" class="track for-you-track" (click)="player.playYoutube(track)">
+          <span class="track-cover for-you-cover" aria-hidden="true">
+            <i class="pi pi-youtube"></i>
+            <img #youtubeCover [src]="'https://i.ytimg.com/vi/' + track.id + '/mqdefault.jpg'"
+                 alt="" loading="lazy" decoding="async" (error)="youtubeCover.hidden = true">
+          </span>
           <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || (youtubeMetadataPending.has(track.id) ? 'Consultando artista…' : 'Artista no disponible') }}</small></span>
           <time>{{ youtubeMetadataPending.has(track.id) && !track.duration ? '…' : duration(track.duration) }}</time>
+          <i class="pi pi-play for-you-play" aria-hidden="true"></i>
         </button>
       </li>
     </ul>
@@ -60,10 +65,15 @@
     <ul class="track-list" *ngIf="!recommendationsLoading && !recommendationsError">
       <ng-container *ngFor="let item of recommendations; let i = index">
         <li class="collection-row" *ngIf="libraryTracks.get(item.id) as track">
-          <button type="button" class="track" (click)="playRecommendations(i)">
-            <i class="pi pi-play" aria-hidden="true"></i>
+          <button type="button" class="track for-you-track" (click)="playRecommendations(i)">
+            <span class="track-cover for-you-cover" aria-hidden="true">
+              <i class="pi pi-volume-up"></i>
+              <img *ngIf="track.artworkId as id" #localCover [src]="music.artwork(id)"
+                   alt="" loading="lazy" decoding="async" (error)="localCover.hidden = true">
+            </span>
             <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist }} · {{ item.reason }}</small></span>
             <time>{{ duration(track.duration) }}</time>
+            <i class="pi pi-play for-you-play" aria-hidden="true"></i>
           </button>
           <ng-container *ngTemplateOutlet="trackOptions; context: { $implicit: track }"></ng-container>
         </li>
