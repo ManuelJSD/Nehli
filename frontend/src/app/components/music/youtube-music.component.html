@@ -47,9 +47,9 @@
             <img [src]="'https://i.ytimg.com/vi/' + track.id + '/mqdefault.jpg'" alt="" loading="lazy" decoding="async">
             <i class="pi pi-play" aria-hidden="true"></i>
           </span>
-          <span class="track-name"><strong [title]="track.title">{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
+          <span class="track-name"><strong [title]="track.title">{{ track.title }}</strong><small>{{ track.artist || (metadataPending.has(track.id) ? 'Consultando artista…' : 'Artista no disponible') }}</small></span>
         </button>
-        <span class="duration" aria-label="Duración">{{ track.duration ? formatDuration(track.duration) : '—' }}</span>
+        <span class="duration" aria-label="Duración">{{ track.duration ? formatDuration(track.duration) : metadataPending.has(track.id) ? '…' : '—' }}</span>
         <button class="icon-button" type="button" [attr.aria-label]="'Añadir a la cola: ' + track.title" title="Añadir a la cola" (click)="addToQueue(track)">
           <i class="pi pi-list" aria-hidden="true"></i>
         </button>

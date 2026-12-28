@@ -48,8 +48,8 @@
       <li class="collection-row" *ngFor="let track of youtubeRecommendations">
         <button type="button" class="track" (click)="player.playYoutube(track)">
           <i class="pi pi-play" aria-hidden="true"></i>
-          <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
-          <time>{{ duration(track.duration) }}</time>
+          <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || (youtubeMetadataPending.has(track.id) ? 'Consultando artista…' : 'Artista no disponible') }}</small></span>
+          <time>{{ youtubeMetadataPending.has(track.id) && !track.duration ? '…' : duration(track.duration) }}</time>
         </button>
       </li>
     </ul>

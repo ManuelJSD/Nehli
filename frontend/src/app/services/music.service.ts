@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { catchError, from, of, mergeMap } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 import { environments } from 'src/environments/environments';
 
@@ -46,6 +47,13 @@ export class MusicService {
 
   youtubeMusic(params: Record<string, string>) {
     return this.http.get<{ id: string; title: string; artist: string; duration?: number | null }[]>(this.url + '/youtube-music', { params });
+  }
+
+  hydrateYoutubeTracks(tracks: { id: string; artist?: string; duration?: number | null }[]) {
+    const ids = [...new Set(tracks.filter(track => !track.artist || !track.duration).map(track => track.id))];
+    return from(ids).pipe(mergeMap(id => this.http.get<{ id: string; artist: string; duration: number | null }>(
+      this.url + '/youtube-metadata/' + encodeURIComponent(id)
+    ).pipe(catchError(() => of({ id, artist: '', duration: null }))), 3));
   }
 
   recommendations() {

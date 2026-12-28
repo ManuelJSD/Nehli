@@ -52,12 +52,14 @@ export class MusicComponent implements OnInit, OnDestroy {
   recommendationsLoading = false;
   recommendationsError = '';
   youtubeRecommendations: YoutubeQueueTrack[] = [];
+  youtubeMetadataPending = new Set<string>();
   youtubeRecommendationsLoading = false;
   youtubeRecommendationsError = '';
   youtubeRecommendationsReady = false;
   youtubeHasSeeds = false;
   private recommendationRound = 0;
   private youtubeRecommendationRequest?: Subscription;
+  private youtubeMetadataRequest?: Subscription;
   private recommendationRequest?: Subscription;
   collectionBusy = false;
   listName = '';
@@ -89,7 +91,7 @@ export class MusicComponent implements OnInit, OnDestroy {
       if (this.youtubeQuery) this.view = 'youtube';
     }));
   }
-  ngOnDestroy(): void { this.youtubeRecommendationRequest?.unsubscribe(); this.recommendationRequest?.unsubscribe(); this.radioRequest?.unsubscribe(); this.request?.unsubscribe(); this.collectionRequests.unsubscribe(); }
+  ngOnDestroy(): void { this.youtubeMetadataRequest?.unsubscribe(); this.youtubeRecommendationRequest?.unsubscribe(); this.recommendationRequest?.unsubscribe(); this.radioRequest?.unsubscribe(); this.request?.unsubscribe(); this.collectionRequests.unsubscribe(); }
 
   load(quiet = false): void {
     this.request?.unsubscribe();
@@ -166,7 +168,9 @@ export class MusicComponent implements OnInit, OnDestroy {
     this.view = 'foryou';
     this.recommendationRequest?.unsubscribe();
     this.youtubeRecommendationRequest?.unsubscribe();
+    this.youtubeMetadataRequest?.unsubscribe();
     this.youtubeRecommendations = [];
+    this.youtubeMetadataPending.clear();
     this.youtubeRecommendationsLoading = false;
     this.youtubeRecommendationsError = '';
     this.youtubeRecommendationsReady = false;
@@ -206,6 +210,13 @@ export class MusicComponent implements OnInit, OnDestroy {
       const batches = results.sort((a, b) => a.index - b.index).map(result => result.tracks);
       this.youtubeRecommendations = selectYoutubeDiscoveries(batches, [...heard], 12, round)
         .map(track => ({ ...track, source: 'youtube' as const, duration: track.duration ?? null }));
+      this.youtubeMetadataRequest?.unsubscribe();
+      this.youtubeMetadataPending = new Set(this.youtubeRecommendations.filter(track => !track.artist || !track.duration).map(track => track.id));
+      this.youtubeMetadataRequest = this.music.hydrateYoutubeTracks(this.youtubeRecommendations).subscribe(metadata => {
+        this.youtubeMetadataPending.delete(metadata.id);
+        this.youtubeRecommendations = this.youtubeRecommendations.map(track => track.id === metadata.id
+          ? { ...track, artist: track.artist || metadata.artist, duration: track.duration || metadata.duration } : track);
+      });
       this.youtubeRecommendationsLoading = false;
       if (failures === queries.length) this.youtubeRecommendationsError = 'No se pudieron consultar las sugerencias de YouTube Music.';
     });

@@ -46,6 +46,7 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
   private readonly jobsUrl = this.api + '/music-import/youtube/jobs';
   private readonly requests = new Subscription();
   private searchRequest?: Subscription;
+  private metadataRequest?: Subscription;
   private retryAppend = false;
   private jobPoll?: Subscription;
   private readonly pendingJobs = new Map<string, string>();
@@ -81,6 +82,7 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
   section: 'songs' | 'videos' = 'videos';
   private excludedTrack?: string;
   tracks: SuggestedTrack[] = [];
+  metadataPending = new Set<string>();
   loading = false;
   error = '';
   folders: string[] = [];
@@ -117,6 +119,7 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnDestroy(): void {
     this.searchRequest?.unsubscribe();
+    this.metadataRequest?.unsubscribe();
     this.requests.unsubscribe();
     this.jobPoll?.unsubscribe();
   }
@@ -167,6 +170,8 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
   fetchTracks(append = false): void {
     this.retryAppend = append;
     this.searchRequest?.unsubscribe();
+    this.metadataRequest?.unsubscribe();
+    this.metadataPending.clear();
     if (!append) this.tracks = [];
     this.error = '';
     this.loading = true;
@@ -179,6 +184,12 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
           const excluded = new Set(this.excludedTrack ? [this.excludedTrack] : []);
           const previousCount = append ? this.tracks.length : 0;
           this.tracks = uniqueDiscoveryTracks(append ? [...this.tracks, ...tracks] : tracks, excluded);
+          this.metadataPending = new Set(this.tracks.filter(track => !track.artist || !track.duration).map(track => track.id));
+          this.metadataRequest = this.music.hydrateYoutubeTracks(this.tracks).subscribe(metadata => {
+            this.metadataPending.delete(metadata.id);
+            this.tracks = this.tracks.map(track => track.id === metadata.id
+              ? { ...track, artist: track.artist || metadata.artist, duration: track.duration || metadata.duration } : track);
+          });
           if (this.searchTerm) {
             this.searchHasMore = tracks.length > 0 && this.tracks.length > previousCount && this.searchOffset < 180;
             this.searchFinished = append && !this.searchHasMore;

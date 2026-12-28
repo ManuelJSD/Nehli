@@ -60,9 +60,15 @@ async function loadYouTubeMusic(query, section, limit, offset = 0) {
             /\b(full album|greatest hits|non[ -]?stop mix|continuous mix|hour mix|playlist 20\d{2})\b/i.test(track.title))) continue;
         tracks.set(track.id, { id: track.id, title: track.title.slice(0, 250), artist, duration });
     }
-    const enriched = await enrichYoutubeTracks([...tracks.values()].slice(0, limit));
-    return section === 'videos' ? enriched.filter(track => !track.duration || track.duration <= 900) : enriched;
+    return [...tracks.values()].slice(0, limit);
 }
+
+router.get('/youtube-metadata/:id', session, requireMusic, async (req, res) => {
+    const { id } = req.params;
+    if (!/^[\w-]{11}$/.test(id)) return res.sendStatus(400);
+    const [track] = await enrichYoutubeTracks([{ id, artist: '', duration: null }]);
+    res.json({ id, artist: track.artist, duration: track.duration });
+});
 
 router.get('/youtube-music', session, requireMusic, async (req, res) => {
     const { theme = 'pop', q, section = 'videos', offset: rawOffset = '0' } = req.query;
@@ -93,7 +99,7 @@ router.get('/youtube-music', session, requireMusic, async (req, res) => {
             if (youtubeMusicCache.size > 80) youtubeMusicCache.delete(youtubeMusicCache.keys().next().value);
         };
         const request = loadYouTubeMusic(query, section, q === undefined ? 12 : 20, offset).then(tracks => {
-            remember(tracks, tracks.some(track => !track.artist || !track.duration) ? 60_000 : 30 * 60_000);
+            remember(tracks, 30 * 60_000);
             return tracks;
         }).catch(error => {
             remember(cached?.tracks, 30_000);

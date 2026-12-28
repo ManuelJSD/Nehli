@@ -6,7 +6,7 @@ const videoId = value => typeof value === 'string' && /^[\w-]{11}$/.test(value);
 function youtubeMetadata(track) {
     if (!track || typeof track !== 'object') return { artist: '', duration: null };
     const artists = Array.isArray(track.artists)
-        ? track.artists.filter(value => typeof value === 'string' && value.trim()).join(', ') : '';
+        ? [...new Set(track.artists.filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()))].join(', ') : '';
     const rawArtist = [track.artist, artists, track.uploader, track.channel]
         .find(value => typeof value === 'string' && value.trim()) || '';
     const artist = rawArtist.replace(/\s+- Topic$/i, '').trim().slice(0, 160);
@@ -24,13 +24,13 @@ async function readYoutubeMetadata(id) {
         '--ignore-config', '--no-playlist', '--skip-download', '--dump-single-json',
         '--no-warnings', '--socket-timeout', '6', '--retries', '0', '--extractor-retries', '0',
         '--', 'https://www.youtube.com/watch?v=' + id
-    ], { windowsHide: true, timeout: 9000, maxBuffer: 2 * 1024 * 1024 });
+    ], { windowsHide: true, timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
     return youtubeMetadata(JSON.parse(stdout));
 }
 
 // Share a bounded pool and cache across searches so the Pi is not asked to resolve every result at once.
-function createYoutubeMetadataEnricher({ readMetadata = readYoutubeMetadata, concurrency = 4,
-    budgetMs = 18000, now = Date.now } = {}) {
+function createYoutubeMetadataEnricher({ readMetadata = readYoutubeMetadata, concurrency = 3,
+    budgetMs = 60000, now = Date.now } = {}) {
     const cache = new Map();
     const pending = new Map();
     const waiting = [];
