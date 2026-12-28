@@ -45,7 +45,7 @@ Alcance: página `frontend/src/app/components/trakt/trakt-discovery.component.*`
   - sección «Recomendado para ti» con aviso de conexión/resultados incompletos y panel de títulos descartados con restauración paginada;
   - esqueletos de carga, cierre de menús desplegables con Escape y clic fuera, y foco en el encabezado de resultados.
 - [x] Test frontend `trakt-discovery-filters.spec.ts`.
-- [x] Ajustar el presupuesto de estilo por componente en `frontend/angular.json` (error de 20 kb a 36 kb) para la página ampliada.
+- [x] Optimizar `trakt-discovery.component.css` sin cambios visuales (alias de tokens y reglas compartidas, de ~30,1 kB a ~26,0 kB minificado) y ajustar el presupuesto de estilo por componente en `frontend/angular.json` (error de 20 kb a 27 kb): llegar a 20 kb exigiría recortar efectos visuales de la página.
 
 ### Fase 3. Verificación
 
