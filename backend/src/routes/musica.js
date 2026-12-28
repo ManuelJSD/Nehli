@@ -181,6 +181,20 @@ router.post('/youtube-history/:id', session, requireMusic, async (req, res, next
     } catch (error) { next(error); }
 });
 
+router.get('/history', session, requireMusic, async (req, res, next) => {
+    try {
+        const accountId = req.user.id;
+        const [local, youtube] = await Promise.all([
+            Listening.findAll({ where: { accountId }, order: [['lastPlayed', 'DESC']], limit: 60, raw: true }),
+            YoutubeListening.findAll({ where: { accountId }, order: [['lastPlayed', 'DESC']], limit: 40, raw: true })
+        ]);
+        res.json({
+            local: local.map(row => ({ id: row.trackId, plays: row.plays, lastPlayed: row.lastPlayed })),
+            youtube: youtube.map(row => ({ id: row.videoId, artist: row.artist, plays: row.plays, lastPlayed: row.lastPlayed }))
+        });
+    } catch (error) { next(error); }
+});
+
 router.get('/recommendations', session, requireMusic, async (req, res, next) => {
     try {
         const accountId = req.user.id;
@@ -231,7 +245,7 @@ router.put('/playlists/:id', session, requireMusic, async (req, res, next) => {
     const { id } = req.params;
     const { name, tracks } = req.body || {};
     if ((id !== 'new' && !validList(id)) || typeof name !== 'string' || !name.trim() || name.length > 100 ||
-        !Array.isArray(tracks) || (id === 'new' && !tracks.length) || tracks.length > 1000 || !tracks.every(validTrack)) return res.sendStatus(400);
+        !Array.isArray(tracks) || tracks.length > 1000 || !tracks.every(validTrack)) return res.sendStatus(400);
     try {
         const accountId = req.user.id;
         const playlist = { id: id === 'new' ? randomUUID() : id, name: name.trim(), tracks };
@@ -242,6 +256,16 @@ router.put('/playlists/:id', session, requireMusic, async (req, res, next) => {
             await list.update({ name: playlist.name, tracks });
         }
         res.json(playlist);
+    } catch (error) { next(error); }
+});
+
+router.delete('/playlists/:id', session, requireMusic, async (req, res, next) => {
+    const { id } = req.params;
+    if (!validList(id)) return res.sendStatus(400);
+    try {
+        const deleted = await Collections.destroy({ where: { accountId: req.user.id, id, kind: 'playlist' } });
+        if (!deleted) return res.sendStatus(404);
+        res.sendStatus(204);
     } catch (error) { next(error); }
 });
 

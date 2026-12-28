@@ -131,7 +131,12 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.savingPlaylist = true;
     this.playlistStatus = '';
     this.music.savePlaylist('new', name, this.selected.tracks.map(track => track.id)).subscribe({
-      next: () => { this.playlistName = ''; this.playlistStatus = 'Lista guardada.'; this.savingPlaylist = false; },
+      next: () => {
+        this.playlistName = '';
+        this.playlistStatus = 'Lista guardada.';
+        this.savingPlaylist = false;
+        this.music.notifyPlaylistsChanged();
+      },
       error: () => { this.playlistStatus = 'No se pudo guardar la lista.'; this.savingPlaylist = false; }
     });
   }
