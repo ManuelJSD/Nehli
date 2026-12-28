@@ -1,8 +1,9 @@
 import { ActivatedRoute } from '@angular/router';
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { catchError, exhaustMap, finalize, of, skip, Subscription, takeUntil, takeWhile, timeout, timer } from 'rxjs';
+import { catchError, exhaustMap, finalize, from, map, mergeMap, of, skip, Subscription, takeUntil, takeWhile, timeout, timer, toArray } from 'rxjs';
 import { MusicAlbum, MusicArtworkCandidate, MusicPlaylist, MusicService, MusicTrack } from '../../services/music.service';
 import { localRadioGroups, radioSong, radioTitle, youtubeRadio } from './music-radio';
+import { selectYoutubeDiscoveries } from './music-discovery';
 import { LoginService } from '../../services/login.service';
 import { MusicPlayerService, MusicQueueTrack, YoutubeQueueTrack } from '../../services/music-player.service';
 
@@ -33,7 +34,7 @@ export class MusicComponent implements OnInit, OnDestroy {
   youtubeQuery = '';
   youtubeExclude = '';
   artist = '';
-  view: 'albums' | 'folders' | 'collection' | 'youtube' = 'albums';
+  view: 'albums' | 'folders' | 'collection' | 'youtube' | 'foryou' = 'albums';
   folderPath: MusicFolder[] = [];
   folderQueue?: MusicAlbum;
   private readonly folderOrder = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
@@ -47,6 +48,17 @@ export class MusicComponent implements OnInit, OnDestroy {
   list?: MusicPlaylist;
   libraryTracks = new Map<string, MusicTrack>();
   collectionError = '';
+  recommendations: { id: string; reason: string }[] = [];
+  recommendationsLoading = false;
+  recommendationsError = '';
+  youtubeRecommendations: YoutubeQueueTrack[] = [];
+  youtubeRecommendationsLoading = false;
+  youtubeRecommendationsError = '';
+  youtubeRecommendationsReady = false;
+  youtubeHasSeeds = false;
+  private recommendationRound = 0;
+  private youtubeRecommendationRequest?: Subscription;
+  private recommendationRequest?: Subscription;
   collectionBusy = false;
   listName = '';
   pendingTrack?: MusicTrack;
@@ -77,7 +89,7 @@ export class MusicComponent implements OnInit, OnDestroy {
       if (this.youtubeQuery) this.view = 'youtube';
     }));
   }
-  ngOnDestroy(): void { this.radioRequest?.unsubscribe(); this.request?.unsubscribe(); this.collectionRequests.unsubscribe(); }
+  ngOnDestroy(): void { this.youtubeRecommendationRequest?.unsubscribe(); this.recommendationRequest?.unsubscribe(); this.radioRequest?.unsubscribe(); this.request?.unsubscribe(); this.collectionRequests.unsubscribe(); }
 
   load(quiet = false): void {
     this.request?.unsubscribe();
@@ -150,6 +162,61 @@ export class MusicComponent implements OnInit, OnDestroy {
     }));
   }
 
+  openForYou(): void {
+    this.view = 'foryou';
+    this.recommendationRequest?.unsubscribe();
+    this.youtubeRecommendationRequest?.unsubscribe();
+    this.youtubeRecommendations = [];
+    this.youtubeRecommendationsLoading = false;
+    this.youtubeRecommendationsError = '';
+    this.youtubeRecommendationsReady = false;
+    this.youtubeHasSeeds = false;
+    this.recommendationsLoading = true;
+    this.recommendationsError = '';
+    this.recommendationRequest = this.music.recommendations().subscribe({
+      next: result => {
+        this.recommendations = result.tracks;
+        this.recommendationsLoading = false;
+        this.loadYoutubeRecommendations(result.youtubeQueries, result.heardYoutubeIds);
+      },
+      error: () => {
+        this.recommendationsLoading = false;
+        this.recommendationsError = 'No se pudieron cargar las recomendaciones.';
+      }
+    });
+  }
+
+  private loadYoutubeRecommendations(queries: string[], heardIds: string[]): void {
+    this.youtubeHasSeeds = queries.length > 0;
+    this.youtubeRecommendationsReady = true;
+    if (!queries.length) return;
+    this.youtubeRecommendationsLoading = true;
+    const heard = new Set(heardIds);
+    const round = this.recommendationRound++;
+    let failures = 0;
+    this.youtubeRecommendationRequest = from(queries).pipe(
+      mergeMap((q, index) => this.music.youtubeMusic({
+        q: index % 2 ? (q + ' similar songs').slice(0, 100) : q, section: 'songs'
+      }).pipe(
+        catchError(() => { failures++; return of([]); }),
+        map(tracks => ({ index, tracks }))
+      ), 2),
+      toArray()
+    ).subscribe(results => {
+      const batches = results.sort((a, b) => a.index - b.index).map(result => result.tracks);
+      this.youtubeRecommendations = selectYoutubeDiscoveries(batches, [...heard], 12, round)
+        .map(track => ({ ...track, source: 'youtube' as const, duration: track.duration ?? null }));
+      this.youtubeRecommendationsLoading = false;
+      if (failures === queries.length) this.youtubeRecommendationsError = 'No se pudieron consultar las sugerencias de YouTube Music.';
+    });
+  }
+
+  playRecommendations(index: number): void {
+    const tracks = this.resolveTracks(this.recommendations.map(item => item.id));
+    const selected = this.libraryTracks.get(this.recommendations[index]?.id);
+    const position = selected ? tracks.findIndex(track => track.id === selected.id) : -1;
+    if (position >= 0) this.player.play({ id: 'foryou', title: 'Para ti', artist: '', hasArtwork: false, tracks }, position);
+  }
   get favoriteTracks(): MusicTrack[] { return this.resolveTracks([...this.favorites]); }
 
   loadCollection(): void {

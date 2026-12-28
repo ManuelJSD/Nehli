@@ -16,6 +16,10 @@ export interface PreparationJob {
   canRemoveCopy?: boolean;
   priority?: PreparationPriority;
   queuePosition?: number;
+  nodeId?: string;
+  completedBy?: string;
+  lastNodeId?: string;
+  finishedAt?: number;
 }
 export type MarkerKind = 'opening' | 'ending' | 'both';
 export interface OpeningJob {
@@ -42,6 +46,41 @@ export interface PreparationStorage {
   preparedBytes: number | null;
   preparedCount: number | null;
 }
+export interface ConversionNodePolicy {
+  alias?: string;
+  enabled: boolean;
+  cpuLimit: number;
+  gpuLimit: number;
+  priority: number;
+  busyPolicy: 'auto' | 'finish' | 'requeue';
+  encoderMode: 'auto' | 'cpu' | 'hardware';
+  threads: number;
+  quality: number;
+}
+export interface ConversionNode {
+  temperature?: number | null;
+  id: string;
+  name: string;
+  local?: boolean;
+  online: boolean;
+  lastSeen: number | null;
+  encoder: string | null;
+  cpu: number | null;
+  gpu: number | null;
+  phase?: 'download' | 'convert' | 'upload' | null;
+  speed?: number | null;
+  availableEncoder?: string | null;
+  memoryFree?: number | null;
+  diskFree?: number | null;
+  cores?: number | null;
+  platform?: string | null;
+  cpuModel?: string | null;
+  gpuName?: string | null;
+  memoryTotal?: number | null;
+  eligible?: boolean;
+  jobId: string | null;
+  policy: ConversionNodePolicy;
+}
 export interface PreparedVideoCopy { id: string; category: string; title: string; name: string; size: number; }
 
 export interface PreparationLocation { directory: string; previousDirectories: string[]; autoNext: boolean; autoNextLimit: number; }
@@ -60,7 +99,12 @@ export class VideoPreparationService {
   private readonly login = inject(LoginService);
   private readonly url = environments.baseURL + '/api/preparation';
 
-  status() { return this.http.get<{ pausedForPlayback: boolean; storage?: PreparationStorage; jobs: PreparationJob[]; openingJobs: OpeningJob[] }>(this.url); }
+  status() { return this.http.get<{ pausedForPlayback: boolean; storage?: PreparationStorage; jobs: PreparationJob[]; openingJobs: OpeningJob[]; nodes: ConversionNode[]; nodesPaused: boolean }>(this.url); }
+  pauseNodes(paused: boolean) { return this.http.put<{ paused: boolean }>(this.url + '/workers/pause', { paused }); }
+  downloadWorker() { return this.http.get(this.url + '/worker/download', { responseType: 'blob' }); }
+  updateNode(id: string, policy: Partial<ConversionNodePolicy>) {
+    return this.http.put<ConversionNodePolicy>(this.url + '/nodes/' + encodeURIComponent(id), policy);
+  }
   markerSeasons(category: string, title: string) {
     return this.http.get<OpeningSeason[]>(this.url + '/analysis/seasons', { params: { category, title } });
   }

@@ -1,0 +1,133 @@
+<section class="nodes-panel" aria-labelledby="nodes-title">
+  <header>
+    <div><h2 id="nodes-title">Nodos de conversión</h2>
+      <p>Distribución automática según disponibilidad, carga y velocidad de cada equipo.</p></div>
+    <span class="live">Actualización automática</span>
+  </header>
+  <div class="fleet-actions">
+    <span>{{ onlineCount }} auxiliares conectados · {{ workingCount }} trabajando</span>
+    @if (nodesPaused) {
+      <button type="button" [disabled]="changingAll" (click)="setAll(false)">Reanudar todos</button>
+    } @else if (confirmPause) {
+      <span>Se interrumpirán los trabajos actuales.</span>
+      <button type="button" [disabled]="changingAll" (click)="setAll(true)">Confirmar pausa</button>
+      <button type="button" (click)="confirmPause = false">Cancelar</button>
+    } @else {
+      <button type="button" (click)="confirmPause = true">Pausar todos</button>
+    }
+  </div>
+  <details class="setup">
+    <summary>Configurar un equipo auxiliar</summary>
+    <p>Instala Node.js 20 o posterior y FFmpeg con ffprobe en el equipo auxiliar.
+      Descarga el programa y ejecútalo con <code>node video-worker.js</code>.</p>
+    <button type="button" (click)="downloadWorker()">Descargar programa auxiliar</button>
+    <p>El programa detecta el identificador del equipo y solicita la dirección de Nehli y el inicio de sesión.
+      Mantén abierta la terminal mientras quieras aportar recursos.</p>
+  </details>
+  @if (error) { <p role="alert">{{ error }}</p> }
+  @if (message) { <p role="status">{{ message }}</p> }
+  <div class="node-grid">
+    @for (node of nodes; track node.id) {
+      @if (drafts.get(node.id); as draft) {
+        <article class="node-card">
+          <div class="node-heading">
+            <div><h3>{{ node.name }}</h3><small>{{ node.id }}</small></div>
+            <span class="badge" [class.online]="node.online && node.policy.enabled">
+              {{ !node.policy.enabled ? 'Pausado' : !node.online ? 'Sin conexión' : node.jobId ? 'Trabajando' : node.eligible === false ? 'Esperando recursos' : 'Disponible' }}
+            </span>
+          </div>
+          <dl>
+            <div><dt>Codificador</dt><dd>{{ node.local ? 'Detección del servidor' : (node.encoder || 'Sin datos') }}</dd></div>
+            @if (!node.local) {
+              <div><dt>Equipo</dt><dd>{{ node.platform || 'Sin datos' }} · {{ node.cores || '—' }} hilos</dd></div>
+              <div><dt>Procesador</dt><dd>{{ node.cpuModel || 'Sin datos' }}</dd></div>
+              @if (node.gpuName) { <div><dt>GPU</dt><dd>{{ node.gpuName }}</dd></div> }
+              <div><dt>Temperatura CPU</dt><dd>{{ node.temperature == null ? 'Sin datos' : node.temperature + ' °C' }}</dd></div>
+              <div><dt>RAM total</dt><dd>{{ size(node.memoryTotal) }}</dd></div>
+              <div><dt>CPU</dt><dd>{{ node.cpu === null ? 'Sin datos' : node.cpu + ' %' }}</dd></div>
+              <div><dt>GPU</dt><dd>{{ node.gpu === null ? 'Sin datos' : node.gpu + ' %' }}</dd></div>
+              <div><dt>RAM libre</dt><dd>{{ size(node.memoryFree) }}</dd></div>
+              <div><dt>Disco temporal libre</dt><dd>{{ size(node.diskFree) }}</dd></div>
+              <div><dt>Velocidad observada</dt><dd>{{ node.speed ? (node.speed | number:'1.1-1') + '×' : 'Pendiente de medir' }}</dd></div>
+              <div><dt>Última conexión</dt><dd>{{ node.lastSeen ? (node.lastSeen | date:'short') : 'Sin datos' }}</dd></div>
+            }
+          </dl>
+          @if (job(node); as current) {
+            <div class="current"><strong>{{ current.name }}</strong>
+              <small>{{ current.title }} · {{ node.phase === 'download' ? 'Leyendo original' : node.phase === 'upload' ? 'Guardando copia' : 'Convirtiendo' }}</small>
+              <progress max="100" [value]="current.progress"></progress><span>{{ current.progress }} %</span>
+            </div>
+          } @else if (node.local && pausedForPlayback) {
+            <p class="note">Reservado para reproducción.</p>
+          } @else { <p class="note">Sin trabajo asignado.</p> }
+          @if (recent(node).length) {
+            <details class="history">
+              <summary>Últimos trabajos</summary>
+              <ul>
+                @for (item of recent(node); track item.id) {
+                  <li>{{ item.name }} · {{ item.state === 'ready' ? 'Completado' : 'Fallido' }}
+                    @if (item.finishedAt) { <small>{{ item.finishedAt | date:'short' }}</small> }
+                    @if (item.failureReason) { <small>{{ item.failureReason }}</small> }
+                  </li>
+                }
+              </ul>
+            </details>
+          }
+          <form (ngSubmit)="save(node)">
+            <label>Mote del trabajador
+              <input name="alias" maxlength="80" [ngModel]="draft.alias || ''" (ngModelChange)="draft.alias = $event; mark(node.id)" placeholder="Nombre automático">
+            </label>
+            @if (!node.local) {
+              <div class="fields">
+                <label>Asignación
+                  <select [(ngModel)]="draft.priority" (ngModelChange)="mark(node.id)" name="priority">
+                    <option [ngValue]="0">Automática</option>
+                    @for (priority of priorities; track priority) { <option [ngValue]="priority">Manual {{ priority }} (1 primero)</option> }
+                  </select>
+                </label>
+                <label>Límite CPU (%)
+                  <input type="number" min="1" max="100" required [(ngModel)]="draft.cpuLimit" (ngModelChange)="mark(node.id)" name="cpu">
+                </label>
+                <label>Límite GPU (%)
+                  <input type="number" min="1" max="100" required [(ngModel)]="draft.gpuLimit" (ngModelChange)="mark(node.id)" name="gpu">
+                </label>
+              </div>
+              <div class="fields">
+                <label>Codificador
+                  <select [(ngModel)]="draft.encoderMode" (ngModelChange)="mark(node.id)" name="encoder">
+                    <option value="auto">Automático</option>
+                    <option value="hardware">Solo hardware</option>
+                    <option value="cpu">Solo CPU</option>
+                  </select>
+                </label>
+                <label>Hilos CPU (0 auto)
+                  <input type="number" min="0" max="16" required [(ngModel)]="draft.threads" (ngModelChange)="mark(node.id)" name="threads">
+                </label>
+                <label>Calidad
+                  <input type="number" min="18" max="30" required [(ngModel)]="draft.quality" (ngModelChange)="mark(node.id)" name="quality">
+                </label>
+              </div>
+              <small>Un valor de calidad menor mejora la calidad en CPU y NVENC.</small>
+              <label>Si supera el límite durante un trabajo
+                <select [(ngModel)]="draft.busyPolicy" (ngModelChange)="mark(node.id)" name="busy">
+                  <option value="auto">Automático, ceder ante carga de GPU</option>
+                  <option value="finish">Terminar y no aceptar otro</option>
+                  <option value="requeue">Interrumpir tras 3 muestras y devolver a la cola</option>
+                </select>
+              </label>
+            }
+            <div class="actions">
+              <button type="button" [disabled]="saving.has(node.id)" (click)="save(node, true)">{{ node.policy.enabled ? 'Pausar nodo' : 'Habilitar nodo' }}</button>
+              @if (true) {
+                <button type="submit" [disabled]="!dirty.has(node.id) || saving.has(node.id)">Guardar ajustes</button>
+              }
+            </div>
+          </form>
+        </article>
+      }
+    } @empty { <p>Consultando nodos…</p> }
+  </div>
+  <p class="note">Los equipos nuevos se incorporan automáticamente al iniciar el programa auxiliar.
+    La asignación automática aprende de la velocidad de conversión. Cada auxiliar procesa un vídeo a la vez. Los límites se aplican al aceptar trabajos nuevos.
+    Si se interrumpe un trabajo, se reinicia desde el principio. La principal respeta la pausa por reproducción.</p>
+</section>

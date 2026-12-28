@@ -48,6 +48,13 @@ export class MusicService {
     return this.http.get<{ id: string; title: string; artist: string; duration?: number | null }[]>(this.url + '/youtube-music', { params });
   }
 
+  recommendations() {
+    return this.http.get<{ tracks: { id: string; reason: string }[]; youtubeQueries: string[]; heardYoutubeIds: string[] }>(this.url + '/recommendations');
+  }
+  recordYoutubeListen(id: string, artist: string) {
+    return this.http.post<void>(this.url + '/youtube-history/' + encodeURIComponent(id), { artist });
+  }
+  recordListen(id: string) { return this.http.post<void>(this.url + '/history/' + encodeURIComponent(id), {}); }
   collection() { return this.http.get<{ favorites: string[]; playlists: MusicPlaylist[] }>(this.url + '/collection'); }
   favorite(id: string, favorite: boolean) { return this.http.put<void>(this.url + '/favorites/' + id, { favorite }); }
   savePlaylist(id: string, name: string, tracks: string[]) {

@@ -126,7 +126,7 @@ async function probeVideo({ filename, version }) {
     const previous = probeCache.get(filename);
     if (previous?.version === version) return previous.result;
 
-    const result = runMediaTool('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-show_format', '-show_streams', '-show_chapters', '-of', 'json', filename])
+    const result = runMediaTool('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file', '-show_format', '-show_streams', '-show_chapters', '-of', 'json', filename], { timeout: 60000 })
         .then(buffer => {
             const probe = JSON.parse(buffer.toString('utf8'));
             const video = probe.streams.find(stream => stream.codec_type === 'video' && !stream.disposition?.attached_pic);

@@ -6,6 +6,8 @@ import { RouterLink } from '@angular/router';
 import { EMPTY, Subscription, catchError, exhaustMap, finalize, timer } from 'rxjs';
 import { environments } from 'src/environments/environments';
 import { MusicService } from '../../services/music.service';
+import { youtubeGenres } from './youtube-genres';
+import { uniqueDiscoveryTracks } from './music-discovery';
 import { LoginService } from '../../services/login.service';
 import { isYoutubeTrack, MusicPlayerService, YoutubeQueueTrack } from '../../services/music-player.service';
 
@@ -44,6 +46,7 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
   private readonly jobsUrl = this.api + '/music-import/youtube/jobs';
   private readonly requests = new Subscription();
   private searchRequest?: Subscription;
+  private retryAppend = false;
   private jobPoll?: Subscription;
   private readonly pendingJobs = new Map<string, string>();
   readonly canImport = inject(LoginService).isAdmin();
@@ -65,6 +68,14 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
   ];
   readonly imports = new Map<string, string>();
   theme = 'pop';
+  facet = 0;
+  genrePage = 0;
+  searchOffset = 0;
+  searchHasMore = false;
+  searchFinished = false;
+  readonly extraSearches = ['new releases', 'classics', 'deep cuts', 'live sessions'];
+  get themeName(): string { return this.themes.find(item => item.id === this.theme)?.name || ''; }
+  get facets(): { name: string; query: string }[] { return youtubeGenres[this.theme] || []; }
   query = '';
   searchTerm = '';
   section: 'songs' | 'videos' = 'videos';
@@ -95,6 +106,9 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
 
   ngOnChanges(): void {
     if (!this.relatedQuery) return;
+    this.searchOffset = 0;
+    this.searchHasMore = false;
+    this.searchFinished = false;
     this.query = this.searchTerm = this.relatedQuery;
     this.section = 'videos';
     this.excludedTrack = this.excludeVideo;
@@ -109,16 +123,32 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
 
   load(theme: string): void {
     this.theme = theme;
+    this.selectFacet(0);
+  }
+
+  selectFacet(index: number): void {
+    if (!this.facets[index]) return;
+    this.facet = index;
+    this.genrePage = 0;
     this.query = this.searchTerm = '';
-    this.section = 'videos';
+    this.section = 'songs';
     this.excludedTrack = undefined;
     this.fetchTracks();
   }
 
-  search(section: 'songs' | 'videos' = 'videos'): void {
+  moreFromGenre(): void {
+    if (this.loading || this.genrePage >= this.extraSearches.length) return;
+    this.genrePage++;
+    this.fetchTracks(true);
+  }
+
+  search(section: 'songs' | 'videos' = 'songs'): void {
     const term = this.query.trim();
     if (term.length < 2) return;
     this.searchTerm = term;
+    this.searchOffset = 0;
+    this.searchHasMore = false;
+    this.searchFinished = false;
     this.section = section;
     this.excludedTrack = undefined;
     this.fetchTracks();
@@ -126,19 +156,43 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
 
   private readonly music = inject(MusicService);
 
-  fetchTracks(): void {
+  moreSearchResults(): void {
+    if (this.loading || !this.searchTerm || !this.searchHasMore || this.searchOffset >= 180) return;
+    this.searchOffset += 20;
+    this.fetchTracks(true);
+  }
+
+  retrySearch(): void { this.fetchTracks(this.retryAppend); }
+
+  fetchTracks(append = false): void {
+    this.retryAppend = append;
     this.searchRequest?.unsubscribe();
-    this.tracks = [];
+    if (!append) this.tracks = [];
     this.error = '';
     this.loading = true;
     const params: Record<string, string> = this.searchTerm
-      ? { q: this.searchTerm, section: this.section }
-      : { theme: this.theme };
+      ? { q: this.searchTerm, section: this.section, offset: String(this.searchOffset) }
+      : { q: this.genreQuery(), section: 'songs' };
     this.searchRequest = this.music.youtubeMusic(params)
       .pipe(finalize(() => this.loading = false)).subscribe({
-        next: tracks => this.tracks = tracks.filter(track => track.id !== this.excludedTrack),
+        next: tracks => {
+          const excluded = new Set(this.excludedTrack ? [this.excludedTrack] : []);
+          const previousCount = append ? this.tracks.length : 0;
+          this.tracks = uniqueDiscoveryTracks(append ? [...this.tracks, ...tracks] : tracks, excluded);
+          if (this.searchTerm) {
+            this.searchHasMore = tracks.length > 0 && this.tracks.length > previousCount && this.searchOffset < 180;
+            this.searchFinished = append && !this.searchHasMore;
+          }
+        },
         error: error => this.error = this.describe(error, 'No se pudieron cargar las sugerencias.')
       });
+  }
+
+  private genreQuery(): string {
+    const query = this.facets[this.facet]?.query || 'pop songs';
+    if (!this.genrePage) return query;
+    const topic = query.replace(/\s+(songs|tracks|music|pieces)$/i, '');
+    return (topic + ' ' + this.extraSearches[this.genrePage - 1]).slice(0, 100);
   }
 
   play(track: SuggestedTrack): void {

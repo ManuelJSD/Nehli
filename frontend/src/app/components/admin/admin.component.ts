@@ -12,6 +12,7 @@ const sections = [
   { id: 'musica', title: 'Música', icon: 'volume-up' },
   { id: 'integraciones', title: 'Integraciones', icon: 'link' },
   { id: 'descargas', title: 'Descargas', icon: 'download' },
+  { id: 'trabajadores', title: 'Trabajadores', icon: 'sitemap' },
   { id: 'sistema', title: 'Sistema', icon: 'server' },
   { id: 'registro', title: 'Registro', icon: 'list' }
 ] as const;

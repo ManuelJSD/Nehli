@@ -28,6 +28,40 @@ router.get('/', admin, async (_req, res, next) => {
     catch (error) { next(error); }
 });
 router.get('/location', admin, (_req, res) => res.json(queue.storageLocation()));
+router.get('/worker/download', admin, (_req, res, next) => {
+    res.download(require('node:path').join(__dirname, '../workers/video-worker.js'), 'video-worker.js', error => {
+        if (error) next(error);
+    });
+});
+router.put('/workers/pause', admin, (req, res, next) => {
+    try { res.json(queue.pauseNodes(req.body?.paused)); }
+    catch (error) { next(error); }
+});
+router.put('/nodes/:id', admin, (req, res, next) => {
+    try { res.json(queue.updateNode(req.params.id, req.body)); }
+    catch (error) { next(error); }
+});
+router.post('/nodes/:id/poll', admin, async (req, res, next) => {
+    try { res.json(await queue.pollNode(req.params.id, req.body)); }
+    catch (error) { next(error); }
+});
+router.get('/nodes/:id/jobs/:lease/input', admin, (req, res, next) => {
+    try { res.sendFile(queue.remoteInput(req.params.id, req.params.lease), error => { if (error) next(error); }); }
+    catch (error) { next(error); }
+});
+router.put('/nodes/:id/jobs/:lease/output/parts/:part', admin, async (req, res, next) => {
+    if (!/^\d{1,8}$/.test(req.params.part)) return res.sendStatus(400);
+    try {
+        await queue.appendRemote(req.params.id, req.params.lease, Number(req.params.part), req);
+        res.sendStatus(204);
+    } catch (error) { next(error); }
+});
+router.post('/nodes/:id/jobs/:lease/output/complete', admin, async (req, res, next) => {
+    try {
+        await queue.completeRemote(req.params.id, req.params.lease, req.body, probeVideo);
+        res.sendStatus(204);
+    } catch (error) { next(error); }
+});
 router.put('/:id/order', admin, (req, res, next) => {
     try { queue.updateOrder(req.params.id, req.body); res.sendStatus(204); }
     catch (error) {

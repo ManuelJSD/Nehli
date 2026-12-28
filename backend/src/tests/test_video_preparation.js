@@ -352,3 +352,117 @@ test('automatic preparation is opt-in, persists and limits concurrent or saved c
     reloaded.setAutoNext(false);
     assert.equal(loadQueue(dependencies, globals).storageLocation().autoNext, false);
 });
+
+function remoteFixture(t) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nehli-nodes-test-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const fakeFs = { ...fs, promises: { ...fs.promises, statfs: async () => ({ bavail: 30 * 1024 ** 3, bsize: 1 }) } };
+    const queue = loadQueue({ 'node:fs': fakeFs }, {
+        process: { platform: process.platform, env: {
+            VIDEO_PREPARATION_FOLDER: root, VIDEO_PREPARATION_SETTINGS_FILE: path.join(root, 'settings.json')
+        }, once() {} },
+        setInterval() { return { unref() {} }; }
+    });
+    const input = path.join(root, 'source.mkv');
+    fs.writeFileSync(input, 'source');
+    const stat = fs.statSync(input);
+    queue.start(async () => ({ file: { filename: input, version: stat.mtimeMs + ':' + stat.size }, media: { duration: 60, directPlay: false } }));
+    const report = { cpu: 10, gpu: 10, memoryFree: 1024 ** 3, diskFree: 20 * 1024 ** 3 };
+    return { root, input, queue, report };
+}
+
+test('automatic nodes prefer the faster available encoder and reclaim paused work', async t => {
+    const { queue, report } = remoteFixture(t);
+    await queue.pollNode('slow', { ...report, encoder: 'libx264' });
+    await queue.pollNode('fast', { ...report, encoder: 'h264_nvenc' });
+    queue.enqueue([{ path: 'episode', name: 'Episode' }]);
+    assert.equal((await queue.pollNode('slow', { ...report, encoder: 'libx264' })).action, 'idle');
+    const job = await queue.pollNode('fast', { ...report, encoder: 'h264_nvenc' });
+    assert.equal(job.action, 'convert');
+    queue.updateNode('fast', { enabled: false });
+    assert.equal((await queue.pollNode('fast', { ...report, leaseId: job.leaseId })).action, 'stop');
+    assert.equal((await queue.state()).jobs[0].state, 'queued');
+});
+
+test('remote output is published only after validation', async t => {
+    const { queue, report, root, input } = remoteFixture(t);
+    await queue.pollNode('worker', { ...report, encoder: 'h264_nvenc' });
+    queue.enqueue([{ path: 'episode' }]);
+    const job = await queue.pollNode('worker', { ...report, encoder: 'h264_nvenc' });
+    const stream = () => require('node:stream').Readable.from([Buffer.from('prepared')]);
+    await assert.rejects(queue.acceptRemote('worker', job.leaseId, stream(),
+        async () => ({ video: { codec_name: 'hevc' }, duration: 60 })));
+    assert.equal(fs.readdirSync(root).filter(name => name.endsWith('.mp4')).length, 0);
+    await queue.acceptRemote('worker', job.leaseId, stream(),
+        async () => ({ video: { codec_name: 'h264' }, duration: 60 }));
+    assert.equal((await queue.state()).jobs[0].state, 'ready');
+    assert.equal(fs.readFileSync(input, 'utf8'), 'source');
+});
+
+test('cancelling a remote job invalidates its assignment', async t => {
+    const { queue, report } = remoteFixture(t);
+    await queue.pollNode('worker', { ...report, encoder: 'libx264' });
+    queue.enqueue([{ path: 'episode' }]);
+    const job = await queue.pollNode('worker', { ...report, encoder: 'libx264' });
+    assert.equal(queue.cancel(job.jobId), 1);
+    assert.equal((await queue.pollNode('worker', { ...report, leaseId: job.leaseId })).action, 'stop');
+    assert.equal((await queue.state()).jobs[0].state, 'cancelled');
+});
+test('automatic scheduling uses measured speed when available', async t => {
+    const { queue, report } = remoteFixture(t);
+    await queue.pollNode('gpu', { ...report, encoder: 'h264_nvenc', speed: 2 });
+    await queue.pollNode('cpu', { ...report, encoder: 'libx264', speed: 5 });
+    queue.enqueue([{ path: 'episode' }]);
+    assert.equal((await queue.pollNode('gpu', { ...report, encoder: 'h264_nvenc' })).action, 'idle');
+    assert.equal((await queue.pollNode('cpu', { ...report, encoder: 'libx264' })).action, 'convert');
+});
+
+test('automatic workers yield to sustained GPU load and cool down', async t => {
+    const { queue, report } = remoteFixture(t);
+    await queue.pollNode('gpu', { ...report, encoder: 'h264_nvenc' });
+    queue.enqueue([{ path: 'episode' }]);
+    const job = await queue.pollNode('gpu', { ...report, encoder: 'h264_nvenc' });
+    const busy = { ...report, encoder: 'h264_nvenc', gpu: 95, leaseId: job.leaseId };
+    assert.equal((await queue.pollNode('gpu', busy)).action, 'continue');
+    assert.equal((await queue.pollNode('gpu', busy)).action, 'continue');
+    assert.equal((await queue.pollNode('gpu', busy)).action, 'stop');
+    assert.equal((await queue.state()).jobs[0].state, 'queued');
+    assert.equal((await queue.pollNode('gpu', { ...report, encoder: 'h264_nvenc' })).action, 'idle');
+});
+test('chunked uploads require ordered complete parts before publishing', async t => {
+    const { queue, report, root } = remoteFixture(t);
+    const stream = value => require('node:stream').Readable.from([Buffer.from(value)]);
+    await queue.pollNode('worker', { ...report, encoder: 'h264_nvenc' });
+    queue.enqueue([{ path: 'episode' }]);
+    const job = await queue.pollNode('worker', { ...report, encoder: 'h264_nvenc' });
+    await assert.rejects(queue.appendRemote('worker', job.leaseId, 1, stream('bad')));
+    await queue.appendRemote('worker', job.leaseId, 0, stream('first'));
+    const validate = async () => ({ video: { codec_name: 'h264' }, duration: 60 });
+    await assert.rejects(queue.completeRemote('worker', job.leaseId, { parts: 1, bytes: 999 }, validate));
+    await queue.appendRemote('worker', job.leaseId, 1, stream('second'));
+    await queue.completeRemote('worker', job.leaseId, { parts: 2, bytes: 11 }, validate);
+    assert.equal((await queue.state()).jobs[0].state, 'ready');
+    const copy = fs.readdirSync(root).find(name => name.endsWith('.mp4'));
+    assert.equal(fs.readFileSync(path.join(root, copy), 'utf8'), 'firstsecond');
+});
+test('global pause stops remote assignments and persists across node updates', async t => {
+    const { queue, report } = remoteFixture(t);
+    await queue.pollNode('worker', { ...report, encoder: 'h264_nvenc' });
+    queue.enqueue([{ path: 'episode' }]);
+    const job = await queue.pollNode('worker', { ...report, encoder: 'h264_nvenc' });
+    queue.pauseNodes(true);
+    assert.equal((await queue.pollNode('worker', { ...report, leaseId: job.leaseId })).action, 'stop');
+    assert.equal((await queue.state()).nodesPaused, true);
+    assert.equal((await queue.pollNode('worker', report)).action, 'idle');
+    queue.pauseNodes(false);
+    assert.equal((await queue.pollNode('worker', report)).action, 'convert');
+});
+test('playback permits enqueue and auxiliary conversion while reserving the principal', async t => {
+    const { queue, report } = remoteFixture(t);
+    queue.playback(1, 'a'.repeat(32), true, 1);
+    assert.equal(queue.enqueue([{ path: 'episode', name: 'Episode' }]), 1);
+    assert.equal((await queue.state()).pausedForPlayback, true);
+    const assignment = await queue.pollNode('worker', { ...report, encoder: 'h264_nvenc' });
+    assert.equal(assignment.action, 'convert');
+    assert.equal((await queue.pollNode('worker', { ...report, encoder: 'h264_nvenc', leaseId: assignment.leaseId })).action, 'continue');
+});

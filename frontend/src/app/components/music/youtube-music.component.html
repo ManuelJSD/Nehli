@@ -17,8 +17,13 @@
             (click)="load(item.id)">{{ item.name }}</button>
   </div>
 
+  <div class="themes facets" *ngIf="!searchTerm" role="group" aria-label="Estilos de este género">
+    <button *ngFor="let item of facets; let i = index" type="button" [attr.aria-pressed]="facet === i"
+            (click)="selectFacet(i)">{{ item.name }}</button>
+  </div>
+
   <div class="results-heading">
-    <h3>{{ searchTerm ? 'Resultados para «' + searchTerm + '»' : 'Sugerencias' }}</h3>
+    <h3>{{ searchTerm ? 'Resultados para «' + searchTerm + '»' : facets[facet]?.name + ' · ' + themeName }}</h3>
     <div *ngIf="searchTerm" class="result-mode" role="group" aria-label="Tipo de resultados">
       <button type="button" [attr.aria-pressed]="section === 'videos'" (click)="search('videos')">Vídeos</button>
       <button type="button" [attr.aria-pressed]="section === 'songs'" (click)="search('songs')">Canciones</button>
@@ -26,7 +31,7 @@
   </div>
 
   <p *ngIf="loading" class="notice" role="status">Buscando en YouTube Music…</p>
-  <div *ngIf="error" class="notice" role="alert">{{ error }} <button type="button" (click)="fetchTracks()">Reintentar</button></div>
+  <div *ngIf="error" class="notice" role="alert">{{ error }} <button type="button" (click)="retrySearch()">Reintentar</button></div>
   <p *ngIf="!loading && !error && !tracks.length" class="notice">
     {{ searchTerm ? 'No se encontraron resultados.' : 'No hay sugerencias disponibles para este género.' }}
   </p>
@@ -42,9 +47,9 @@
             <img [src]="'https://i.ytimg.com/vi/' + track.id + '/mqdefault.jpg'" alt="" loading="lazy" decoding="async">
             <i class="pi pi-play" aria-hidden="true"></i>
           </span>
-          <span class="track-name"><strong [title]="track.title">{{ track.title }}</strong><small *ngIf="track.artist">{{ track.artist }}</small></span>
+          <span class="track-name"><strong [title]="track.title">{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
         </button>
-        <span *ngIf="track.duration as duration" class="duration">{{ formatDuration(duration) }}</span>
+        <span class="duration" aria-label="Duración">{{ track.duration ? formatDuration(track.duration) : '—' }}</span>
         <button class="icon-button" type="button" [attr.aria-label]="'Añadir a la cola: ' + track.title" title="Añadir a la cola" (click)="addToQueue(track)">
           <i class="pi pi-list" aria-hidden="true"></i>
         </button>
@@ -74,5 +79,16 @@
       </form>
     </li>
   </ul>
+  <div class="explore-more" *ngIf="searchTerm && searchHasMore">
+    <button type="button" (click)="moreSearchResults()" [disabled]="loading">
+      Más resultados <i class="pi pi-arrow-down" aria-hidden="true"></i>
+    </button>
+  </div>
+  <p class="notice" *ngIf="searchTerm && searchFinished && !loading && !error">No hay más resultados disponibles para esta búsqueda.</p>
+  <div class="explore-more" *ngIf="!searchTerm && genrePage < extraSearches.length">
+    <button type="button" (click)="moreFromGenre()" [disabled]="loading">
+      Más resultados de {{ facets[facet].name }} <i class="pi pi-arrow-down" aria-hidden="true"></i>
+    </button>
+  </div>
   <a *ngIf="canImport && imports.size" routerLink="/admin" fragment="musica">Ver la cola en Administración</a>
 </section>

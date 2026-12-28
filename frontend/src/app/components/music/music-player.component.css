@@ -171,3 +171,5 @@ input[type="range"]:disabled { cursor: default; opacity: .65; }
 }
 .radio-settings > summary:hover,
 .radio-settings[open] > summary { background: #1e293b; }
+
+.queue-duration { font-variant-numeric: tabular-nums; }

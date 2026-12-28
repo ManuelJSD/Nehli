@@ -32,6 +32,7 @@ import { BackupPanelComponent } from './admin/backup-panel.component';
 import { ActivityLogComponent } from './admin/activity-log.component';
 import { AdminComponent } from './admin/admin.component';
 import { VideoPreparationComponent } from './admin/video-preparation.component';
+import { ConversionNodesComponent } from './admin/conversion-nodes.component';
 
 @NgModule({
   declarations: [
@@ -56,6 +57,7 @@ import { VideoPreparationComponent } from './admin/video-preparation.component';
     SynopsisComponent,
     SynopsisPreferenceComponent,
     VideoPreparationComponent,
+    ConversionNodesComponent,
     CommonModule,
     TraktComponent,
     MalSettingsComponent,

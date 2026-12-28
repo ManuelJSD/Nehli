@@ -15,6 +15,9 @@
   <p *ngIf="!loading && !scanning && !error && !albums.length && view !== 'youtube'" class="music-state">La biblioteca de música está vacía.</p>
 
   <div class="music-views" *ngIf="!loading && !error" role="group" aria-label="Vista de Música">
+    <button class="music-button" type="button" [attr.aria-pressed]="view === 'foryou'" (click)="openForYou()">
+      <i class="pi pi-sparkles" aria-hidden="true"></i> Para ti
+    </button>
     <button class="music-button" type="button" [attr.aria-pressed]="view === 'albums'" (click)="view = 'albums'">Álbumes</button>
     <button class="music-button" type="button" [attr.aria-pressed]="view === 'folders'" (click)="view = 'folders'">Carpetas</button>
     <button class="music-button" type="button" [attr.aria-pressed]="view === 'collection'"
@@ -27,6 +30,46 @@
   <app-youtube-music *ngIf="view === 'youtube' && !loading && !error"
                      [relatedQuery]="youtubeQuery" [excludeVideo]="youtubeExclude" (imported)="load(true)"></app-youtube-music>
   <p *ngIf="collectionError" role="alert">{{ collectionError }}</p>
+  <section *ngIf="view === 'foryou'" aria-labelledby="for-you-heading">
+    <div class="collection-heading">
+      <h2 id="for-you-heading">Para ti</h2>
+      <button class="music-button" type="button" (click)="openForYou()" [disabled]="recommendationsLoading">Actualizar</button>
+    </div>
+    <p *ngIf="recommendationsLoading" class="music-state" role="status">Preparando sugerencias…</p>
+    <p *ngIf="recommendationsError" class="music-state" role="alert">{{ recommendationsError }}</p>
+    <h3>YouTube Music</h3>
+    <p>Canciones para descubrir a partir de tus artistas habituales. Se omiten las escuchas registradas.</p>
+    <p *ngIf="youtubeRecommendationsLoading" role="status">Buscando canciones en YouTube Music…</p>
+    <p *ngIf="youtubeRecommendationsError" role="alert">{{ youtubeRecommendationsError }}</p>
+    <p *ngIf="youtubeRecommendationsReady && !youtubeRecommendationsLoading && !youtubeRecommendationsError && !youtubeRecommendations.length">
+      {{ youtubeHasSeeds ? 'No se encontraron canciones nuevas para tus artistas.' : 'Escucha canciones en Nehli o marca favoritas para recibir sugerencias.' }}
+    </p>
+    <ul class="track-list" *ngIf="youtubeRecommendations.length">
+      <li class="collection-row" *ngFor="let track of youtubeRecommendations">
+        <button type="button" class="track" (click)="player.playYoutube(track)">
+          <i class="pi pi-play" aria-hidden="true"></i>
+          <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
+          <time>{{ duration(track.duration) }}</time>
+        </button>
+      </li>
+    </ul>
+    <h3>Tu biblioteca</h3>
+    <p *ngIf="!recommendationsLoading && !recommendationsError && !recommendations.length" class="music-state">
+      Aún no hay sugerencias locales. Reproduce canciones o marca algunas como favoritas.
+    </p>
+    <ul class="track-list" *ngIf="!recommendationsLoading && !recommendationsError">
+      <ng-container *ngFor="let item of recommendations; let i = index">
+        <li class="collection-row" *ngIf="libraryTracks.get(item.id) as track">
+          <button type="button" class="track" (click)="playRecommendations(i)">
+            <i class="pi pi-play" aria-hidden="true"></i>
+            <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist }} · {{ item.reason }}</small></span>
+            <time>{{ duration(track.duration) }}</time>
+          </button>
+          <ng-container *ngTemplateOutlet="trackOptions; context: { $implicit: track }"></ng-container>
+        </li>
+      </ng-container>
+    </ul>
+  </section>
   <section *ngIf="view === 'collection'">
     <h2>Mis listas</h2>
     <div class="music-views">
@@ -43,6 +86,7 @@
       <ol class="track-list">
         <li class="collection-row" *ngFor="let id of selected.tracks; let i = index">
           <span>{{ trackLabel(id) }}</span>
+          <time class="track-duration" aria-label="Duración">{{ duration(libraryTracks.get(id)?.duration ?? null) }}</time>
           <ng-container *ngTemplateOutlet="trackOptions; context: {
             $implicit: libraryTracks.get(id), label: trackLabel(id), listIndex: i
           }"></ng-container>
@@ -53,7 +97,11 @@
     <p *ngIf="!favoriteTracks.length">Aún no tienes pistas favoritas.</p>
     <ul class="track-list" *ngIf="favoriteTracks.length">
       <li class="collection-row" *ngFor="let track of favoriteTracks">
-        <button class="track" type="button" (click)="playCollection(track.title, [track.id])">{{ track.title }}</button>
+        <button class="track" type="button" (click)="playCollection(track.title, [track.id])">
+          <i class="pi pi-play" aria-hidden="true"></i>
+          <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
+          <time aria-label="Duración">{{ duration(track.duration) }}</time>
+        </button>
         <ng-container [ngTemplateOutlet]="trackOptions" [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
       </li>
     </ul>
@@ -126,7 +174,7 @@
         <li *ngFor="let track of selected.tracks; let i = index">
           <button type="button" class="track" (click)="player.play(selected, i)" [class.linked-track]="track.id === linkedTrack">
             <span class="track-number">{{ track.disc > 1 ? track.disc + '.' : '' }}{{ track.number || i + 1 }}</span>
-            <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist }}</small></span>
+            <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
             <time>{{ duration(track.duration) }}</time>
             <i class="pi pi-play" aria-hidden="true"></i>
           </button>

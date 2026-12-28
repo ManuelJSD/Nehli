@@ -39,12 +39,13 @@ const youtubeMusicThemes = new Map([
 const youtubeMusicCache = new Map();
 const youtubeMusicPending = new Map();
 
-async function loadYouTubeMusic(query, section, limit) {
+async function loadYouTubeMusic(query, section, limit, offset = 0) {
     const url = new URL('https://music.youtube.com/search');
     url.searchParams.set('q', query);
     url.hash = section;
     const { stdout } = await probe(process.env.YT_DLP_PATH || 'yt-dlp', [
-        '--ignore-config', '--flat-playlist', '--skip-download', '--playlist-end', String(limit + 8),
+        '--ignore-config', '--flat-playlist', '--skip-download',
+        '--playlist-start', String(offset + 1), '--playlist-end', String(offset + limit + 8),
         '--socket-timeout', '8', '--retries', '0', '--dump-single-json', '--', url.href
     ], { windowsHide: true, timeout: 15_000, maxBuffer: 512 * 1024 });
     const data = JSON.parse(stdout);
@@ -56,11 +57,12 @@ async function loadYouTubeMusic(query, section, limit) {
         const duration = Number.isFinite(track.duration) && track.duration > 0 ? Math.round(track.duration) : null;
         if (section === 'videos' && (duration > 900 ||
             /\b(full album|greatest hits|non[ -]?stop mix|continuous mix|hour mix|playlist 20\d{2})\b/i.test(track.title))) continue;
-        const artist = track.artist || track.uploader || track.channel;
+        const artists = Array.isArray(track.artists) ? track.artists.filter(value => typeof value === 'string').join(', ') : '';
+        const artist = [track.artist, artists, track.uploader, track.channel].find(value => typeof value === 'string' && value.trim()) || '';
         tracks.set(track.id, {
             id: track.id,
             title: track.title.slice(0, 250),
-            artist: typeof artist === 'string' ? artist.slice(0, 160) : '',
+            artist: artist.replace(/ - Topic$/i, '').trim().slice(0, 160),
             duration
         });
     }
@@ -68,7 +70,11 @@ async function loadYouTubeMusic(query, section, limit) {
 }
 
 router.get('/youtube-music', session, requireMusic, async (req, res) => {
-    const { theme = 'pop', q, section = 'videos' } = req.query;
+    const { theme = 'pop', q, section = 'videos', offset: rawOffset = '0' } = req.query;
+    if (typeof rawOffset !== 'string' || !/^\d{1,3}$/.test(rawOffset) || Number(rawOffset) > 180 || Number(rawOffset) % 20 !== 0) {
+        return res.status(400).json({ error: 'Página de resultados no válida.' });
+    }
+    const offset = Number(rawOffset);
     if (q !== undefined && (typeof q !== 'string' || q.length > 100 || q.trim().length < 2)) {
         return res.status(400).json({ error: 'Escribe entre 2 y 100 caracteres para buscar.' });
     }
@@ -77,7 +83,7 @@ router.get('/youtube-music', session, requireMusic, async (req, res) => {
         return res.status(400).json({ error: 'Elige un género o tipo de resultado válido.' });
     }
     setMediaCookie(req, res);
-    const key = JSON.stringify([section, query.toLowerCase(), q === undefined]);
+    const key = JSON.stringify([section, query.toLowerCase(), q === undefined, offset]);
     if (!youtubeMusicPending.has(key)) {
         const cached = youtubeMusicCache.get(key);
         if (cached?.expires > Date.now()) {
@@ -91,7 +97,7 @@ router.get('/youtube-music', session, requireMusic, async (req, res) => {
             youtubeMusicCache.set(key, { tracks, expires: Date.now() + ttl });
             if (youtubeMusicCache.size > 80) youtubeMusicCache.delete(youtubeMusicCache.keys().next().value);
         };
-        const request = loadYouTubeMusic(query, section, q === undefined ? 12 : 20).then(tracks => {
+        const request = loadYouTubeMusic(query, section, q === undefined ? 12 : 20, offset).then(tracks => {
             remember(tracks, 30 * 60_000);
             return tracks;
         }).catch(error => {
@@ -141,6 +147,62 @@ const { randomUUID } = require('node:crypto');
 const validTrack = id => typeof id === 'string' && /^[a-f0-9]{64}$/.test(id);
 const validList = id => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
 
+const Listening = require('../models/musicListening');
+const { sequelize } = require('../config/mysql');
+const YoutubeListening = require('../models/musicYoutubeListening');
+const { recommendMusic, youtubeArtistQueries } = require('../utils/musicRecommendations');
+
+router.post('/history/:id', session, requireMusic, async (req, res, next) => {
+    const { id } = req.params;
+    if (!validTrack(id)) return res.sendStatus(400);
+    try {
+        if (!await controller.hasLocalTrack(id)) return res.sendStatus(404);
+        const where = { accountId: req.user.id, trackId: id };
+        const lastPlayed = new Date();
+        const [, created] = await Listening.findOrCreate({ where, defaults: { plays: 1, lastPlayed } });
+        if (!created) await Listening.update({
+            plays: sequelize.literal('plays + 1'), lastPlayed
+        }, { where });
+        res.sendStatus(204);
+    } catch (error) { next(error); }
+});
+
+router.post('/youtube-history/:id', session, requireMusic, async (req, res, next) => {
+    const { id } = req.params;
+    const artist = typeof req.body?.artist === 'string' ? req.body.artist.trim().slice(0, 200) : '';
+    if (!/^[\w-]{11}$/.test(id) || !artist) return res.sendStatus(400);
+    try {
+        const where = { accountId: req.user.id, videoId: id };
+        const lastPlayed = new Date();
+        const [, created] = await YoutubeListening.findOrCreate({ where, defaults: { artist, plays: 1, lastPlayed } });
+        if (!created) await YoutubeListening.update({ artist, plays: sequelize.literal('plays + 1'), lastPlayed }, { where });
+        res.sendStatus(204);
+    } catch (error) { next(error); }
+});
+
+router.get('/recommendations', session, requireMusic, async (req, res, next) => {
+    try {
+        const accountId = req.user.id;
+        const [tracks, history, collection, youtubeHistory] = await Promise.all([
+            controller.localRecommendationTracks(),
+            Listening.findAll({ where: { accountId }, order: [['lastPlayed', 'DESC']], limit: 500, raw: true }),
+            Collections.findAll({ where: { accountId }, raw: true }),
+            YoutubeListening.findAll({ where: { accountId }, order: [['lastPlayed', 'DESC']], limit: 500, raw: true })
+        ]);
+        const favorites = collection.filter(row => row.kind === 'favorite').map(row => row.id);
+        const playlists = collection.filter(row => row.kind === 'playlist').flatMap(row => {
+            try {
+                const ids = typeof row.tracks === 'string' ? JSON.parse(row.tracks) : row.tracks;
+                return Array.isArray(ids) ? [ids] : [];
+            } catch { return []; }
+        });
+        res.json({
+            tracks: recommendMusic(tracks, history, favorites, playlists),
+            youtubeQueries: youtubeArtistQueries(tracks, history, favorites, youtubeHistory),
+            heardYoutubeIds: youtubeHistory.map(row => row.videoId)
+        });
+    } catch (error) { next(error); }
+});
 router.get('/collection', session, requireMusic, async (req, res, next) => {
     try {
         const rows = await Collections.findAll({ where: { accountId: req.user.id } });

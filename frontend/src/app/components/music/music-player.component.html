@@ -99,7 +99,7 @@
     <p *ngIf="queue.index + 1 === queue.tracks.length">No hay pistas pendientes.</p>
     <ol *ngIf="queue.index + 1 < queue.tracks.length">
       <li *ngFor="let track of queue.tracks | slice:queue.index + 1; let offset = index">
-        <div class="queue-track"><strong>{{ track.title }}</strong><small>{{ isFromYoutube(track) ? 'YouTube Music' : 'Biblioteca' }}<ng-container *ngIf="track.artist"> · {{ track.artist }}</ng-container></small></div>
+        <div class="queue-track"><strong>{{ track.title }}</strong><small>{{ isFromYoutube(track) ? 'YouTube Music' : 'Biblioteca' }}<ng-container *ngIf="track.artist"> · {{ track.artist }}</ng-container></small><small class="queue-duration" aria-label="Duración">{{ track.duration ? formatTime(track.duration) : '—' }}</small></div>
         <div class="queue-actions">
           <button type="button" [disabled]="offset === 0" [attr.aria-label]="'Subir en la cola: ' + track.title"
                   (click)="player.move(queue.index + offset + 1, -1)"><i class="pi pi-arrow-up" aria-hidden="true"></i></button>

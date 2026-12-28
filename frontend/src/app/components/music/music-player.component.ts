@@ -10,8 +10,6 @@ import { PlaybackFailureGuard } from './playback-failure-guard';
 import { MusicMediaSession } from './music-media-session';
 import { loadYoutubePlayer, YoutubePlayer } from './youtube-player';
 import { youtubeNeedsAudioFallback } from './youtube-origin';
-import { VideoPreparationService } from '../../services/video-preparation.service';
-import { PlaybackActivity } from '../video/playback-activity';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -27,7 +25,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   private readonly zone = inject(NgZone);
   private readonly playbackTitle = inject(PlaybackTitleService);
   private readonly playbackFocus = inject(PlaybackFocusService);
-  private readonly playbackActivity = new PlaybackActivity(inject(VideoPreparationService));
   private readonly iframe = viewChild<ElementRef<HTMLIFrameElement>>('youtubeFrame');
   private youtubePlayer?: YoutubePlayer;
   private youtubeTimer?: ReturnType<typeof setInterval>;
@@ -52,6 +49,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   artworkFailed = false;
   private converting = false;
   private localPlayRequested = false;
+  private recordedPlayback?: number;
   private request?: Subscription;
   private restoreRequest?: Subscription;
   private focusRequest?: Subscription;
@@ -187,6 +185,16 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     if (!this.playing) this.playbackTitle.clear('music');
     if (this.resumePosition === undefined && audio.readyState >= 1) {
       this.player.checkpoint(this.selected.playbackId, this.elapsed, flush);
+      const track = this.audioTrack;
+      const threshold = this.duration > 0 ? Math.min(30, Math.max(5, this.duration / 2)) : 30;
+      if (this.playing && track && this.elapsed >= threshold &&
+          this.recordedPlayback !== this.selected.playbackId) {
+        this.recordedPlayback = this.selected.playbackId;
+        const request = isYoutubeTrack(track)
+          ? this.music.recordYoutubeListen(track.id, track.artist)
+          : this.music.recordListen(track.id);
+        request.subscribe({ error: () => {} });
+      }
     }
   }
 
@@ -199,7 +207,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.syncAudio();
     this.updateMediaSession(true);
     if (this.playing) {
-      this.playbackActivity.start();
       this.playbackTitle.show('music', track.title);
       this.playbackFocus.notifyStarted('music');
     }
@@ -301,7 +308,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onAudioPause(): void {
-    this.playbackActivity.stop();
     if (!this.audioTrack) return;
     if (!this.localPlayRequested) this.clearStall();
     this.syncAudio(true);
@@ -378,7 +384,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.playbackActivity.stop();
     this.clearStall();
     this.mediaSession.dispose();
     this.playbackTitle.clear('music');
@@ -391,7 +396,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onLocalEnded(): void {
-    this.playbackActivity.stop();
     if (!this.audioTrack) return;
     this.syncAudio();
     this.localPlayRequested = false;
@@ -404,7 +408,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private resetAudio(): void {
-    this.playbackActivity.stop();
     const audio = this.audio.nativeElement;
     audio.pause();
     audio.removeAttribute('src');
@@ -415,7 +418,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   private clearYoutube(): void {
-    this.playbackActivity.stop();
     clearInterval(this.youtubeTimer);
     this.youtubeTimer = undefined;
     this.youtubeReady = false;
@@ -427,7 +429,16 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   private syncYoutube(flush = false): void {
     if (!this.selected || !this.youtubeReady || this.resumePosition !== undefined) return;
     const position = this.youtubePlayer?.getCurrentTime?.();
-    if (position !== undefined) this.player.checkpoint(this.selected.playbackId, position, flush);
+    if (position !== undefined) {
+      this.player.checkpoint(this.selected.playbackId, position, flush);
+      const track = this.youtubeTrack;
+      const duration = track?.duration || 0;
+      const threshold = duration > 0 ? Math.min(30, Math.max(5, duration / 2)) : 30;
+      if (this.playing && track && position >= threshold && this.recordedPlayback !== this.selected.playbackId) {
+        this.recordedPlayback = this.selected.playbackId;
+        this.music.recordYoutubeListen(track.id, track.artist).subscribe({ error: () => {} });
+      }
+    }
   }
 
   private syncYoutubeVolume(): void {
@@ -469,8 +480,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
           onStateChange: ({ data }) => this.zone.run(() => {
             if (!current()) return;
             this.playing = data === 1;
-            if (this.playing) this.playbackActivity.start();
-            else this.playbackActivity.stop();
             if (data !== 1) this.playbackTitle.clear('music');
             if (data === 1) {
               this.clearStall();

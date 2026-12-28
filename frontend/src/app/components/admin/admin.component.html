@@ -25,7 +25,8 @@
           <a routerLink="/admin" fragment="usuarios"><i class="pi pi-users" aria-hidden="true"></i><span><strong>Gestionar accesos</strong><small>Cuentas, aprobación e invitaciones</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
           <a routerLink="/admin" fragment="biblioteca"><i class="pi pi-video" aria-hidden="true"></i><span><strong>Gestionar la biblioteca</strong><small>Preparar vídeos, revisar fichas y reescanear</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
           <a routerLink="/admin" fragment="musica"><i class="pi pi-volume-up" aria-hidden="true"></i><span><strong>Gestionar música</strong><small>Importaciones y archivos</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
-          <a routerLink="/admin" fragment="sistema"><i class="pi pi-server" aria-hidden="true"></i><span><strong>Revisar el servidor</strong><small>Almacenamiento, conversiones y copias</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
+          <a routerLink="/admin" fragment="trabajadores"><i class="pi pi-sitemap" aria-hidden="true"></i><span><strong>Gestionar trabajadores</strong><small>Nodos, recursos y conversiones</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
+          <a routerLink="/admin" fragment="sistema"><i class="pi pi-server" aria-hidden="true"></i><span><strong>Revisar el servidor</strong><small>Estado del servidor, almacenamiento y copias</small></span><i class="pi pi-chevron-right" aria-hidden="true"></i></a>
         </nav>
       </section>
 
@@ -215,8 +216,14 @@
 
       <app-activity-log *ngIf="section === 'registro'" />
 
+      <section *ngIf="section === 'trabajadores'" class="admin-workspace" aria-labelledby="workspace-trabajadores">
+        <h2 class="workspace-heading" id="workspace-trabajadores">Trabajadores</h2>
+        <app-conversion-nodes></app-conversion-nodes>
+      </section>
+
       <section *ngIf="visited.has('sistema')" [hidden]="section !== 'sistema'" class="admin-workspace" aria-labelledby="workspace-sistema">
         <h2 class="workspace-heading" id="workspace-sistema">Sistema</h2>
+
         <section class="account-panel review-panel" aria-labelledby="health-heading">
           <div class="panel-header"><h2 id="health-heading">Estado del servidor</h2></div>
           <p *ngIf="healthError" class="panel-message" role="alert">{{ healthError }}</p>

@@ -42,7 +42,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .suggestions li + li { border-top: 1px solid #253650; }
 .suggestions li.current { background: #1d2b45; }
 .track-row { display: flex; align-items: center; gap: .65rem; padding: .35rem .65rem; }
-button.track-main { display: flex; align-items: center; gap: .8rem; flex: 1; padding: .3rem; text-align: left; background: transparent; border: 0; border-radius: .45rem; }
+button.track-main { display: flex; align-items: center; gap: .8rem; flex: 1; min-width: 0; padding: .3rem; text-align: left; background: transparent; border: 0; border-radius: .45rem; }
 button.track-main:hover, button.track-main:focus-visible { background: #233858; }
 .cover { display: grid; place-items: center; position: relative; flex: 0 0 auto; width: clamp(3.1rem, 9vw, 4.2rem); aspect-ratio: 1; border-radius: .45rem; overflow: hidden; background: #0b1423; }
 .cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -64,5 +64,5 @@ a { color: #a9cbff; }
   .discovery-heading { grid-template-columns: minmax(0, 1fr); }
   .track-row { gap: .35rem; padding-inline: .35rem; }
   button.track-main { gap: .5rem; }
-  .duration { display: none; }
+  .duration { flex: 0 0 auto; font-size: .75rem; }
 }

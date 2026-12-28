@@ -178,3 +178,5 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .cover-choice { display: flex; width: 100%; align-items: center; gap: .65rem; text-align: start; white-space: normal; }
 .cover-choice img { width: 2.8rem; height: 2.8rem; object-fit: cover; border-radius: .25rem; }
 .cover-choice small { display: block; opacity: .8; }
+
+.track-duration { flex: 0 0 auto; color: #bdd0eb; font-variant-numeric: tabular-nums; }

@@ -1,7 +1,7 @@
 <details #panel (toggle)="toggle(panel.open)">
   <summary><i class="pi pi-video" aria-hidden="true"></i> Preparar vídeos</summary>
   <div class="content">
-    <p>Prepara una copia compatible con el navegador. La cola se pausa mientras se reproduce un vídeo en Nehli.</p>
+    <p>Puedes añadir vídeos a la cola durante la reproducción. La principal reserva sus recursos para reproducir y los trabajadores auxiliares pueden continuar convirtiendo.</p>
     <form (ngSubmit)="enqueue()">
       <label>Categoría
         <select name="category" [(ngModel)]="category" (ngModelChange)="category = $event; title = ''; path = ''; loadOpeningSeasons()" [disabled]="loading">
@@ -81,7 +81,7 @@
     } @else if (storage?.pause === 'unavailable') {
       <p class="queue-notice" role="status">Preparación en pausa. El servidor no puede comprobar el espacio del disco de las copias.</p>
     }
-    @if (pausedForPlayback && hasPendingJobs) { <p class="queue-notice" role="status">Cola en pausa por reproducción.</p> }
+    @if (pausedForPlayback && hasPendingJobs) { <p class="queue-notice" role="status">La principal reserva recursos para reproducción. Los auxiliares pueden seguir procesando la cola.</p> }
     @if (hasPendingJobs || hasHistory) {
       <div class="queue-actions">
         @if (confirmCancelAll) {

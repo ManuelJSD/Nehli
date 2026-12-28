@@ -264,6 +264,18 @@ function refresh(force = false) {
     return refreshing;
 }
 
+async function hasLocalTrack(id) {
+    await restoreIndex;
+    if (!catalog) await refresh();
+    return Boolean(catalog?.tracks.has(id));
+}
+async function localRecommendationTracks() {
+    await restoreIndex;
+    if (!catalog) await refresh();
+    return [...(catalog?.tracks.values() || [])].map(row => ({
+        id: row.track.id, artist: row.track.artist
+    }));
+}
 async function getCatalog(req, res) {
     await Promise.all([restoreIndex, restoreArtwork]);
     refresh();
@@ -415,4 +427,4 @@ function refreshAfterImport() {
     else void refresh(true);
 }
 
-module.exports = { refreshAfterImport, movedTrackIds, findYouTubeTrack, trackIdFor: (folder, name) => hash(path.join(folder, name)), conversionCount: () => activeConversions, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, searchArtwork, selectArtwork, previewArtwork, sendArtwork, playTrack, downloadTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };
+module.exports = { refreshAfterImport, movedTrackIds, findYouTubeTrack, trackIdFor: (folder, name) => hash(path.join(folder, name)), conversionCount: () => activeConversions, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, localRecommendationTracks, hasLocalTrack, searchArtwork, selectArtwork, previewArtwork, sendArtwork, playTrack, downloadTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };
