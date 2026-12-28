@@ -3,15 +3,15 @@
   min-width: 0;
   min-height: 78vh;
   color: #eef4ff;
-  --anime-panel: #111a29;
-  --anime-line: #28374e;
+  --anime-panel: var(--neh-panel);
+  --anime-line: var(--neh-border);
   --anime-muted: #aabbd2;
-  --anime-accent: #a9cdff;
+  --anime-accent: var(--neh-highlight);
   --anime-active: #c7dfff;
-  background: radial-gradient(ellipse at 68% 0, #12223a, transparent 37rem), var(--neh-bg-deep);
+  background: var(--neh-atmosphere);
 }
 .anime-shell {
-  width: min(100%, 88rem);
+  width: min(100%, var(--neh-content-width));
   margin: 0 auto;
   padding: clamp(1rem, 3vw, 2.45rem) clamp(.85rem, 3.6vw, 3rem) 3rem;
 }

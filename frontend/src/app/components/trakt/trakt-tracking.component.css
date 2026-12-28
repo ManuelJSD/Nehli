@@ -1,10 +1,10 @@
 :host {
-  --cinema-panel: #1b1923;
-  --cinema-raised: #2a2431;
-  --cinema-border: #483c4a;
-  --cinema-muted: #d3c3cf;
-  --cinema-accent: #ffd19a;
-  --cinema-ink: #271a1e;
+  --cinema-panel: var(--neh-panel);
+  --cinema-raised: var(--neh-panel-raised);
+  --cinema-border: var(--neh-border);
+  --cinema-muted: var(--neh-text-muted);
+  --cinema-accent: var(--neh-highlight);
+  --cinema-ink: #10223c;
 }
 .tracking {
   width: min(100% - 2rem, 82rem);
@@ -21,7 +21,7 @@ h1 { margin: 0; font-size: clamp(2.1rem, 6vw, 3.25rem); }
 header p { margin: .45rem 0 0; color: var(--cinema-muted); }
 .cinema-heading {
   padding: clamp(1.15rem, 3vw, 2rem); border: 1px solid var(--cinema-border); border-radius: 1rem;
-  background: linear-gradient(120deg, #25202c, #382a32);
+  background: linear-gradient(120deg, #18283f, #14233a);
 }
 .cinema-heading h1 { letter-spacing: -.04em; }
 .filters { margin-block-end: 1.25rem; }
@@ -34,7 +34,7 @@ header p { margin: .45rem 0 0; color: var(--cinema-muted); }
   border: 1px solid var(--cinema-border);
   border-radius: .6rem;
   background: var(--cinema-raised);
-  color: #fff3ef;
+  color: var(--neh-text);
   font: inherit;
   text-decoration: none;
   cursor: pointer;

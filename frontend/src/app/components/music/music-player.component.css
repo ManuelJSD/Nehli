@@ -18,8 +18,8 @@
   padding: 0.65rem clamp(0.75rem, 4vw, 3rem) calc(0.65rem + env(safe-area-inset-bottom));
   color: var(--p-bone);
   font-family: var(--neh-font-body, 'DM Sans', sans-serif);
-  background: linear-gradient(105deg, #111925, #0d1117 52%, #111722);
-  border-top: 1px solid rgba(79, 138, 255, 0.28);
+  background: linear-gradient(105deg, #142238, #0d1522 52%, #111e30);
+  border-top: 1px solid var(--neh-border-strong);
   box-shadow: 0 -0.45rem 1.8rem rgba(0, 0, 0, 0.5);
 }
 [hidden] { display: none !important; }
@@ -208,3 +208,9 @@ input[type="range"]:disabled { cursor: default; opacity: 0.65; }
 .radio-settings > summary:hover, .radio-settings[open] > summary { background: rgba(255, 255, 255, 0.06); color: var(--p-bone); }
 
 .queue-duration { font-variant-numeric: tabular-nums; }
+
+.music-player::before {
+  content: ''; position: absolute; inset: 0 auto auto 0;
+  width: min(12rem, 24vw); height: 2px; background: var(--neh-heading-mark);
+  pointer-events: none;
+}

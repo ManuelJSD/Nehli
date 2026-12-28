@@ -35,7 +35,7 @@
 
 .auth-art {
   min-height: 29rem;
-  border: 1px solid #2a3850;
+  border: 1px solid var(--neh-border);
   border-radius: 16px;
   background:
     radial-gradient(ellipse at 52% 80%, #215eb84d, transparent 70%),
@@ -46,9 +46,10 @@
   align-self: center;
   width: 100%;
   padding: clamp(1.25rem, 3vw, 2.25rem);
-  border: 1px solid #2a3850;
+  border: 1px solid var(--neh-border);
   border-radius: 16px;
-  background: #101622;
+  background: var(--neh-panel);
+  box-shadow: inset 0 1px rgba(149, 194, 255, .12), 0 1.5rem 4rem rgba(0, 0, 0, .3);
   color: #edf3ff;
 }
 

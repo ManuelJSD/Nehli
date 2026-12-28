@@ -1,8 +1,8 @@
 :host {
-  --y-bone: #f3eee4;
-  --y-muted: #a5afc0;
+  --y-bone: var(--neh-text);
+  --y-muted: var(--neh-text-muted);
   --y-line: rgba(255, 255, 255, 0.11);
-  --y-amber: #ffb35c;
+  --y-amber: var(--neh-accent);
   --y-red: #ff6b6b;
   --y-display: 'Instrument Serif', Georgia, serif;
   --y-ui: var(--neh-font-display, 'Outfit', sans-serif);
@@ -24,7 +24,7 @@
   border-radius: 1.3rem;
   background:
     radial-gradient(circle at 0 0, rgba(255, 107, 107, 0.14), transparent 55%),
-    linear-gradient(110deg, #211c25, #121826 60%, #0d1119);
+    linear-gradient(110deg, #17263b, #111c2c 60%, #0d1624);
   box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, 0.25);
 }
 .discovery-title { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
@@ -45,7 +45,7 @@
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.28);
 }
-.music-search:focus-within { border-color: rgba(255, 179, 92, 0.55); }
+.music-search:focus-within { border-color: rgba(75, 150, 255, 0.55); }
 .music-search i { color: var(--y-amber); }
 .music-search input { width: 100%; padding-inline: 0.35rem; background: transparent; border: 0; outline: 0; border-radius: 0; }
 .sr-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -53,7 +53,7 @@
 .themes { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-block: 0.9rem 1.35rem; }
 .themes.facets { margin-top: -0.8rem; }
 .themes.facets button { background: transparent; }
-.themes.facets button[aria-pressed="true"] { background: rgba(255, 179, 92, 0.14); border-color: rgba(255, 179, 92, 0.4); color: #ffe3c2; }
+.themes.facets button[aria-pressed="true"] { background: rgba(75, 150, 255, 0.14); border-color: rgba(75, 150, 255, 0.4); color: var(--neh-highlight); }
 
 button, select, input {
   min-height: 2.65rem;
@@ -66,11 +66,11 @@ button, select, input {
   font: inherit;
 }
 button:not(:disabled) { cursor: pointer; }
-button:not(:disabled):hover { background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 179, 92, 0.4); }
+button:not(:disabled):hover { background: rgba(255, 255, 255, 0.09); border-color: rgba(75, 150, 255, 0.4); }
 button[aria-pressed="true"]:not(.track-main), button[type="submit"] {
   border-color: transparent;
-  background: linear-gradient(135deg, #ffd29a, #ffa64d);
-  color: #221207;
+  background: var(--neh-accent-gradient);
+  color: #ffffff;
 }
 button:disabled { opacity: 0.5; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
@@ -100,7 +100,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   overflow: hidden;
 }
 .suggestions li + li { border-top: 1px solid rgba(255, 255, 255, 0.065); }
-.suggestions li.current { background: rgba(255, 179, 92, 0.08); box-shadow: inset 0.15rem 0 var(--y-amber); }
+.suggestions li.current { background: rgba(75, 150, 255, 0.08); box-shadow: inset 0.15rem 0 var(--y-amber); }
 .track-row { display: flex; align-items: center; gap: 0.65rem; padding: 0.35rem 0.65rem; }
 button.track-main {
   display: flex;
@@ -136,8 +136,8 @@ button.track-main:hover, button.track-main:focus-visible { background: rgba(255,
   width: 1.4rem;
   height: 1.4rem;
   border-radius: 50%;
-  background: linear-gradient(135deg, #ffd29a, #ffa64d);
-  color: #221207;
+  background: var(--neh-accent-gradient);
+  color: #ffffff;
   font-size: 0.6rem;
 }
 .track-name { display: grid; gap: 0.2rem; flex: 1; min-width: 0; }

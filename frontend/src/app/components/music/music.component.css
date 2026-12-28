@@ -5,7 +5,7 @@
   --m-line-strong: rgba(255, 255, 255, 0.15);
   --m-bone: var(--neh-text, #e6edf8);
   --m-muted: var(--neh-text-muted, #8899b2);
-  --m-amber: var(--neh-accent, #4f8aff);
+  --m-amber: var(--neh-accent);
   --m-amber-soft: #a7c3ff;
   --m-display: 'Instrument Serif', Georgia, serif;
   --m-ui: var(--neh-font-display, 'Outfit', sans-serif);
@@ -31,7 +31,7 @@ h1, h2, h3, p { margin: 0; }
 
 .music-shell {
   width: 100%;
-  max-width: 1680px;
+  max-width: var(--neh-content-width);
   margin-inline: auto;
   padding: clamp(1.4rem, 3vw, 2.6rem) clamp(1rem, 3.5vw, 3.5rem) 4.5rem;
 }

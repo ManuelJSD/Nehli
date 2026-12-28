@@ -3,10 +3,10 @@
   min-width: 0;
   min-height: 78vh;
   color: #eff5ff;
-  background: radial-gradient(ellipse at 68% 0, #12223a, transparent 37rem), var(--neh-bg-deep);
+  background: var(--neh-atmosphere);
 }
 .admin-page {
-  width: min(100%, 88rem);
+  width: min(100%, var(--neh-content-width));
   margin-inline: auto;
   padding: clamp(1rem, 3.5vw, 2.8rem) clamp(.85rem, 3.5vw, 3rem) 3rem;
 }

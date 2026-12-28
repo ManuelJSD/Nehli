@@ -3,18 +3,18 @@
 }
 
 .watch-page {
-  --watch-surface: #101622;
-  --watch-border: #212b3d;
-  --watch-text: #edf3ff;
+  --watch-surface: var(--neh-panel);
+  --watch-border: var(--neh-border);
+  --watch-text: var(--neh-text);
   --watch-muted: #a1aec3;
-  --watch-blue: #8eb8ff;
+  --watch-blue: var(--neh-highlight);
   min-height: 78vh;
-  background: radial-gradient(ellipse at 20% 0, #14223a 0, transparent 60%), var(--neh-bg-deep);
+  background: var(--neh-atmosphere);
   color: var(--watch-text);
 }
 
 .watch-shell {
-  max-width: 1480px;
+  max-width: var(--neh-content-width);
   margin: 0 auto;
   padding: clamp(1.25rem, 3.2vw, 2.75rem) clamp(1rem, 3.5vw, 3.5rem) 4rem;
 }
