@@ -9,6 +9,57 @@ export interface TraktDiscoveryTitle extends TraktTitle {
   poster: string | null;
   genres?: string[];
   status?: string | null;
+  votes?: number | null;
+  certification?: string | null;
+  language?: string | null;
+  country?: string | null;
+  network?: string | null;
+  released?: string | null;
+  firstAired?: string | null;
+  rank?: number;
+  inLibrary?: boolean;
+  local?: { category: string; title: string };
+  personal?: { watched: boolean; inWatchlist: boolean };
+}
+export interface TraktExploreRequest {
+  kind: TraktKind;
+  chart: TraktChart;
+  query: string;
+  filters: object;
+  limit?: number;
+  offset?: number;
+  seed?: number;
+  draw?: boolean;
+  weighted?: boolean;
+  previousId?: number;
+  excludeIds?: number[];
+}
+export interface TraktExploreResponse {
+  items: TraktDiscoveryTitle[];
+  total?: number;
+  more?: boolean;
+  count?: number;
+  reset?: boolean;
+  partial?: boolean;
+  warning?: string;
+}
+export interface TraktViewConfigDto {
+  kind: TraktKind;
+  chart: TraktChart;
+  query: string;
+  filters: object;
+}
+export interface TraktViewDto {
+  name: string;
+  config: TraktViewConfigDto;
+  isDefault: boolean;
+}
+export interface TraktDismissalItem {
+  id: number;
+  type: TraktKind;
+  title: string;
+  year: number | null;
+  poster: string | null;
 }
 export interface TraktCalendarItem {
   id: number;
@@ -114,8 +165,44 @@ export class TraktService {
     return this.http.get<{ items: TraktCalendarItem[] }>(this.url + '/calendar/' + type, { params: { start } });
   }
   discover(type: TraktKind, chart: TraktChart, page: number, query = '', filters: Record<string, string | number> = {}) {
-    return this.http.get<{ items: TraktDiscoveryTitle[]; more: boolean; tooBroad?: boolean }>(this.url + '/discover',
-      { params: { type, chart, page, ...filters, ...(query && { query }) } });
+    return this.http.get<{
+      items: TraktDiscoveryTitle[]; more: boolean; total?: number; partial?: boolean; warning?: string; tooBroad?: boolean;
+    }>(this.url + '/discover', { params: { type, chart, page, ...filters, ...(query && { query }) } });
+  }
+  explore(body: TraktExploreRequest) { return this.http.post<TraktExploreResponse>(this.url + '/explore', body); }
+  views() { return this.http.get<{ views: TraktViewDto[] }>(this.url + '/views'); }
+  saveView(name: string, config: TraktViewConfigDto, makeDefault?: boolean) {
+    return this.http.put<{ views: TraktViewDto[] }>(this.url + '/views/' + encodeURIComponent(name),
+      { config, ...(makeDefault !== undefined && { makeDefault }) });
+  }
+  deleteView(name: string) {
+    return this.http.delete<{ views: TraktViewDto[] }>(this.url + '/views/' + encodeURIComponent(name));
+  }
+  renameView(name: string, to: string) {
+    return this.http.post<{ views: TraktViewDto[] }>(this.url + '/views/' + encodeURIComponent(name) + '/rename', { to });
+  }
+  setDefaultView(name: string) {
+    return this.http.put<{ views: TraktViewDto[] }>(this.url + '/views/' + encodeURIComponent(name) + '/default', {});
+  }
+  related(type: TraktKind, id: number) {
+    return this.http.get<{ items: TraktDiscoveryTitle[] }>(this.url + '/related/' + type + '/' + id);
+  }
+  forYou() { return this.http.get<{ items: TraktDiscoveryTitle[]; incomplete: boolean }>(this.url + '/for-you'); }
+  dismissals(type: TraktKind, after = 0) {
+    return this.http.get<{ items: TraktDismissalItem[]; next: number | null }>(this.url + '/for-you/dismissals',
+      { params: { type, ...(after > 0 && { after }) } });
+  }
+  dismissTitle(type: TraktKind, id: number) {
+    return this.http.put<void>(this.url + '/for-you/dismissals/' + type + '/' + id, {});
+  }
+  restoreTitle(type: TraktKind, id: number) {
+    return this.http.delete<void>(this.url + '/for-you/dismissals/' + type + '/' + id);
+  }
+  watchlist(action: 'add' | 'remove', title: Pick<TraktTitle, 'id' | 'type'>) {
+    const body = { id: title.id, type: title.type };
+    return action === 'add'
+      ? this.http.post<void>(this.url + '/watchlist', body)
+      : this.http.delete<void>(this.url + '/watchlist', { body });
   }
   tracking(section: TraktTrackingSection, page: number) {
     return this.http.get<{ items: TraktTrackingItem[]; pages: number }>(this.url + '/tracking/' + section, { params: { page } });

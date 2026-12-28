@@ -1,9 +1,10 @@
 <section class="tracking" aria-labelledby="trakt-discovery-heading">
   <app-cinema-nav />
+
   <header class="cinema-hero">
     <div class="hero-art" aria-hidden="true">
-      @for (item of heroPosters; track item.id) {
-        <img [src]="trakt.poster(item.poster!)" alt="" (error)="failedPosters.add(item.id)">
+      @for (item of heroPosters; track titleKey(item)) {
+        <img [src]="trakt.poster(item.poster!)" alt="" (error)="markPosterFailed(item)">
       }
     </div>
     <div class="hero-content">
@@ -13,230 +14,894 @@
         <label for="trakt-title-search" class="visually-hidden">Buscar por título</label>
         <div>
           <i class="pi pi-search" aria-hidden="true"></i>
-          <input id="trakt-title-search" name="query" type="search" maxlength="120" [(ngModel)]="query"
-                 [placeholder]="type === 'movie' ? 'Buscar una película' : 'Buscar una serie'">
-          <button class="action play" type="submit">Buscar</button>
+          <input id="trakt-title-search" name="query" type="search" [maxlength]="maxQuery" [(ngModel)]="query"
+                 autocomplete="off" [placeholder]="type === 'movie' ? 'Buscar una película' : 'Buscar una serie'">
+          <button class="action play" type="submit" [disabled]="loading || !!filterError">Buscar</button>
         </div>
       </form>
     </div>
   </header>
 
-  <section class="explorer-tools" aria-label="Búsqueda y filtros">
-  <div class="discovery-controls">
+  <div class="discovery-controls cinema-controls">
     <div class="filters" role="group" aria-label="Tipo de título">
-      <button class="action" type="button" [attr.aria-pressed]="type === 'movie'" (click)="select('movie', chart)">Películas</button>
-      <button class="action" type="button" [attr.aria-pressed]="type === 'show'" (click)="select('show', chart)">Series</button>
+      <button class="action" type="button" [attr.aria-pressed]="type === 'movie'" (click)="select('movie', chart)">
+        <i class="pi pi-video" aria-hidden="true"></i> Películas
+      </button>
+      <button class="action" type="button" [attr.aria-pressed]="type === 'show'" (click)="select('show', chart)">
+        <i class="pi pi-desktop" aria-hidden="true"></i> Series
+      </button>
     </div>
     <div class="filters" role="group" aria-label="Ranking de Trakt">
-      <button class="action" type="button" [attr.aria-pressed]="!activeQuery && chart === 'popular'" (click)="select(type, 'popular')">Populares</button>
-      <button class="action" type="button" [attr.aria-pressed]="!activeQuery && chart === 'trending'" (click)="select(type, 'trending')">En tendencia</button>
+      <button class="action" type="button" [attr.aria-pressed]="chart === 'popular'" (click)="select(type, 'popular')">
+        Populares
+      </button>
+      <button class="action" type="button" [attr.aria-pressed]="chart === 'trending'" (click)="select(type, 'trending')">
+        En tendencia
+      </button>
     </div>
   </div>
 
-  <details class="discovery-filters">
-    <summary><i class="pi pi-filter" aria-hidden="true"></i> Filtros y orden
-      @if (activeFilterCount) { <span class="filter-count">{{ activeFilterCount }}</span> }
+  <details class="cinema-draw">
+    <summary>
+      <i class="pi pi-compass" aria-hidden="true"></i> Cine o serie al azar
       <i class="pi pi-chevron-down disclosure" aria-hidden="true"></i>
     </summary>
-    <div class="filter-grid">
-      <label>Género
-        <select [(ngModel)]="filters.genre">
-          <option value="">Todos</option>
-          @for (genre of genreOptions; track genre) { <option [value]="genre">{{ genreName(genre) }}</option> }
-        </select>
+    <div class="cinema-draw-controls">
+      <label class="draw-option">
+        <input type="checkbox" name="drawUseFilters" [ngModelOptions]="{ standalone: true }"
+               [ngModel]="drawUseFilters" (ngModelChange)="changeDrawUseFilters($event)" [disabled]="drawLoading">
+        Aplicar los filtros actuales
       </label>
-      <label>Desde <input type="number" min="1870" [(ngModel)]="filters.from" placeholder="Año"></label>
-      <label>Hasta <input type="number" min="1870" [(ngModel)]="filters.to" placeholder="Año"></label>
-      <label>Nota mínima <input type="number" min="0" max="10" step=".1" [(ngModel)]="filters.score" placeholder="De 0 a 10"></label>
-      <label>{{ type === 'movie' ? 'Duración máxima (min)' : 'Minutos por episodio' }}
-        <input type="number" min="1" [(ngModel)]="filters.minutes" placeholder="Sin límite">
+      <label class="draw-option">
+        <input type="checkbox" name="drawWeighted" [ngModelOptions]="{ standalone: true }"
+               [(ngModel)]="drawWeighted" [disabled]="drawLoading">
+        Sorteo ponderado
       </label>
-      @if (type === 'show') {
-        <label>Estado
-          <select [(ngModel)]="filters.status">
-            <option value="">Todos</option>
-            <option value="returning series">En emisión</option>
-            <option value="ended">Terminada</option>
-            <option value="canceled">Cancelada</option>
-            <option value="in production">En producción</option>
-          </select>
-        </label>
-      }
-      <label>Ordenar por
-        <select [(ngModel)]="filters.sort">
-          <option value="ranking">Orden de Trakt</option>
-          <option value="score">Mejor puntuación</option>
-          <option value="recent">Más recientes</option>
-          <option value="runtime">Menor duración</option>
-          <option value="title">Título de A a Z</option>
-        </select>
-      </label>
-    </div>
-    <div class="filter-actions">
-      <button class="action" type="button" [attr.aria-pressed]="filters.inLibrary" (click)="filters.inLibrary = !filters.inLibrary; applyFilters()">
-        <i class="pi pi-folder" aria-hidden="true"></i> En mi biblioteca
+      <button type="button" class="action play" [disabled]="drawLoading" (click)="drawRandom()">
+        <i class="pi" [class.pi-spinner]="drawLoading" [class.pi-compass]="!drawLoading" [class.pi-spin]="drawLoading" aria-hidden="true"></i>
+        {{ drawLoading ? 'Sorteando…' : drawResult ? 'Volver a sortear' : 'Sortear ' + (type === 'movie' ? 'película' : 'serie') }}
       </button>
-      <button class="action" type="button" (click)="clearFilters()">Limpiar filtros</button>
-      <button class="action play" type="button" [disabled]="!!filterError" (click)="applyFilters()">Aplicar filtros</button>
-    </div>
-    @if (filterError) { <p role="alert">{{ filterError }}</p> }
-  </details>
-  </section>
-
-  <details class="saved-views">
-    <summary><i class="pi pi-bookmark" aria-hidden="true"></i> Vistas guardadas <span>{{ views.length }}</span></summary>
-    <form class="title-search" (ngSubmit)="saveView()">
-      <label for="trakt-view-name">Nombre de la vista</label>
-      <div>
-        <input id="trakt-view-name" name="viewName" [(ngModel)]="viewName" maxlength="60">
-        <button class="action" type="submit" [disabled]="!viewName.trim() || !!filterError">Guardar vista</button>
-      </div>
-    </form>
-    @if (viewError) { <p role="alert">{{ viewError }}</p> }
-    <ul class="view-list">
-      @for (view of views; track view.name) {
-        <li>
-          <button class="action" type="button" (click)="openView(view)">{{ view.name }}</button>
-          <button class="action" type="button" (click)="removeView(view)" [attr.aria-label]="'Eliminar vista ' + view.name">
-            <i class="pi pi-times" aria-hidden="true"></i>
-          </button>
-        </li>
-      }
-    </ul>
-  </details>
-
-  @if (compared.length) {
-    <section class="compare-panel" aria-label="Comparar títulos">
-      <h2>Comparar títulos</h2>
-      <ul>
-        @for (item of compared; track titleKey(item)) {
-          <li>
-            <strong>{{ item.title }}</strong>
-            <p class="facts">
-              @if (item.year) { <span>{{ item.year }}</span> }
-              @if (item.rating !== null) { <span>{{ item.rating | number:'1.1-1' }}/10</span> }
-              @if (item.runtime) { <span>{{ item.runtime }} min{{ item.type === 'show' ? ' por episodio' : '' }}</span> }
-              @if (item.status) { <span>{{ statusName(item.status) }}</span> }
-            </p>
-            <p class="facts">@for (genre of item.genres ?? []; track genre) { <span>{{ genreName(genre) }}</span> }</p>
-            <button type="button" class="action" (click)="toggleComparison(item)" [attr.aria-label]="'Quitar ' + item.title + ' de la comparación'">Quitar</button>
-          </li>
-        }
-      </ul>
-    </section>
-  }
-
-  @if (catalogError) {
-    <div class="notice" role="status">
-      <span>No se pudo consultar la biblioteca local.</span>
-      <button class="action" type="button" (click)="loadCatalog()">Reintentar biblioteca</button>
-    </div>
-  }
-  @if (loading) {
-    <p role="status">Cargando títulos de Trakt…</p>
-  } @else if (error) {
-    <p role="alert">{{ error }}</p>
-    <button class="action" type="button" (click)="load()">Reintentar</button>
-  } @else {
-    @let results = visibleItems;
-    <div class="results-heading">
-      <h2>{{ activeQuery ? 'Resultados de «' + activeQuery + '»' : chart === 'popular' ? 'Populares' : 'En tendencia' }}</h2>
-      <span role="status">{{ results.length }} {{ more ? 'coincidencias cargadas' : 'coincidencias' }}</span>
-    </div>
-    @if (results.length) {
-      <ul class="discovery-grid">
-        @for (item of results.slice(0, resultLimit); track item.id) {
-          <li>
-            <button type="button" class="card-details" aria-haspopup="dialog"
-                    [attr.aria-label]="'Ver ficha de ' + item.title" (click)="selected = item; detail.showModal()">
-              <span class="poster">
-                @if (item.poster && !failedPosters.has(item.id)) {
-                  <img [src]="trakt.poster(item.poster)" alt="" loading="lazy" decoding="async" (error)="failedPosters.add(item.id)">
-                } @else {
-                  <i class="pi pi-video" aria-hidden="true"></i>
-                }
-                @if (item.rating !== null) {
-                  <span class="poster-score"><i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}<span class="visually-hidden"> de 10</span></span>
-                }
-              </span>
-              <span class="card-title">{{ item.title }}</span>
-            </button>
-            <div class="card-copy">
-              <p class="facts">
-                @if (item.year) { <span>{{ item.year }}</span> }
-                @if (item.runtime) { <span>{{ item.runtime }} min{{ item.type === 'show' ? ' / ep.' : '' }}</span> }
-              </p>
-              @if (item.genres?.length) {
-                <p class="facts card-genres">@for (genre of (item.genres ?? []).slice(0, 3); track genre) { <span>{{ genreName(genre) }}</span> }</p>
-              }
-              @if (links.get(item.id); as link) {
-                <a class="action play" [routerLink]="link.url" [queryParams]="link.params"
-                   [attr.aria-label]="'Reproducir ' + item.title + ' en Nehli'">
-                  <i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli
-                </a>
-              }
-            </div>
-          </li>
-        }
-      </ul>
-    } @else {
-      <p>Ningún título coincide con estos filtros.</p>
-    }
-    @if (moreError) { <p role="alert">{{ moreError }}</p> }
-    @if (more || resultLimit < results.length) {
-      <div class="pagination">
-        <button class="action" type="button" [disabled]="loadingMore" (click)="showMore()">
-          {{ loadingMore ? 'Cargando…' : moreError ? 'Reintentar' : 'Cargar más títulos' }}
+      @if (drawHistory.length) {
+        <button type="button" class="action" [disabled]="drawLoading" (click)="resetDrawHistory()">
+          <i class="pi pi-refresh" aria-hidden="true"></i> Reiniciar historial ({{ drawHistory.length }})
         </button>
-      </div>
-    }
-  }
-</section>
-
-<dialog #detail class="discovery-detail" aria-labelledby="trakt-detail-title" (close)="selected = undefined"
-        (click)="$event.target === detail && detail.close()">
-  <div class="detail-body">
-    <button class="action detail-close" type="button" aria-label="Cerrar ficha" autofocus (click)="detail.close()">
-      <i class="pi pi-times" aria-hidden="true"></i>
-    </button>
-    @if (selected; as item) {
-      @if (item.poster && !failedPosters.has(item.id)) {
-        <img class="detail-poster" [src]="trakt.poster(item.poster)" alt="" (error)="failedPosters.add(item.id)">
       }
-      <div class="detail-copy">
-        <h2 id="trakt-detail-title">{{ item.title }}</h2>
-        <p class="facts">
-          <span>{{ item.type === 'movie' ? 'Película' : 'Serie' }}</span>
-          @if (item.year) { <span>{{ item.year }}</span> }
-          @if (item.runtime) { <span>{{ item.runtime }} min</span> }
-          @if (item.rating !== null) {
-            <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}/10 en Trakt</span>
+    </div>
+    <p class="draw-help">
+      @if (drawUseFilters) {
+        Se aplican los filtros y el orden actuales; el sorteo evita repetir títulos hasta agotar los elegibles.
+      } @else {
+        El sorteo usa los títulos populares de {{ thisYear - 2 }} a {{ thisYear }}; activa «Aplicar los filtros actuales» para elegir otro intervalo y géneros.
+      }
+      @if (drawWeighted) {
+        Con el sorteo ponderado, los títulos mejor valorados tienen más probabilidad de salir.
+      }
+    </p>
+    @if (drawLoading) { <p role="status">Consultando Trakt…</p> }
+    @if (drawMessage) { <p class="draw-message" role="status" aria-live="polite">{{ drawMessage }}</p> }
+    @if (drawResult && !drawLoading) {
+      <div class="cinema-draw-result" aria-live="polite">
+        <button type="button" class="draw-cover" (click)="showDetails(drawResult)" aria-haspopup="dialog"
+                [attr.aria-label]="'Ver ficha de ' + drawResult.title">
+          @if (drawResult.poster && !posterFailed(drawResult)) {
+            <img [src]="trakt.poster(drawResult.poster)" alt="" loading="lazy" decoding="async"
+                 (error)="markPosterFailed(drawResult)">
+          } @else {
+            <i class="pi pi-image" aria-hidden="true"></i>
           }
-        </p>
-        <p class="facts">
-          @for (genre of item.genres ?? []; track genre) { <span>{{ genreName(genre) }}</span> }
-          @if (item.status) { <span>{{ statusName(item.status) }}</span> }
-        </p>
-        @if (item.overview) {
-          <app-synopsis [text]="item.overview" language="en" />
-        } @else {
-          <p>Sin sinopsis disponible.</p>
-        }
-        <div class="detail-actions">
-          @if (links.get(item.id); as link) {
+        </button>
+        <div class="draw-info">
+          <strong>{{ drawResult.title }}</strong>
+          <p class="draw-meta">
+            {{ typeLabel(drawResult) }}
+            · {{ drawCount }} {{ drawCount === 1 ? 'título elegible' : 'títulos elegibles' }}
+            @if (drawResult.year) { · {{ drawResult.year }} }
+            @if (drawResult.rating !== null) {
+              · <i class="pi pi-star-fill" aria-hidden="true"></i> {{ drawResult.rating | number:'1.1-1' }}/10 en Trakt
+            }
+            @if (runtimeLabel(drawResult); as runtime) { · {{ runtime }} }
+            @if (inLibrary(drawResult)) { · <span class="draw-library">En Nehli</span> }
+          </p>
+          @if (drawResult.genres?.length) {
+            <p class="draw-genres">
+              @for (genre of (drawResult.genres ?? []).slice(0, 4); track genre; let last = $last) {
+                {{ genreLabel(genre) }}{{ last ? '' : ' · ' }}
+              }
+            </p>
+          }
+        </div>
+        <div class="draw-actions">
+          @if (linkFor(drawResult); as link) {
             <a class="action play" [routerLink]="link.url" [queryParams]="link.params">
               <i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli
             </a>
           }
-          <button class="action" type="button" [attr.aria-pressed]="isCompared(item)"
-                  [disabled]="compared.length >= 3 && !isCompared(item)" (click)="toggleComparison(item)">
-            {{ isCompared(item) ? 'En comparación' : 'Comparar' }}
-          </button>
-          <a class="action" [href]="traktPage(item)" target="_blank" rel="noopener noreferrer">
-            Ver en Trakt <i class="pi pi-external-link" aria-hidden="true"></i>
-          </a>
+          @if (inWatchlist(drawResult)) {
+            <span class="draw-state"><i class="pi pi-check" aria-hidden="true"></i> En tu watchlist de Trakt</span>
+          } @else {
+            <button type="button" class="action play" [disabled]="drawSaving" (click)="saveDrawResult()">
+              <i class="pi pi-plus" aria-hidden="true"></i> {{ drawSaving ? 'Guardando…' : 'Me lo apunto' }}
+            </button>
+          }
+          <button type="button" class="action" (click)="showDetails(drawResult)">Ver ficha</button>
         </div>
       </div>
     }
-  </div>
-</dialog>
+  </details>
+
+  <section class="explorer-presets" aria-labelledby="trakt-presets-title">
+    <header class="explorer-presets-head">
+      <h2 id="trakt-presets-title">
+        <span class="explorer-presets-mark" aria-hidden="true"><i class="pi pi-star-fill"></i></span>
+        Ideas para empezar
+      </h2>
+      <p>Un punto de partida en un clic. Aplica una idea y ajusta los filtros a tu gusto.</p>
+    </header>
+    <div class="explorer-preset-grid">
+      @for (preset of presets; track preset.id; let index = $index) {
+        @let active = activePresetId === preset.id;
+        <button type="button" class="explorer-preset" [class.is-active]="active"
+                [attr.data-preset]="preset.id" [attr.aria-pressed]="active"
+                [style.--preset-order]="index" (click)="applyPreset(preset)">
+          <span class="preset-top">
+            <span class="preset-icon" aria-hidden="true">
+              @switch (preset.id) {
+                @case ('gems') { <i class="pi pi-star-fill"></i> }
+                @case ('tonight') { <i class="pi pi-moon"></i> }
+                @case ('classics') { <i class="pi pi-history"></i> }
+                @case ('shows') { <i class="pi pi-desktop"></i> }
+                @case ('short-shows') { <i class="pi pi-clock"></i> }
+                @case ('horror') { <i class="pi pi-eye"></i> }
+              }
+            </span>
+            <span class="preset-index" aria-hidden="true"></span>
+          </span>
+          <span class="preset-copy">
+            <strong>{{ preset.label }}</strong>
+            <small>{{ preset.description }}</small>
+          </span>
+          <span class="preset-cta" aria-hidden="true">
+            @if (active) {
+              <i class="pi pi-check"></i> Idea aplicada
+            } @else {
+              Probar esta idea <i class="pi pi-arrow-right"></i>
+            }
+          </span>
+        </button>
+      }
+    </div>
+  </section>
+
+  <form class="explorer-form" (ngSubmit)="search()">
+    <div class="explorer-fields explorer-primary">
+      <label class="filter-field"><span class="filter-label">Año desde</span>
+        <input name="from" type="number" min="1870" [max]="thisYear + 5" placeholder="Cualquiera"
+               autocomplete="off" [(ngModel)]="filters.from">
+      </label>
+      <label class="filter-field"><span class="filter-label">Año hasta</span>
+        <input name="to" type="number" min="1870" [max]="thisYear + 5" placeholder="Cualquiera"
+               autocomplete="off" [(ngModel)]="filters.to">
+      </label>
+      <div class="filter-field">
+        <span class="filter-label">Incluir géneros</span>
+        <details class="choice-menu" name="trakt-choices">
+          @let includeNames = selectedGenreNames(filters.include, 'Cualquiera');
+          <summary [attr.aria-label]="'Incluir géneros: ' + includeNames" [title]="includeNames">
+            <span class="choice-names">{{ includeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="choice-list">
+            <input class="tag-search" type="search" aria-label="Buscar género para incluir" placeholder="Buscar género"
+                   #includeSearch (keydown.enter)="$event.preventDefault()"
+                   [value]="includeGenreQuery" (input)="includeGenreQuery = includeSearch.value">
+            @for (genre of matchingGenres(includeGenreQuery); track genre) {
+              <label>
+                <input type="checkbox" [checked]="filters.include.includes(genre)"
+                       (change)="toggleGenre(filters.include, genre, filters.exclude)">
+                {{ genreLabel(genre) }}
+              </label>
+            } @empty {
+              <small class="tag-empty">No hay géneros con ese nombre.</small>
+            }
+          </div>
+        </details>
+      </div>
+      <div class="filter-field">
+        <span class="filter-label">Excluir géneros</span>
+        <details class="choice-menu" name="trakt-choices">
+          @let excludeNames = selectedGenreNames(filters.exclude, 'Ninguno');
+          <summary [attr.aria-label]="'Excluir géneros: ' + excludeNames" [title]="excludeNames">
+            <span class="choice-names">{{ excludeNames }}</span> <i class="pi pi-chevron-down" aria-hidden="true"></i>
+          </summary>
+          <div class="choice-list">
+            <input class="tag-search" type="search" aria-label="Buscar género para excluir" placeholder="Buscar género"
+                   #excludeSearch (keydown.enter)="$event.preventDefault()"
+                   [value]="excludeGenreQuery" (input)="excludeGenreQuery = excludeSearch.value">
+            @for (genre of matchingGenres(excludeGenreQuery); track genre) {
+              <label>
+                <input type="checkbox" [checked]="filters.exclude.includes(genre)"
+                       (change)="toggleGenre(filters.exclude, genre, filters.include)">
+                {{ genreLabel(genre) }}
+              </label>
+            } @empty {
+              <small class="tag-empty">No hay géneros con ese nombre.</small>
+            }
+          </div>
+        </details>
+      </div>
+      <label class="filter-field"><span class="filter-label">Ordenar por</span>
+        <select name="sort" [ngModel]="filters.sort" (ngModelChange)="onSortChange($event)">
+          @for (option of sortOptions; track option.id) {
+            <option [value]="option.id">{{ option.name }}</option>
+          }
+        </select>
+      </label>
+    </div>
+    @if (filterError) { <p class="explorer-range" role="alert">{{ filterError }}</p> }
+
+    <details class="explorer-advanced">
+      <summary>
+        <i class="pi pi-sliders-h" aria-hidden="true"></i> Más filtros
+        @if (advancedFilterCount) { <span class="advanced-count">{{ advancedFilterCount }} activos</span> }
+        <i class="pi pi-chevron-down disclosure" aria-hidden="true"></i>
+      </summary>
+      <div class="explorer-fields">
+        <label class="filter-field"><span class="filter-label">Coincidencia de géneros</span>
+          <select name="match" [(ngModel)]="filters.match">
+            <option value="all">Todos los incluidos</option>
+            <option value="any">Cualquiera de los incluidos</option>
+          </select>
+        </label>
+        <label class="filter-field"><span class="filter-label">Nota mínima en Trakt</span>
+          <input name="minScore" type="number" min="1" max="10" step="0.1" placeholder="Cualquiera"
+                 [(ngModel)]="filters.minScore">
+        </label>
+        <label class="filter-field"><span class="filter-label">Nota máxima en Trakt</span>
+          <input name="maxScore" type="number" min="1" max="10" step="0.1" placeholder="Cualquiera"
+                 [(ngModel)]="filters.maxScore">
+        </label>
+        <label class="filter-field"><span class="filter-label">Mínimo de votos</span>
+          <input name="minVotes" type="number" min="1" max="100000000" step="1" placeholder="Sin mínimo"
+                 [(ngModel)]="filters.minVotes">
+        </label>
+        <label class="filter-field"><span class="filter-label">Máximo de votos</span>
+          <input name="maxVotes" type="number" min="1" max="100000000" step="1" placeholder="Sin límite"
+                 [(ngModel)]="filters.maxVotes">
+        </label>
+        <label class="filter-field">
+          <span class="filter-label">{{ type === 'show' ? 'Duración mín. por episodio (min)' : 'Duración mínima (min)' }}</span>
+          <input name="minRuntime" type="number" min="1" max="10000" step="1" placeholder="Sin mínimo"
+                 [(ngModel)]="filters.minRuntime">
+        </label>
+        <label class="filter-field">
+          <span class="filter-label">{{ type === 'show' ? 'Duración máx. por episodio (min)' : 'Duración máxima (min)' }}</span>
+          <input name="maxRuntime" type="number" min="1" max="10000" step="1" placeholder="Sin límite"
+                 [(ngModel)]="filters.maxRuntime">
+        </label>
+        @if (type === 'show') {
+          <label class="filter-field"><span class="filter-label">Estado de la serie</span>
+            <select name="status" [(ngModel)]="filters.status">
+              @for (option of statusOptions; track option.id) {
+                <option [value]="option.id">{{ option.name }}</option>
+              }
+            </select>
+          </label>
+        }
+        <label class="filter-field"><span class="filter-label">Clasificación</span>
+          <input name="certification" type="text" maxlength="20" placeholder="Por ejemplo, R o TV-MA"
+                 autocomplete="off" [(ngModel)]="filters.certification">
+        </label>
+        <label class="filter-field"><span class="filter-label">Idioma (código ISO)</span>
+          <input name="language" type="text" maxlength="2" placeholder="es, en, fr…"
+                 autocomplete="off" autocapitalize="off" spellcheck="false" [(ngModel)]="filters.language">
+        </label>
+        <label class="filter-field"><span class="filter-label">País (código ISO)</span>
+          <input name="country" type="text" maxlength="2" placeholder="mx, es, us…"
+                 autocomplete="off" autocapitalize="off" spellcheck="false" [(ngModel)]="filters.country">
+        </label>
+        <label class="filter-field"><span class="filter-label">Cadena o plataforma</span>
+          <input name="network" type="text" maxlength="80" placeholder="HBO, Netflix, BBC…"
+                 autocomplete="off" [(ngModel)]="filters.network">
+        </label>
+        <label class="filter-field"><span class="filter-label">Mi Trakt</span>
+          <select name="list" [(ngModel)]="filters.list">
+            @for (option of listOptions; track option.id) {
+              <option [value]="option.id">{{ option.name }}</option>
+            }
+          </select>
+        </label>
+      </div>
+      <p class="filter-note">Las listas «En mi watchlist», «Ya vistos» y «Sin ver» requieren vincular tu cuenta de Trakt en Seguimiento. Si no hay vinculación, Trakt devolverá un aviso.</p>
+      <div class="filter-options">
+        <label class="filter-library-option">
+          <input name="library" type="checkbox" [(ngModel)]="filters.library"> Solo títulos disponibles en Nehli
+        </label>
+        <label class="filter-library-option">
+          <input name="hideDismissed" type="checkbox" [(ngModel)]="filters.hideDismissed"> Ocultar títulos descartados
+        </label>
+      </div>
+    </details>
+
+    <div class="explorer-actions">
+      @if (canRestoreLastSearch) {
+        <button type="button" class="action" (click)="restoreLastSearch()">
+          <i class="pi pi-history" aria-hidden="true"></i> Restaurar última búsqueda
+        </button>
+      }
+      <button type="button" class="action" (click)="clearFilters()">
+        <i class="pi pi-filter-slash" aria-hidden="true"></i> Limpiar filtros
+      </button>
+      <button class="action play explorer-search" type="submit" [disabled]="loading || !!filterError">
+        <i class="pi pi-search" aria-hidden="true"></i> {{ loading ? 'Buscando…' : 'Aplicar filtros' }}
+      </button>
+    </div>
+  </form>
+
+  @let chips = activeChips;
+  @if (chips.length) {
+    <div class="active-filters" role="group" aria-label="Filtros activos">
+      @for (chip of chips; track chip.key) {
+        <button type="button" (click)="removeChip(chip)" [attr.aria-label]="'Quitar filtro: ' + chip.label">
+          {{ chip.label }} <i class="pi pi-times" aria-hidden="true"></i>
+        </button>
+      }
+    </div>
+  }
+
+  <details class="saved-views">
+    <summary>
+      <i class="pi pi-bookmark" aria-hidden="true"></i> Vistas guardadas <span>{{ saved.length }}</span>
+      @if (viewsLoading) { <small role="status">Sincronizando…</small> }
+    </summary>
+    <form class="explorer-actions saved-view-form" (ngSubmit)="saveView()">
+      <label class="filter-field"><span class="filter-label">Nombre de la vista</span>
+        <input name="viewName" maxlength="60" autocomplete="off" [(ngModel)]="viewName"
+               placeholder="Por ejemplo, suspense de los 90">
+      </label>
+      <label class="filter-library-option">
+        <input name="saveAsDefault" type="checkbox" [(ngModel)]="saveAsDefault"> Usar como predeterminada
+      </label>
+      <button type="submit" class="action" [disabled]="viewBusy || !viewName.trim() || !!filterError">
+        <i class="pi pi-save" aria-hidden="true"></i> Guardar filtros actuales
+      </button>
+    </form>
+    @if (viewMessage) { <p class="view-message" role="status" aria-live="polite">{{ viewMessage }}</p> }
+    @if (saved.length) {
+      <ul class="view-list">
+        @for (view of saved; track view.name) {
+          <li [class.view-default]="view.isDefault">
+            <button type="button" class="view-open" (click)="openView(view)" [title]="'Abrir vista ' + view.name">
+              {{ view.name }}
+              @if (view.isDefault) { <span class="view-badge">Predeterminada</span> }
+            </button>
+            <button type="button" class="icon-action" [disabled]="viewBusy" (click)="overwriteView(view)"
+                    [attr.aria-label]="'Actualizar vista ' + view.name + ' con los filtros actuales'"
+                    title="Actualizar con los filtros actuales">
+              <i class="pi pi-save" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="icon-action" [disabled]="viewBusy" (click)="duplicateView(view)"
+                    [attr.aria-label]="'Duplicar vista ' + view.name" title="Duplicar">
+              <i class="pi pi-copy" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="icon-action" [disabled]="viewBusy" (click)="startRename(view)"
+                    [attr.aria-label]="'Renombrar vista ' + view.name" title="Renombrar">
+              <i class="pi pi-pencil" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="icon-action" [disabled]="viewBusy" [attr.aria-pressed]="view.isDefault"
+                    (click)="toggleDefault(view)"
+                    [attr.aria-label]="view.isDefault ? 'Quitar como predeterminada ' + view.name : 'Usar como predeterminada ' + view.name"
+                    [title]="view.isDefault ? 'Quitar como predeterminada' : 'Usar como predeterminada'">
+              <i class="pi" [class.pi-star-fill]="view.isDefault" [class.pi-star]="!view.isDefault" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="icon-action" [disabled]="viewBusy" (click)="deleteView(view)"
+                    [attr.aria-label]="'Eliminar vista ' + view.name" title="Eliminar">
+              <i class="pi pi-trash" aria-hidden="true"></i>
+            </button>
+            @if (renamingView === view.name) {
+              <form class="view-rename" (ngSubmit)="confirmRename(view)">
+                <input name="renameView" maxlength="60" autocomplete="off" [(ngModel)]="renameValue"
+                       [attr.aria-label]="'Nuevo nombre para la vista ' + view.name">
+                <button type="submit" class="action" [disabled]="viewBusy">Guardar</button>
+                <button type="button" class="action" (click)="cancelRename()">Cancelar</button>
+              </form>
+            }
+          </li>
+        }
+      </ul>
+    } @else if (!viewsLoading) {
+      <p class="view-empty">Aún no tienes vistas guardadas. Configura unos filtros y guarda la búsqueda para recuperarla cuando quieras.</p>
+    }
+    <div class="view-transfer">
+      <button type="button" class="action" (click)="exportViews()" [disabled]="!saved.length">
+        <i class="pi pi-download" aria-hidden="true"></i> Exportar vistas
+      </button>
+      <label class="view-import">
+        <i class="pi pi-upload" aria-hidden="true"></i> Importar JSON
+        <input type="file" accept="application/json,.json" (change)="importViews($event)">
+      </label>
+    </div>
+  </details>
+
+  @if (compared.length) {
+    <section class="compare-panel" aria-labelledby="compare-heading">
+      <div class="compare-head">
+        <h2 id="compare-heading">Comparar títulos <small>{{ compared.length }}/3</small></h2>
+        <button type="button" class="action" (click)="clearComparison()">
+          <i class="pi pi-times" aria-hidden="true"></i> Vaciar comparador
+        </button>
+      </div>
+      @if (compared.length === 1) {
+        <p>Selecciona otro título con «Comparar» para contrastarlos.</p>
+      }
+      @if (compareSummary) { <p class="compare-summary">{{ compareSummary }}</p> }
+      <div class="compare-grid">
+        @for (item of compared; track titleKey(item)) {
+          <article>
+            <header>
+              @if (item.poster && !posterFailed(item)) {
+                <img [src]="trakt.poster(item.poster)" alt="" loading="lazy" decoding="async"
+                     (error)="markPosterFailed(item)">
+              }
+              <h3>{{ item.title }}</h3>
+              <button type="button" class="icon-action" (click)="toggleComparison(item)"
+                      [attr.aria-label]="'Quitar ' + item.title + ' del comparador'">
+                <i class="pi pi-times" aria-hidden="true"></i>
+              </button>
+            </header>
+            <dl>
+              <dt>Nota Trakt</dt>
+              <dd [class.compare-best]="isBestRating(item)">
+                {{ item.rating !== null ? (item.rating | number:'1.1-1') + '/10' : 'Sin nota' }}
+                @if (isBestRating(item)) { <span class="compare-tag">Mejor nota</span> }
+              </dd>
+              <dt>Votos</dt>
+              <dd>{{ item.votes ? (item.votes | number) : 'Sin datos' }}</dd>
+              <dt>Año</dt>
+              <dd>{{ item.year ?? 'Sin datos' }}</dd>
+              <dt>Duración</dt>
+              <dd>{{ runtimeLabel(item) || 'Sin datos' }}</dd>
+              <dt>Estado</dt>
+              <dd>{{ statusLabel(item.status) || 'Sin datos' }}</dd>
+              <dt>Géneros</dt>
+              <dd>{{ genresLabel(item) || 'Sin datos' }}</dd>
+              <dt>Idioma</dt>
+              <dd>{{ item.language ? item.language.toUpperCase() : 'Sin datos' }}</dd>
+              <dt>País</dt>
+              <dd>{{ item.country ? item.country.toUpperCase() : 'Sin datos' }}</dd>
+              <dt>Cadena</dt>
+              <dd>{{ item.network || 'Sin datos' }}</dd>
+              <dt>En Nehli</dt>
+              <dd>{{ inLibrary(item) ? 'Disponible' : 'Sin coincidencia' }}</dd>
+              <dt>Mi Trakt</dt>
+              <dd>
+                @if (item.personal?.inWatchlist) {
+                  En watchlist
+                } @else if (item.personal?.watched) {
+                  Visto
+                } @else {
+                  Sin datos
+                }
+              </dd>
+            </dl>
+            <button type="button" class="action compare-detail-button" (click)="showDetails(item)">
+              <i class="pi pi-external-link" aria-hidden="true"></i> Ver ficha
+            </button>
+          </article>
+        }
+      </div>
+    </section>
+  }
+
+  @if (actionMessage) {
+    <p class="explorer-action-message" role="status" aria-live="polite">{{ actionMessage }}</p>
+  }
+
+  @if (catalogError) {
+    <div class="notice" role="status">
+      <span>No se pudo consultar la biblioteca local; no se marcarán los títulos disponibles en Nehli.</span>
+      <button class="action" type="button" (click)="loadCatalog()">Reintentar biblioteca</button>
+    </div>
+  }
+
+  @if (loading) {
+    <div class="explorer-skeleton" role="status">
+      <p class="visually-hidden">Cargando títulos de Trakt…</p>
+      <div class="skeleton-grid" aria-hidden="true">
+        @for (placeholder of skeletons; track placeholder) {
+          <div class="skeleton-card"><span></span><i></i><i></i></div>
+        }
+      </div>
+    </div>
+  } @else if (error) {
+    <div class="explorer-error" role="alert">
+      <h2>No se pudieron cargar los títulos</h2>
+      <p>{{ error }}</p>
+      <div class="explorer-error-actions">
+        <button type="button" class="action play" (click)="search()">Reintentar</button>
+        @if (connectionRequired) {
+          <a class="action" routerLink="/cine-y-series/seguimiento">Ir a Seguimiento</a>
+        }
+        @if (rateLimited) {
+          <span>Trakt limitó las peticiones; espera unos instantes antes de volver a probar.</span>
+        }
+      </div>
+    </div>
+  } @else if (hasSearched) {
+    @if (warning || partial) {
+      <div class="explorer-warning" role="status">
+        <i class="pi pi-info-circle" aria-hidden="true"></i>
+        <span>{{ warning || 'Trakt devolvió resultados parciales; amplía los filtros para ver más títulos.' }}</span>
+      </div>
+    }
+    <div class="results-heading">
+      <h2 #resultsHeading tabindex="-1">{{ resultsTitle }}</h2>
+      <span role="status" aria-live="polite">
+        {{ total }} {{ total === 1 ? 'título' : 'títulos' }}{{ partial ? ' · Resultados parciales' : '' }}
+      </span>
+    </div>
+    @if (items.length) {
+      <ul class="discovery-grid">
+        @for (item of items; track titleKey(item)) {
+          <li>
+            <ng-container *ngTemplateOutlet="titleCard; context: { $implicit: item }"></ng-container>
+          </li>
+        }
+      </ul>
+      @if (moreError) { <p class="explorer-more-error" role="alert">{{ moreError }}</p> }
+      <div class="pagination">
+        @if (more) {
+          <button class="action" type="button" [disabled]="loadingMore" (click)="showMore()">
+            @if (loadingMore) { Cargando… } @else { <i class="pi pi-chevron-down" aria-hidden="true"></i> Ver más títulos }
+          </button>
+        } @else if (items.length > pageSize) {
+          <p class="explorer-end" role="status">Has visto todos los resultados.</p>
+        }
+      </div>
+    } @else {
+      <div class="explorer-empty">
+        <h2>No hay títulos con estos filtros</h2>
+        <p>Prueba a ampliar el intervalo de años, quitar algún género o relajar los filtros avanzados.</p>
+        @if (filters.hideDismissed) {
+          <p class="explorer-empty-note">También puedes mostrar los títulos que marcaste como «No me interesa».</p>
+        }
+        <div class="explorer-empty-actions">
+          <button type="button" class="action" (click)="widenYearsAndSearch()">
+            <i class="pi pi-calendar" aria-hidden="true"></i> Ampliar a los últimos 10 años
+          </button>
+          <button type="button" class="action" (click)="relaxFiltersAndSearch()">
+            <i class="pi pi-filter-slash" aria-hidden="true"></i> Quitar filtros
+          </button>
+          <button type="button" class="action" (click)="resetAll()">
+            <i class="pi pi-refresh" aria-hidden="true"></i> Restablecer todo
+          </button>
+          @if (filters.hideDismissed) {
+            <button type="button" class="action" (click)="showDismissedAndSearch()">
+              <i class="pi pi-eye" aria-hidden="true"></i> Mostrar descartados
+            </button>
+          }
+        </div>
+      </div>
+    }
+  }
+
+  @if (relatedFor) {
+    <section class="related-section" aria-labelledby="related-heading">
+      <div class="section-head">
+        <h2 id="related-heading">Más como «{{ relatedFor.title }}»</h2>
+        <button type="button" class="action" (click)="clearRelated()">
+          <i class="pi pi-times" aria-hidden="true"></i> Cerrar
+        </button>
+      </div>
+      @if (relatedLoading) {
+        <p role="status">Buscando títulos similares en Trakt…</p>
+      } @else if (relatedError) {
+        <div class="explorer-error" role="alert">
+          <p>{{ relatedError }}</p>
+          <button type="button" class="action" (click)="moreLike(relatedFor)">Reintentar</button>
+        </div>
+      } @else if (relatedItems.length) {
+        <ul class="discovery-grid">
+          @for (item of relatedItems; track titleKey(item)) {
+            <li>
+              <ng-container *ngTemplateOutlet="titleCard; context: { $implicit: item }"></ng-container>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p>Trakt no encontró títulos relacionados para este título.</p>
+      }
+    </section>
+  }
+
+  <section class="explorer-recommendations" aria-labelledby="recommended-title">
+    <details class="recommended" #recommendedPanel (toggle)="recommendedPanel.open && loadRecommendations()">
+      <summary>
+        <span id="recommended-title"><i class="pi pi-star-fill" aria-hidden="true"></i> Recomendado para ti</span>
+        <small>Según tu actividad en Trakt</small>
+        <i class="pi pi-chevron-down disclosure" aria-hidden="true"></i>
+      </summary>
+      <div class="recommended-body">
+        @if (recommendedLoading) { <p role="status">Cargando recomendaciones…</p> }
+        @if (recommendedError) {
+          <div class="recommended-error" role="alert">
+            <span>{{ recommendedError }}</span>
+            @if (recommendedConnectionRequired) {
+              <a class="action" routerLink="/cine-y-series/seguimiento">Vincular Trakt</a>
+            } @else {
+              <button type="button" class="action" (click)="loadRecommendations(true)">Reintentar</button>
+            }
+          </div>
+        }
+        @if (recommendedLoaded && !recommendedLoading && !recommendedError) {
+          @if (recommendedIncomplete) {
+            <p class="recommended-note">Algunas recomendaciones no se pudieron consultar; se muestran las disponibles.</p>
+          }
+          @if (recommendations.length) {
+            <ul class="recommended-list">
+              @for (item of recommendations; track titleKey(item)) {
+                <li>
+                  <button type="button" class="recommended-cover" (click)="showDetails(item)"
+                          aria-haspopup="dialog" [attr.aria-label]="'Ver ficha de ' + item.title">
+                    @if (item.poster && !posterFailed(item)) {
+                      <img [src]="trakt.poster(item.poster)" alt="" loading="lazy" decoding="async"
+                           (error)="markPosterFailed(item)">
+                    } @else {
+                      <i class="pi pi-image" aria-hidden="true"></i>
+                    }
+                  </button>
+                  <div class="recommended-info">
+                    <h3>{{ item.title }}</h3>
+                    <p class="recommended-meta">
+                      <span>{{ typeLabel(item) }}</span>
+                      @if (item.year) { <span>{{ item.year }}</span> }
+                      @if (item.rating !== null) { <span>Trakt {{ item.rating | number:'1.1-1' }}/10</span> }
+                      @if (inLibrary(item)) {
+                        <span class="recommended-badge"><i class="pi pi-check" aria-hidden="true"></i> En Nehli</span>
+                      }
+                    </p>
+                    @if (item.genres?.length) { <p class="recommended-genres">{{ genresLabel(item) }}</p> }
+                  </div>
+                  <div class="recommended-actions">
+                    <button type="button" class="action" (click)="showDetails(item)">
+                      <i class="pi pi-external-link" aria-hidden="true"></i> Ver ficha
+                    </button>
+                    <button type="button" class="action" (click)="moreLike(item)">
+                      <i class="pi pi-search" aria-hidden="true"></i> Más como este
+                    </button>
+                    <button type="button" class="action" [disabled]="!!actionBusyKey" (click)="dismissRecommendation(item)"
+                            [attr.aria-label]="'No me interesa ' + item.title">
+                      <i class="pi pi-eye-slash" aria-hidden="true"></i> No me interesa
+                    </button>
+                    <button type="button" class="action" [disabled]="!!actionBusyKey"
+                            [attr.aria-pressed]="inWatchlist(item)" (click)="toggleWatchlist(item)">
+                      <i class="pi" [class.pi-bookmark-fill]="inWatchlist(item)"
+                         [class.pi-bookmark]="!inWatchlist(item)" aria-hidden="true"></i>
+                      {{ inWatchlist(item) ? 'En watchlist' : 'Me lo apunto' }}
+                    </button>
+                    @if (linkFor(item); as link) {
+                      <a class="action play" [routerLink]="link.url" [queryParams]="link.params">
+                        <i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli
+                      </a>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+            <button type="button" class="action recommended-refresh" (click)="loadRecommendations(true)"
+                    [disabled]="recommendedLoading">
+              <i class="pi pi-refresh" aria-hidden="true"></i> Actualizar recomendaciones
+            </button>
+          } @else {
+            <p>No hay recomendaciones nuevas por ahora. Valora o marca títulos como vistos en Trakt para recibir sugerencias.</p>
+          }
+        }
+      </div>
+    </details>
+  </section>
+
+  <section class="dismissed-section" aria-labelledby="dismissed-heading">
+    <details class="dismissed-panel" #dismissedPanel (toggle)="dismissedPanel.open && loadDismissals()">
+      <summary>
+        <span id="dismissed-heading"><i class="pi pi-eye-slash" aria-hidden="true"></i> Títulos descartados</span>
+        <small>«No me interesa» · restáuralos cuando quieras</small>
+        <i class="pi pi-chevron-down disclosure" aria-hidden="true"></i>
+      </summary>
+      <div class="dismissed-body">
+        <div class="filters" role="group" aria-label="Tipo de título descartado">
+          <button type="button" class="action" [attr.aria-pressed]="dismissalsType === 'movie'"
+                  (click)="changeDismissalsType('movie')">Películas</button>
+          <button type="button" class="action" [attr.aria-pressed]="dismissalsType === 'show'"
+                  (click)="changeDismissalsType('show')">Series</button>
+        </div>
+        @if (dismissalsLoading) { <p role="status">Cargando títulos descartados…</p> }
+        @if (dismissalsError) {
+          <div class="recommended-error" role="alert">
+            <span>{{ dismissalsError }}</span>
+            <button type="button" class="action" (click)="loadDismissals(true)">Reintentar</button>
+          </div>
+        }
+        @if (dismissals.length) {
+          <ul class="dismissed-list">
+            @for (item of dismissals; track titleKey(item)) {
+              <li>
+                <span class="dismissed-poster">
+                  @if (item.poster && !posterFailed(item)) {
+                    <img [src]="trakt.poster(item.poster)" alt="" loading="lazy" decoding="async"
+                         (error)="markPosterFailed(item)">
+                  } @else {
+                    <i class="pi pi-video" aria-hidden="true"></i>
+                  }
+                </span>
+                <span class="dismissed-copy">
+                  <strong>{{ item.title }}</strong>
+                  <small>{{ item.year ?? typeLabel(item) }}</small>
+                </span>
+                <button type="button" class="action" [disabled]="actionBusyKey === titleKey(item)"
+                        (click)="restoreDismissal(item)">
+                  <i class="pi pi-refresh" aria-hidden="true"></i> Restaurar
+                </button>
+              </li>
+            }
+          </ul>
+          @if (dismissalsNext) {
+            <button type="button" class="action" [disabled]="dismissalsLoading" (click)="loadDismissals(false)">
+              <i class="pi pi-chevron-down" aria-hidden="true"></i> Ver más descartados
+            </button>
+          }
+        } @else if (!dismissalsLoading && !dismissalsError && dismissalsLoaded) {
+          <p>No has descartado {{ dismissalsType === 'movie' ? 'películas' : 'series' }}.</p>
+        }
+      </div>
+    </details>
+  </section>
+
+  <ng-template #titleCard let-item>
+    <button type="button" class="card-details" aria-haspopup="dialog"
+            [attr.aria-label]="'Ver ficha de ' + item.title + ' (' + typeLabel(item) + ')'"
+            (click)="showDetails(item)">
+      <span class="poster">
+        @if (item.poster && !posterFailed(item)) {
+          <img [src]="trakt.poster(item.poster)" alt="" loading="lazy" decoding="async"
+               (error)="markPosterFailed(item)">
+        } @else {
+          <i class="pi pi-video" aria-hidden="true"></i>
+        }
+        @if (item.rating !== null) {
+          <span class="poster-score">
+            <i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}<span class="visually-hidden"> de 10</span>
+          </span>
+        }
+        @if (inLibrary(item)) {
+          <span class="poster-available"><i class="pi pi-check" aria-hidden="true"></i> En Nehli</span>
+        }
+      </span>
+      <span class="card-title">{{ item.title }}</span>
+    </button>
+    <div class="card-copy">
+      <p class="facts card-meta">
+        <span>{{ typeLabel(item) }}</span>
+        @if (item.year) { <span>{{ item.year }}</span> }
+        @if (runtimeLabel(item); as runtime) { <span>{{ runtime }}</span> }
+      </p>
+      @if (item.genres?.length) {
+        <p class="facts card-genres">
+          @for (genre of (item.genres ?? []).slice(0, 3); track genre) {
+            <span>{{ genreLabel(genre) }}</span>
+          }
+        </p>
+      }
+      <div class="card-actions">
+        @if (linkFor(item); as link) {
+          <a class="action play card-play" [routerLink]="link.url" [queryParams]="link.params"
+             [attr.aria-label]="'Reproducir ' + item.title + ' en Nehli'">
+            <i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli
+          </a>
+        }
+        <button type="button" class="action card-icon" [attr.aria-pressed]="isCompared(item)"
+                [disabled]="compared.length >= 3 && !isCompared(item)" (click)="toggleComparison(item)"
+                [attr.aria-label]="isCompared(item) ? 'Quitar ' + item.title + ' de la comparación' : 'Comparar ' + item.title"
+                [title]="isCompared(item) ? 'En comparación' : 'Comparar'">
+          <i class="pi" [class.pi-check]="isCompared(item)" [class.pi-clone]="!isCompared(item)" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="action card-icon" [class.is-active]="inWatchlist(item)"
+                [disabled]="!!actionBusyKey" [attr.aria-pressed]="inWatchlist(item)"
+                (click)="toggleWatchlist(item)"
+                [attr.aria-label]="inWatchlist(item) ? 'Quitar ' + item.title + ' de mi watchlist de Trakt' : 'Me lo apunto: añadir ' + item.title + ' a mi watchlist de Trakt'"
+                [title]="inWatchlist(item) ? 'En tu watchlist de Trakt' : 'Me lo apunto'">
+          <i class="pi" [class.pi-bookmark-fill]="inWatchlist(item)" [class.pi-bookmark]="!inWatchlist(item)" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="action card-icon" (click)="moreLike(item)"
+                [attr.aria-label]="'Más como ' + item.title" title="Más como este">
+          <i class="pi pi-search" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="action card-icon" [disabled]="!!actionBusyKey" (click)="dismissTitle(item)"
+                [attr.aria-label]="'No me interesa ' + item.title" title="No me interesa">
+          <i class="pi pi-eye-slash" aria-hidden="true"></i>
+        </button>
+      </div>
+    </div>
+  </ng-template>
+
+  <dialog #detail class="discovery-detail" aria-labelledby="trakt-detail-title"
+          (close)="selected = undefined" (click)="backdropClose($event, detail)">
+    <div class="detail-body">
+      <button class="action detail-close" type="button" aria-label="Cerrar ficha" autofocus (click)="detail.close()">
+        <i class="pi pi-times" aria-hidden="true"></i>
+      </button>
+      @if (selected; as item) {
+        @if (item.poster && !posterFailed(item)) {
+          <img class="detail-poster" [src]="trakt.poster(item.poster)" alt="" (error)="markPosterFailed(item)">
+        } @else {
+          <span class="detail-poster detail-placeholder" aria-hidden="true"><i class="pi pi-video"></i></span>
+        }
+        <div class="detail-copy">
+          <h2 id="trakt-detail-title">{{ item.title }}</h2>
+          <p class="facts">
+            <span>{{ typeLabel(item) }}</span>
+            @if (item.year) { <span>{{ item.year }}</span> }
+            @if (runtimeLabel(item); as runtime) { <span>{{ runtime }}</span> }
+            @if (item.rating !== null) {
+              <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ item.rating | number:'1.1-1' }}/10 en Trakt</span>
+            }
+            @if (item.votes) { <span>{{ item.votes | number }} votos</span> }
+          </p>
+          <p class="facts">
+            @for (genre of item.genres ?? []; track genre) { <span>{{ genreLabel(genre) }}</span> }
+            @if (item.status) { <span>{{ statusLabel(item.status) }}</span> }
+            @if (item.certification) { <span>Clasificación {{ item.certification }}</span> }
+            @if (item.network) { <span>{{ item.network }}</span> }
+            @if (item.language) { <span>Idioma {{ item.language.toUpperCase() }}</span> }
+            @if (item.country) { <span>País {{ item.country.toUpperCase() }}</span> }
+          </p>
+          @if (item.released || item.firstAired) {
+            <p class="facts"><span>Estreno: {{ item.released || item.firstAired }}</span></p>
+          }
+          @if (item.overview) {
+            <app-synopsis [text]="item.overview" language="en" />
+          } @else {
+            <p>Sin sinopsis disponible.</p>
+          }
+          <p class="detail-availability">
+            @if (inLibrary(item)) {
+              <span class="available-badge"><i class="pi pi-check" aria-hidden="true"></i> Disponible en tu biblioteca Nehli</span>
+            } @else {
+              <span class="unavailable-badge">No está en tu biblioteca Nehli</span>
+            }
+            @if (item.personal?.watched) {
+              <span><i class="pi pi-check" aria-hidden="true"></i> Vista en Trakt</span>
+            }
+            @if (item.personal?.inWatchlist) {
+              <span><i class="pi pi-bookmark-fill" aria-hidden="true"></i> En tu watchlist de Trakt</span>
+            }
+          </p>
+          <div class="detail-actions">
+            @if (linkFor(item); as link) {
+              <a class="action play" [routerLink]="link.url" [queryParams]="link.params" (click)="detail.close()">
+                <i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli
+              </a>
+            }
+            <button class="action" type="button" [attr.aria-pressed]="inWatchlist(item)"
+                    [disabled]="!!actionBusyKey" (click)="toggleWatchlist(item)">
+              <i class="pi" [class.pi-bookmark-fill]="inWatchlist(item)"
+                 [class.pi-bookmark]="!inWatchlist(item)" aria-hidden="true"></i>
+              {{ inWatchlist(item) ? 'En watchlist' : 'Me lo apunto' }}
+            </button>
+            <button class="action" type="button" [attr.aria-pressed]="isCompared(item)"
+                    [disabled]="compared.length >= 3 && !isCompared(item)" (click)="toggleComparison(item)">
+              <i class="pi" [class.pi-check]="isCompared(item)" [class.pi-clone]="!isCompared(item)" aria-hidden="true"></i>
+              {{ isCompared(item) ? 'En comparación' : 'Comparar' }}
+            </button>
+            <button class="action" type="button" (click)="moreLike(item, detail)">
+              <i class="pi pi-search" aria-hidden="true"></i> Más como este
+            </button>
+            <button class="action" type="button" [disabled]="!!actionBusyKey" (click)="dismissTitle(item, detail)">
+              <i class="pi pi-eye-slash" aria-hidden="true"></i> No me interesa
+            </button>
+            <a class="action" [href]="traktPage(item)" target="_blank" rel="noopener noreferrer">
+              Ver en Trakt <i class="pi pi-external-link" aria-hidden="true"></i>
+            </a>
+          </div>
+        </div>
+      }
+    </div>
+  </dialog>
+</section>
