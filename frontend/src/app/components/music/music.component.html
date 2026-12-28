@@ -1,445 +1,662 @@
 <div class="music-page">
-  <p class="queue-feedback" role="status">{{ queueStatus }}</p>
-  <header class="music-header">
-    <h1>Música</h1>
-    <a *ngIf="denied" routerLink="/browser">Volver a la Biblioteca</a>
-  </header>
+  <p class="sr-only" role="status">{{ queueStatus }}</p>
+  <div class="music-shell">
+    <header class="music-hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Nehli · Sala de escucha</p>
+        <h1>Música<span class="title-dot" aria-hidden="true">.</span></h1>
+        <p class="hero-lead">Tu colección en escena: álbumes, artistas y listas para escuchar sin interrupciones.</p>
+        <dl class="hero-stats" *ngIf="!loading && !error && albums.length">
+          <div><dt>Álbumes</dt><dd>{{ albums.length }}</dd></div>
+          <div><dt>Artistas</dt><dd>{{ artistGroups.length }}</dd></div>
+          <div><dt>Pistas</dt><dd>{{ trackTotal }}</dd></div>
+        </dl>
+        <a *ngIf="denied" class="music-button" routerLink="/browser">Volver a la Biblioteca</a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="vinyl">
+          <span class="vinyl-label"><span>NEHLI</span><small>SIDE A · 33⅓ RPM</small></span>
+        </div>
+        <span class="hero-caption">Colección personal · Vol. 01</span>
+      </div>
+    </header>
 
-  <p *ngIf="loading || scanning" class="music-state" role="status">
-    {{ scanning ? 'Escaneando la colección de música…' : 'Cargando música…' }}
-  </p>
-  <div class="music-state" *ngIf="error" role="alert">
-    <p>{{ error }}</p>
-    <button *ngIf="!denied" type="button" class="music-button" (click)="load()">Reintentar</button>
-  </div>
-  <p *ngIf="!loading && !scanning && !error && !albums.length && view !== 'youtube' && view !== 'history'" class="music-state">La biblioteca de música está vacía.</p>
-
-  <div class="music-views" *ngIf="!loading && !error" role="group" aria-label="Vista de Música">
-    <button class="music-button" type="button" [attr.aria-pressed]="view === 'foryou'" (click)="openForYou()">
-      <i class="pi pi-sparkles" aria-hidden="true"></i> Para ti
-    </button>
-    <button class="music-button" type="button" [attr.aria-pressed]="view === 'albums'" (click)="setView('albums')">Álbumes</button>
-    <button class="music-button" type="button" [attr.aria-pressed]="view === 'artists'" (click)="setView('artists')">Artistas</button>
-    <button class="music-button" type="button" [attr.aria-pressed]="view === 'history'" (click)="setView('history')">Recientes</button>
-    <button class="music-button" type="button" [attr.aria-pressed]="view === 'folders'" (click)="setView('folders')">Carpetas</button>
-    <button class="music-button" type="button" [attr.aria-pressed]="view === 'collection'"
-            (click)="setView('collection')">Mis listas</button>
-    <button class="music-button" type="button" [attr.aria-pressed]="view === 'youtube'" (click)="setView('youtube')">
-      <i class="pi pi-youtube" aria-hidden="true"></i> YouTube Music
-    </button>
-  </div>
-
-  <app-youtube-music *ngIf="view === 'youtube' && !loading && !error"
-                     [relatedQuery]="youtubeQuery" [excludeVideo]="youtubeExclude" (imported)="load(true)"></app-youtube-music>
-  <p *ngIf="collectionError" role="alert">{{ collectionError }}</p>
-
-  <section *ngIf="view === 'foryou'" aria-labelledby="for-you-heading">
-    <div class="collection-heading">
-      <h2 id="for-you-heading">Para ti</h2>
-      <button class="music-button" type="button" (click)="openForYou()" [disabled]="recommendationsLoading">Actualizar</button>
-    </div>
-    <p *ngIf="recommendationsLoading" class="music-state" role="status">Preparando sugerencias…</p>
-    <p *ngIf="recommendationsError" class="music-state" role="alert">{{ recommendationsError }}</p>
-    <h3>YouTube Music</h3>
-    <p>Canciones para descubrir a partir de tus artistas habituales. Se omiten las escuchas registradas.</p>
-    <p *ngIf="youtubeRecommendationsLoading" role="status">Buscando canciones en YouTube Music…</p>
-    <p *ngIf="youtubeRecommendationsError" role="alert">{{ youtubeRecommendationsError }}</p>
-    <p *ngIf="youtubeRecommendationsReady && !youtubeRecommendationsLoading && !youtubeRecommendationsError && !youtubeRecommendations.length">
-      {{ youtubeHasSeeds ? 'No se encontraron canciones nuevas para tus artistas.' : 'Escucha canciones en Nehli o marca favoritas para recibir sugerencias.' }}
+    <p *ngIf="loading || scanning" class="music-state" role="status">
+      <span class="state-pulse" aria-hidden="true"></span>
+      {{ scanning ? 'Escaneando la colección de música…' : 'Cargando música…' }}
     </p>
-    <ul class="track-list" *ngIf="youtubeRecommendations.length">
-      <li class="collection-row" *ngFor="let track of youtubeRecommendations">
-        <button type="button" class="track for-you-track" (click)="player.playYoutube(track)">
-          <span class="track-cover for-you-cover" aria-hidden="true">
-            <i class="pi pi-youtube"></i>
-            <img #youtubeCover [src]="'https://i.ytimg.com/vi/' + track.id + '/mqdefault.jpg'"
-                 alt="" loading="lazy" decoding="async" (error)="youtubeCover.hidden = true">
-          </span>
-          <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || (youtubeMetadataPending.has(track.id) ? 'Consultando artista…' : 'Artista no disponible') }}</small></span>
-          <time>{{ youtubeMetadataPending.has(track.id) && !track.duration ? '…' : duration(track.duration) }}</time>
-          <i class="pi pi-play for-you-play" aria-hidden="true"></i>
-        </button>
-      </li>
-    </ul>
-    <h3>Tu biblioteca</h3>
-    <p *ngIf="!recommendationsLoading && !recommendationsError && !recommendations.length" class="music-state">
-      Aún no hay sugerencias locales. Reproduce canciones o marca algunas como favoritas.
-    </p>
-    <ul class="track-list" *ngIf="!recommendationsLoading && !recommendationsError">
-      <ng-container *ngFor="let item of recommendations; let i = index">
-        <li class="collection-row" *ngIf="libraryTracks.get(item.id) as track">
-          <button type="button" class="track for-you-track" (click)="playRecommendations(i)">
-            <span class="track-cover for-you-cover" aria-hidden="true">
-              <i class="pi pi-volume-up"></i>
-              <img *ngIf="track.artworkId as id" #localCover [src]="music.artwork(id)"
-                   alt="" loading="lazy" decoding="async" (error)="localCover.hidden = true">
-            </span>
-            <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist }} · {{ item.reason }}</small></span>
-            <time>{{ duration(track.duration) }}</time>
-            <i class="pi pi-play for-you-play" aria-hidden="true"></i>
-          </button>
-          <ng-container *ngTemplateOutlet="trackOptions; context: { $implicit: track }"></ng-container>
-        </li>
-      </ng-container>
-    </ul>
-  </section>
-
-  <section *ngIf="view === 'artists'" aria-labelledby="artists-heading">
-    <ng-container *ngIf="selectedArtistData as selected; else artistList">
-      <button type="button" class="music-button back-button" (click)="closeArtist()">
-        <i class="pi pi-arrow-left" aria-hidden="true"></i> Artistas
-      </button>
-      <section class="album-detail artist-detail" aria-labelledby="artist-title">
-        <div class="art">
-          <i class="pi pi-user" aria-hidden="true"></i>
-          <img *ngIf="artistArtwork(selected) as album" #artistArt [src]="music.artwork(album.id, album.artworkVersion)"
-               alt="" loading="lazy" (error)="artistArt.hidden = true">
-        </div>
-        <div class="album-copy">
-          <p>Artista</p>
-          <h2 id="artist-title">{{ selected.name }}</h2>
-          <p>{{ selected.albumCount }} {{ selected.albumCount === 1 ? 'álbum' : 'álbumes' }} · {{ selected.trackCount }} {{ selected.trackCount === 1 ? 'pista' : 'pistas' }}</p>
-          <div class="artist-actions">
-            <button type="button" class="music-button primary" (click)="playArtist(selected)">
-              <i class="pi pi-play" aria-hidden="true"></i> Reproducir
-            </button>
-            <button type="button" class="music-button" (click)="playArtist(selected, true)">
-              <i class="pi pi-shuffle" aria-hidden="true"></i> Aleatorio
-            </button>
-            <button type="button" class="music-button" (click)="startArtistRadio(selected)">
-              <i class="pi pi-volume-up" aria-hidden="true"></i> Radio
-            </button>
-          </div>
-        </div>
-      </section>
-      <div class="collection-heading">
-        <h3>Álbumes</h3>
-        <span>{{ selected.albumCount }}</span>
-      </div>
-      <div class="album-grid">
-        <button class="album-card" type="button" *ngFor="let entry of selected.albums" (click)="openAlbum(entry)">
-          <span class="art"><i class="pi pi-volume-up" aria-hidden="true"></i>
-            <img *ngIf="entry.hasArtwork" [src]="music.artwork(entry.id, entry.artworkVersion)" alt="" loading="lazy" (error)="entry.hasArtwork = false">
-          </span>
-          <strong>{{ entry.title }}</strong>
-          <small>{{ entry.tracks.length }} {{ entry.tracks.length === 1 ? 'pista' : 'pistas' }}</small>
-        </button>
-      </div>
-      <div class="collection-heading">
-        <h3>Canciones</h3>
-        <span>{{ selected.trackCount }}</span>
-      </div>
-      <ol class="track-list">
-        <li *ngFor="let track of selected.tracks | slice:0:artistTrackLimit">
-          <button type="button" class="track" (click)="playArtistTrack(selected, track)">
-            <i class="pi pi-play" aria-hidden="true"></i>
-            <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
-            <time>{{ duration(track.duration) }}</time>
-            <i class="pi pi-play" aria-hidden="true"></i>
-          </button>
-          <ng-container *ngTemplateOutlet="trackOptions; context: { $implicit: track }"></ng-container>
-        </li>
-      </ol>
-      <button *ngIf="artistTrackLimit < selected.tracks.length" type="button" class="music-button load-more"
-              (click)="artistTrackLimit = artistTrackLimit + 30">Mostrar más canciones</button>
-    </ng-container>
-    <ng-template #artistList>
-      <div class="collection-heading">
-        <h2 id="artists-heading">Artistas</h2>
-        <span>{{ filteredArtists.length }}</span>
-      </div>
-      <div class="music-filters">
-        <label>Buscar artistas
-          <input type="search" [ngModel]="search" (ngModelChange)="onSearchChange($event)" placeholder="Nombre del artista o álbum">
-        </label>
-      </div>
-      <p *ngIf="!filteredArtists.length" class="music-state">No hay artistas que coincidan con la búsqueda.</p>
-      <div class="album-grid">
-        <button class="album-card artist-card" type="button" *ngFor="let item of filteredArtists" (click)="selectArtist(item)">
-          <span class="art artist-avatar"><i class="pi pi-user" aria-hidden="true"></i>
-            <img *ngIf="artistArtwork(item) as album" #groupArt [src]="music.artwork(album.id, album.artworkVersion)"
-                 alt="" loading="lazy" (error)="groupArt.hidden = true">
-          </span>
-          <strong>{{ item.name }}</strong>
-          <small>{{ item.albumCount }} {{ item.albumCount === 1 ? 'álbum' : 'álbumes' }} · {{ item.trackCount }} {{ item.trackCount === 1 ? 'pista' : 'pistas' }}</small>
-        </button>
-      </div>
-    </ng-template>
-  </section>
-
-  <section *ngIf="view === 'history'" aria-labelledby="history-heading">
-    <div class="collection-heading">
-      <h2 id="history-heading">Escuchado recientemente</h2>
-      <button class="music-button" type="button" (click)="loadHistory()" [disabled]="historyLoading">Actualizar</button>
+    <div class="music-state error-state" *ngIf="error" role="alert">
+      <p>{{ error }}</p>
+      <button *ngIf="!denied" type="button" class="music-button primary" (click)="load()">Reintentar</button>
     </div>
-    <p *ngIf="historyLoading" class="music-state" role="status">Cargando historial…</p>
-    <p *ngIf="historyError" class="music-state" role="alert">{{ historyError }}</p>
-    <ng-container *ngIf="!historyLoading && !historyError">
-      <p *ngIf="!recentLocalTracks.length && !historyYoutube.length" class="music-state">Aún no hay escuchas registradas.</p>
-      <ng-container *ngIf="recentLocalTracks.length">
-        <div class="collection-heading">
-          <h3>Biblioteca</h3>
-          <button class="music-button primary" type="button" (click)="playHistory(0)">
-            <i class="pi pi-play" aria-hidden="true"></i> Reproducir recientes
-          </button>
-        </div>
-        <ul class="track-list">
-          <li class="collection-row" *ngFor="let item of recentLocalTracks; let i = index">
-            <button type="button" class="track history-track" (click)="playHistory(i)">
-              <span class="track-cover" aria-hidden="true">
-                <i class="pi pi-volume-up"></i>
-                <img *ngIf="item.track.artworkId as id" #historyCover [src]="music.artwork(id)" alt=""
-                     loading="lazy" width="40" height="40" (error)="historyCover.hidden = true">
-              </span>
-              <span class="track-title">
-                <strong>{{ item.track.title }}</strong>
-                <small>{{ item.track.artist || 'Artista no disponible' }} · {{ item.plays }} {{ item.plays === 1 ? 'reproducción' : 'reproducciones' }}</small>
-              </span>
-              <time>{{ duration(item.track.duration) }}</time>
-              <i class="pi pi-play" aria-hidden="true"></i>
-            </button>
-            <ng-container *ngTemplateOutlet="trackOptions; context: { $implicit: item.track }"></ng-container>
-          </li>
-        </ul>
-      </ng-container>
-      <ng-container *ngIf="historyYoutube.length">
-        <div class="collection-heading">
-          <h3>YouTube Music</h3>
-        </div>
-        <ul class="track-list">
-          <li class="collection-row" *ngFor="let item of historyYoutube">
-            <button type="button" class="track history-track-yt" (click)="playHistoryYoutube(item)">
-              <span class="track-cover" aria-hidden="true">
-                <i class="pi pi-youtube"></i>
-                <img #ytHistoryCover [src]="'https://i.ytimg.com/vi/' + item.id + '/mqdefault.jpg'" alt=""
-                     loading="lazy" decoding="async" (error)="ytHistoryCover.hidden = true">
-              </span>
-              <span class="track-title">
-                <strong>{{ item.artist || 'Artista no disponible' }}</strong>
-                <small>YouTube Music · {{ item.plays }} {{ item.plays === 1 ? 'reproducción' : 'reproducciones' }}</small>
-              </span>
-              <i class="pi pi-play" aria-hidden="true"></i>
-            </button>
-          </li>
-        </ul>
-      </ng-container>
-    </ng-container>
-  </section>
-
-  <section *ngIf="view === 'collection'">
-    <h2>Mis listas</h2>
-    <form class="list-edit" (ngSubmit)="createList()">
-      <input name="newListName" [(ngModel)]="newListName" maxlength="100"
-             placeholder="Nombre de la nueva lista" aria-label="Nombre de la nueva lista">
-      <button class="music-button" type="submit" [disabled]="collectionBusy || !newListName.trim()">
-        <i class="pi pi-plus" aria-hidden="true"></i> Crear lista
-      </button>
-    </form>
-    <div class="music-views">
-      <button class="music-button" type="button" *ngFor="let item of playlists"
-              [attr.aria-pressed]="list?.id === item.id" (click)="openList(item)">{{ item.name }}</button>
+    <div *ngIf="!loading && !scanning && !error && !albums.length && view !== 'youtube' && view !== 'history'"
+         class="music-state empty-state">
+      <i class="pi pi-volume-up" aria-hidden="true"></i>
+      <p>La biblioteca de música está vacía.</p>
     </div>
-    <p *ngIf="!playlists.length">Puedes crear una lista aquí o guardar la cola actual desde el reproductor.</p>
-    <ng-container *ngIf="list as selected">
-      <div class="collection-heading">
-        <h3>{{ selected.name }}</h3>
-        <span>{{ selected.tracks.length }} {{ selected.tracks.length === 1 ? 'pista' : 'pistas' }}
-          <ng-container *ngIf="collectionDuration(selected.tracks) as total">· {{ total }}</ng-container></span>
-      </div>
-      <div class="list-actions">
-        <button class="music-button primary" type="button" [disabled]="!selected.tracks.length"
-                (click)="playCollection(selected.name, selected.tracks)">
-          <i class="pi pi-play" aria-hidden="true"></i> Reproducir lista
-        </button>
-        <button class="music-button" type="button" [disabled]="collectionBusy" (click)="deleteList(selected)">
-          <i class="pi pi-trash" aria-hidden="true"></i> Eliminar lista
-        </button>
-      </div>
-      <form class="list-edit" (ngSubmit)="renameList()">
-        <input name="listName" [(ngModel)]="listName" maxlength="100" aria-label="Nombre de la lista">
-        <button class="music-button" type="submit" [disabled]="collectionBusy || !listName.trim()">Renombrar</button>
-      </form>
-      <ol class="track-list">
-        <li class="collection-row" *ngFor="let id of selected.tracks; let i = index">
-          <button *ngIf="libraryTracks.get(id) as track" type="button" class="track"
-                  (click)="playCollection(selected.name, selected.tracks, i)">
-            <i class="pi pi-play" aria-hidden="true"></i>
-            <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
-            <time aria-label="Duración">{{ duration(track.duration) }}</time>
-          </button>
-          <span *ngIf="!libraryTracks.get(id)" class="unavailable-track">{{ trackLabel(id) }}</span>
-          <time *ngIf="!libraryTracks.get(id)" class="track-duration" aria-label="Duración">—</time>
-          <ng-container *ngTemplateOutlet="trackOptions; context: {
-            $implicit: libraryTracks.get(id), label: trackLabel(id), listIndex: i
-          }"></ng-container>
-        </li>
-      </ol>
-    </ng-container>
-    <div class="collection-heading">
-      <h3>Favoritos</h3>
-      <button class="music-button" type="button" *ngIf="favoriteTracks.length" (click)="playFavorites()">
-        <i class="pi pi-play" aria-hidden="true"></i> Reproducir favoritos
-      </button>
-    </div>
-    <p *ngIf="!favoriteTracks.length">Aún no tienes pistas favoritas.</p>
-    <ul class="track-list" *ngIf="favoriteTracks.length">
-      <li class="collection-row" *ngFor="let track of favoriteTracks; let i = index">
-        <button class="track" type="button" (click)="playFavorites(i)">
-          <i class="pi pi-play" aria-hidden="true"></i>
-          <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
-          <time aria-label="Duración">{{ duration(track.duration) }}</time>
-        </button>
-        <ng-container [ngTemplateOutlet]="trackOptions" [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
-      </li>
-    </ul>
-  </section>
 
-  <section *ngIf="!error && albums.length && view === 'folders'">
-    <nav class="folder-path" aria-label="Ubicación en la colección">
-      <ng-container *ngFor="let folder of folderPath; let depth = index; let last = last">
-        <button *ngIf="!last" class="music-button" type="button" (click)="openFolder(folder, depth)">{{ folder.name }}</button>
-        <span *ngIf="last" aria-current="location">{{ folder.name }}</span>
-        <i *ngIf="!last" class="pi pi-angle-right" aria-hidden="true"></i>
-      </ng-container>
+    <nav class="music-views" *ngIf="!loading && !error" aria-label="Vista de Música">
+      <button class="console-tab" type="button" [attr.aria-pressed]="view === 'foryou'" (click)="openForYou()">
+        <i class="pi pi-bolt" aria-hidden="true"></i> Para ti
+      </button>
+      <button class="console-tab" type="button" [attr.aria-pressed]="view === 'albums'" (click)="setView('albums')">
+        <i class="pi pi-th-large" aria-hidden="true"></i> Álbumes
+      </button>
+      <button class="console-tab" type="button" [attr.aria-pressed]="view === 'artists'" (click)="setView('artists')">
+        <i class="pi pi-users" aria-hidden="true"></i> Artistas
+      </button>
+      <button class="console-tab" type="button" [attr.aria-pressed]="view === 'history'" (click)="setView('history')">
+        <i class="pi pi-history" aria-hidden="true"></i> Recientes
+      </button>
+      <button class="console-tab" type="button" [attr.aria-pressed]="view === 'folders'" (click)="setView('folders')">
+        <i class="pi pi-folder" aria-hidden="true"></i> Carpetas
+      </button>
+      <button class="console-tab" type="button" [attr.aria-pressed]="view === 'collection'"
+              (click)="setView('collection')">
+        <i class="pi pi-list" aria-hidden="true"></i> Mis listas
+      </button>
+      <button class="console-tab" type="button" [attr.aria-pressed]="view === 'youtube'" (click)="setView('youtube')">
+        <i class="pi pi-youtube" aria-hidden="true"></i> YouTube Music
+      </button>
     </nav>
 
-    <div class="album-grid folder-grid" *ngIf="subfolders.length">
-      <button class="album-card" type="button" *ngFor="let folder of subfolders" (click)="openFolder(folder)">
-        <span class="art">
-          <i class="pi pi-folder" aria-hidden="true"></i>
-          <img *ngIf="folder.artworkId as id" [src]="music.artwork(id)" alt="" loading="lazy" (error)="folder.artworkId = undefined">
-        </span>
-        <strong>{{ folder.name }}</strong>
-      </button>
-    </div>
-    <ng-container *ngIf="folderQueue as queue">
-      <button *ngIf="queue.tracks.length" class="music-button primary" type="button" (click)="player.play(queue)">
-        <i class="pi pi-play" aria-hidden="true"></i> Reproducir carpeta
-      </button>
-      <ul class="track-list folder-track-list" *ngIf="queue.tracks.length">
-        <li *ngFor="let track of queue.tracks; let index = index">
-          <button type="button" class="track" (click)="player.play(queue, index)">
-            <span class="track-number">{{ index + 1 }}</span>
-            <span class="track-cover" aria-hidden="true">
-              <i class="pi pi-volume-up"></i>
-              <img *ngIf="track.artworkId as id" #cover [src]="music.artwork(id)" alt="" loading="lazy"
-                   width="40" height="40" (error)="cover.hidden = true">
+    <app-youtube-music *ngIf="view === 'youtube' && !loading && !error"
+                       [relatedQuery]="youtubeQuery" [excludeVideo]="youtubeExclude" (imported)="load(true)"></app-youtube-music>
+    <p *ngIf="collectionError" class="inline-alert" role="alert">{{ collectionError }}</p>
+
+    <section *ngIf="view === 'foryou' && !loading && !error" class="view-section" aria-labelledby="for-you-heading">
+      <div class="collection-heading">
+        <div>
+          <p class="eyebrow">Descubrimiento</p>
+          <h2 id="for-you-heading">Para ti</h2>
+        </div>
+        <button class="music-button" type="button" (click)="openForYou()" [disabled]="recommendationsLoading">
+          <i class="pi pi-refresh" aria-hidden="true"></i> Actualizar
+        </button>
+      </div>
+      <p *ngIf="recommendationsLoading" class="music-state" role="status">
+        <span class="state-pulse" aria-hidden="true"></span> Preparando sugerencias…
+      </p>
+      <p *ngIf="recommendationsError" class="music-state error-text" role="alert">{{ recommendationsError }}</p>
+      <div class="discovery-grid">
+        <div class="panel discovery-panel">
+          <div class="panel-head">
+            <div>
+              <h3><i class="pi pi-youtube" aria-hidden="true"></i> YouTube Music</h3>
+              <p class="panel-note">Canciones para descubrir a partir de tus artistas habituales. Se omiten las escuchas registradas.</p>
+            </div>
+          </div>
+          <p *ngIf="youtubeRecommendationsLoading" class="music-state" role="status">Buscando canciones en YouTube Music…</p>
+          <p *ngIf="youtubeRecommendationsError" class="music-state error-text" role="alert">{{ youtubeRecommendationsError }}</p>
+          <p *ngIf="youtubeRecommendationsReady && !youtubeRecommendationsLoading && !youtubeRecommendationsError && !youtubeRecommendations.length"
+             class="music-state">
+            {{ youtubeHasSeeds ? 'No se encontraron canciones nuevas para tus artistas.' : 'Escucha canciones en Nehli o marca favoritas para recibir sugerencias.' }}
+          </p>
+          <ul class="track-list" *ngIf="youtubeRecommendations.length">
+            <li class="collection-row" *ngFor="let track of youtubeRecommendations">
+              <button type="button" class="track for-you-track" (click)="player.playYoutube(track)">
+                <span class="track-cover for-you-cover" aria-hidden="true">
+                  <i class="pi pi-youtube"></i>
+                  <img #youtubeCover [src]="'https://i.ytimg.com/vi/' + track.id + '/mqdefault.jpg'"
+                       alt="" loading="lazy" decoding="async" (error)="youtubeCover.hidden = true">
+                </span>
+                <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || (youtubeMetadataPending.has(track.id) ? 'Consultando artista…' : 'Artista no disponible') }}</small></span>
+                <time>{{ youtubeMetadataPending.has(track.id) && !track.duration ? '…' : duration(track.duration) }}</time>
+                <i class="pi pi-play for-you-play" aria-hidden="true"></i>
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div class="panel discovery-panel">
+          <div class="panel-head">
+            <div>
+              <h3><i class="pi pi-volume-up" aria-hidden="true"></i> Tu biblioteca</h3>
+              <p class="panel-note">Joyas de tu propia colección, elegidas según lo que escuchas.</p>
+            </div>
+          </div>
+          <p *ngIf="!recommendationsLoading && !recommendationsError && !recommendations.length" class="music-state">
+            Aún no hay sugerencias locales. Reproduce canciones o marca algunas como favoritas.
+          </p>
+          <ul class="track-list" *ngIf="!recommendationsLoading && !recommendationsError">
+            <ng-container *ngFor="let item of recommendations; let i = index">
+              <li class="collection-row" *ngIf="libraryTracks.get(item.id) as track">
+                <button type="button" class="track for-you-track" (click)="playRecommendations(i)">
+                  <span class="track-cover for-you-cover" aria-hidden="true">
+                    <i class="pi pi-volume-up"></i>
+                    <img *ngIf="track.artworkId as id" #localCover [src]="music.artwork(id)"
+                         alt="" loading="lazy" decoding="async" (error)="localCover.hidden = true">
+                  </span>
+                  <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist }} · {{ item.reason }}</small></span>
+                  <time>{{ duration(track.duration) }}</time>
+                  <i class="pi pi-play for-you-play" aria-hidden="true"></i>
+                </button>
+                <ng-container *ngTemplateOutlet="trackOptions; context: { $implicit: track }"></ng-container>
+              </li>
+            </ng-container>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section *ngIf="view === 'artists' && !loading && !error" class="view-section" aria-labelledby="artists-heading">
+      <ng-container *ngIf="selectedArtistData as selected; else artistList">
+        <button type="button" class="music-button back-button" (click)="closeArtist()">
+          <i class="pi pi-arrow-left" aria-hidden="true"></i> Artistas
+        </button>
+        <section class="album-detail artist-detail" aria-labelledby="artist-title">
+          <div class="detail-cover artist-cover">
+            <div class="art artist-portrait">
+              <i class="pi pi-user" aria-hidden="true"></i>
+              <img *ngIf="artistArtwork(selected) as album" #artistArt [src]="music.artwork(album.id, album.artworkVersion)"
+                   alt="" loading="lazy" (error)="artistArt.hidden = true">
+            </div>
+          </div>
+          <div class="album-copy">
+            <p class="eyebrow">Artista</p>
+            <h2 id="artist-title">{{ selected.name }}</h2>
+            <p class="detail-meta">{{ selected.albumCount }} {{ selected.albumCount === 1 ? 'álbum' : 'álbumes' }} · {{ selected.trackCount }} {{ selected.trackCount === 1 ? 'pista' : 'pistas' }}<ng-container *ngIf="tracksDuration(selected.tracks) as total"> · {{ total }}</ng-container></p>
+            <div class="detail-actions artist-actions">
+              <button type="button" class="music-button primary" (click)="playArtist(selected)">
+                <i class="pi pi-play" aria-hidden="true"></i> Reproducir
+              </button>
+              <button type="button" class="music-button" (click)="playArtist(selected, true)">
+                <i class="pi pi-arrows-h" aria-hidden="true"></i> Aleatorio
+              </button>
+              <button type="button" class="music-button" (click)="startArtistRadio(selected)">
+                <i class="pi pi-volume-up" aria-hidden="true"></i> Radio
+              </button>
+            </div>
+          </div>
+        </section>
+        <div class="collection-heading sub-heading">
+          <div>
+            <p class="eyebrow">Discografía</p>
+            <h3>Álbumes</h3>
+          </div>
+          <span class="count-pill">{{ selected.albumCount }}</span>
+        </div>
+        <div class="album-grid">
+          <button class="album-card" type="button" *ngFor="let entry of selected.albums" (click)="openAlbum(entry)">
+            <span class="art"><i class="pi pi-volume-up" aria-hidden="true"></i>
+              <img *ngIf="entry.hasArtwork" [src]="music.artwork(entry.id, entry.artworkVersion)" alt="" loading="lazy" (error)="entry.hasArtwork = false">
+              <span class="card-play" aria-hidden="true"><i class="pi pi-arrow-right"></i></span>
             </span>
-            <span class="track-title"><strong>{{ track.filename || track.title }}</strong></span>
-            <time>{{ duration(track.duration) }}</time>
-            <i class="pi pi-play" aria-hidden="true"></i>
+            <span class="card-copy">
+              <strong>{{ entry.title }}</strong>
+              <small>{{ entry.tracks.length }} {{ entry.tracks.length === 1 ? 'pista' : 'pistas' }}</small>
+            </span>
+          </button>
+        </div>
+        <div class="collection-heading sub-heading">
+          <div>
+            <p class="eyebrow">Escuchar</p>
+            <h3>Canciones</h3>
+          </div>
+          <span class="count-pill">{{ selected.trackCount }}</span>
+        </div>
+        <ol class="track-list">
+          <li *ngFor="let track of selected.tracks | slice:0:artistTrackLimit; let i = index">
+            <button type="button" class="track" (click)="playArtistTrack(selected, track)">
+              <span class="track-number">{{ i + 1 }}</span>
+              <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
+              <time>{{ duration(track.duration) }}</time>
+              <i class="pi pi-play track-cta" aria-hidden="true"></i>
+            </button>
+            <ng-container *ngTemplateOutlet="trackOptions; context: { $implicit: track }"></ng-container>
+          </li>
+        </ol>
+        <button *ngIf="artistTrackLimit < selected.tracks.length" type="button" class="music-button load-more"
+                (click)="artistTrackLimit = artistTrackLimit + 30">Mostrar más canciones</button>
+      </ng-container>
+      <ng-template #artistList>
+        <div class="collection-heading">
+          <div>
+            <p class="eyebrow">Quiénes suenan</p>
+            <h2 id="artists-heading">Artistas</h2>
+          </div>
+          <span class="count-pill">{{ filteredArtists.length }}</span>
+        </div>
+        <div class="music-filters single-filter">
+          <label class="filter-field search-field">
+            <i class="pi pi-search" aria-hidden="true"></i>
+            <span class="sr-only">Buscar artistas</span>
+            <input type="search" [ngModel]="search" (ngModelChange)="onSearchChange($event)" placeholder="Nombre del artista o álbum">
+          </label>
+        </div>
+        <div *ngIf="!filteredArtists.length" class="music-state empty-state">
+          <i class="pi pi-users" aria-hidden="true"></i>
+          <p>No hay artistas que coincidan con la búsqueda.</p>
+        </div>
+        <div class="album-grid artist-grid" *ngIf="filteredArtists.length">
+          <button class="album-card artist-card" type="button" *ngFor="let item of filteredArtists" (click)="selectArtist(item)">
+            <span class="art artist-avatar"><i class="pi pi-user" aria-hidden="true"></i>
+              <img *ngIf="artistArtwork(item) as album" #groupArt [src]="music.artwork(album.id, album.artworkVersion)"
+                   alt="" loading="lazy" (error)="groupArt.hidden = true">
+            </span>
+            <span class="card-copy">
+              <strong>{{ item.name }}</strong>
+              <small>{{ item.albumCount }} {{ item.albumCount === 1 ? 'álbum' : 'álbumes' }} · {{ item.trackCount }} {{ item.trackCount === 1 ? 'pista' : 'pistas' }}</small>
+            </span>
+          </button>
+        </div>
+      </ng-template>
+    </section>
+
+    <section *ngIf="view === 'history' && !loading && !error" class="view-section" aria-labelledby="history-heading">
+      <div class="collection-heading">
+        <div>
+          <p class="eyebrow">Memoria sonora</p>
+          <h2 id="history-heading">Escuchado recientemente</h2>
+        </div>
+        <button class="music-button" type="button" (click)="loadHistory()" [disabled]="historyLoading">
+          <i class="pi pi-refresh" aria-hidden="true"></i> Actualizar
+        </button>
+      </div>
+      <p *ngIf="historyLoading" class="music-state" role="status">
+        <span class="state-pulse" aria-hidden="true"></span> Cargando historial…
+      </p>
+      <p *ngIf="historyError" class="music-state error-text" role="alert">{{ historyError }}</p>
+      <ng-container *ngIf="!historyLoading && !historyError">
+        <div *ngIf="!recentLocalTracks.length && !historyYoutube.length" class="music-state empty-state">
+          <i class="pi pi-history" aria-hidden="true"></i>
+          <p>Aún no hay escuchas registradas.</p>
+        </div>
+        <div class="history-grid" *ngIf="recentLocalTracks.length || historyYoutube.length">
+          <div class="panel history-panel" *ngIf="recentLocalTracks.length">
+            <header class="panel-head">
+              <div>
+                <p class="eyebrow">Tu biblioteca</p>
+                <h3>Escuchas locales</h3>
+              </div>
+              <button class="music-button primary compact" type="button" (click)="playHistory(0)">
+                <i class="pi pi-play" aria-hidden="true"></i> Reproducir recientes
+              </button>
+            </header>
+            <ul class="track-list">
+              <li class="collection-row" *ngFor="let item of recentLocalTracks; let i = index">
+                <button type="button" class="track history-track" (click)="playHistory(i)">
+                  <span class="track-cover" aria-hidden="true">
+                    <i class="pi pi-volume-up"></i>
+                    <img *ngIf="item.track.artworkId as id" #historyCover [src]="music.artwork(id)" alt=""
+                         loading="lazy" width="40" height="40" (error)="historyCover.hidden = true">
+                  </span>
+                  <span class="track-title">
+                    <strong>{{ item.track.title }}</strong>
+                    <small>{{ item.track.artist || 'Artista no disponible' }} · {{ item.plays }} {{ item.plays === 1 ? 'reproducción' : 'reproducciones' }}</small>
+                  </span>
+                  <span class="history-when">{{ playedLabel(item.lastPlayed) }}</span>
+                  <time>{{ duration(item.track.duration) }}</time>
+                  <i class="pi pi-play track-cta" aria-hidden="true"></i>
+                </button>
+                <ng-container *ngTemplateOutlet="trackOptions; context: { $implicit: item.track }"></ng-container>
+              </li>
+            </ul>
+          </div>
+          <div class="panel history-panel" *ngIf="historyYoutube.length">
+            <header class="panel-head">
+              <div>
+                <p class="eyebrow">Descubrimientos</p>
+                <h3><i class="pi pi-youtube" aria-hidden="true"></i> YouTube Music</h3>
+              </div>
+            </header>
+            <ul class="track-list">
+              <li class="collection-row" *ngFor="let item of historyYoutube">
+                <button type="button" class="track history-track-yt" (click)="playHistoryYoutube(item)">
+                  <span class="track-cover" aria-hidden="true">
+                    <i class="pi pi-youtube"></i>
+                    <img #ytHistoryCover [src]="'https://i.ytimg.com/vi/' + item.id + '/mqdefault.jpg'" alt=""
+                         loading="lazy" decoding="async" (error)="ytHistoryCover.hidden = true">
+                  </span>
+                  <span class="track-title">
+                    <strong>{{ item.artist || 'Artista no disponible' }}</strong>
+                    <small>YouTube Music · {{ item.plays }} {{ item.plays === 1 ? 'reproducción' : 'reproducciones' }}</small>
+                  </span>
+                  <span class="history-when">{{ playedLabel(item.lastPlayed) }}</span>
+                  <i class="pi pi-play track-cta" aria-hidden="true"></i>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </ng-container>
+    </section>
+
+    <section *ngIf="view === 'collection' && !loading && !error" class="view-section">
+      <div class="collection-heading">
+        <div>
+          <p class="eyebrow">Curaduría personal</p>
+          <h2>Mis listas</h2>
+        </div>
+      </div>
+      <div class="playlists-layout">
+        <aside class="panel playlist-rail" aria-label="Listas guardadas">
+          <div class="rail-head">
+            <h3>Tus listas</h3>
+            <span class="count-pill">{{ playlists.length }}</span>
+          </div>
+          <form class="list-create" (ngSubmit)="createList()">
+            <label class="filter-field search-field">
+              <i class="pi pi-plus" aria-hidden="true"></i>
+              <span class="sr-only">Nombre de la nueva lista</span>
+              <input name="newListName" [(ngModel)]="newListName" maxlength="100"
+                     placeholder="Nombre de la lista" aria-label="Nombre de la nueva lista">
+            </label>
+            <button class="music-button primary" type="submit" [disabled]="collectionBusy || !newListName.trim()">
+              Crear
+            </button>
+          </form>
+          <div class="playlist-chips" *ngIf="playlists.length">
+            <button class="playlist-chip" type="button" *ngFor="let item of playlists"
+                    [attr.aria-pressed]="list?.id === item.id" (click)="openList(item)">
+              <span class="chip-icon" aria-hidden="true"><i class="pi pi-list"></i></span>
+              <span class="chip-name">{{ item.name }}</span>
+              <small>{{ item.tracks.length }}</small>
+            </button>
+          </div>
+          <p class="empty-hint" *ngIf="!playlists.length">Puedes crear una lista aquí o guardar la cola actual desde el reproductor.</p>
+        </aside>
+        <div class="panel playlist-stage">
+          <ng-container *ngIf="list as selected; else noList">
+            <header class="playlist-head">
+              <div>
+                <p class="eyebrow">Lista</p>
+                <h3>{{ selected.name }}</h3>
+                <p class="detail-meta">{{ selected.tracks.length }} {{ selected.tracks.length === 1 ? 'pista' : 'pistas' }}<ng-container *ngIf="collectionDuration(selected.tracks) as total"> · {{ total }}</ng-container></p>
+              </div>
+              <div class="list-actions">
+                <button class="music-button primary" type="button" [disabled]="!selected.tracks.length"
+                        (click)="playCollection(selected.name, selected.tracks)">
+                  <i class="pi pi-play" aria-hidden="true"></i> Reproducir lista
+                </button>
+                <button class="music-button danger" type="button" [disabled]="collectionBusy" (click)="deleteList(selected)">
+                  <i class="pi pi-trash" aria-hidden="true"></i> Eliminar
+                </button>
+              </div>
+            </header>
+            <form class="list-edit" (ngSubmit)="renameList()">
+              <label class="filter-field search-field">
+                <i class="pi pi-pencil" aria-hidden="true"></i>
+                <span class="sr-only">Renombrar lista</span>
+                <input name="listName" [(ngModel)]="listName" maxlength="100" aria-label="Nombre de la lista">
+              </label>
+              <button class="music-button" type="submit" [disabled]="collectionBusy || !listName.trim()">Renombrar</button>
+            </form>
+            <ol class="track-list" *ngIf="selected.tracks.length; else emptyList">
+              <li class="collection-row" *ngFor="let id of selected.tracks; let i = index">
+                <button *ngIf="libraryTracks.get(id) as track" type="button" class="track"
+                        (click)="playCollection(selected.name, selected.tracks, i)">
+                  <span class="track-number">{{ i + 1 }}</span>
+                  <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
+                  <time aria-label="Duración">{{ duration(track.duration) }}</time>
+                  <i class="pi pi-play track-cta" aria-hidden="true"></i>
+                </button>
+                <span *ngIf="!libraryTracks.get(id)" class="unavailable-track">
+                  <i class="pi pi-ban" aria-hidden="true"></i> {{ trackLabel(id) }}
+                </span>
+                <time *ngIf="!libraryTracks.get(id)" class="track-duration" aria-label="Duración">—</time>
+                <ng-container *ngTemplateOutlet="trackOptions; context: {
+                  $implicit: libraryTracks.get(id), label: trackLabel(id), listIndex: i
+                }"></ng-container>
+              </li>
+            </ol>
+            <ng-template #emptyList>
+              <div class="empty-stage">
+                <i class="pi pi-list" aria-hidden="true"></i>
+                <p>Esta lista aún está vacía. Añade pistas desde el menú de cada canción.</p>
+              </div>
+            </ng-template>
+          </ng-container>
+          <ng-template #noList>
+            <div class="empty-stage">
+              <i class="pi pi-play" aria-hidden="true"></i>
+              <p>Elige una lista para ver y reproducir sus pistas, o crea una nueva.</p>
+            </div>
+          </ng-template>
+        </div>
+      </div>
+
+      <div class="collection-heading favorites-heading">
+        <div>
+          <p class="eyebrow">Siempre a mano</p>
+          <h3>Favoritos <span class="count-pill">{{ favoriteTracks.length }}</span></h3>
+        </div>
+        <button class="music-button" type="button" *ngIf="favoriteTracks.length" (click)="playFavorites()">
+          <i class="pi pi-play" aria-hidden="true"></i> Reproducir favoritos
+        </button>
+      </div>
+      <div *ngIf="!favoriteTracks.length" class="music-state empty-state compact">
+        <i class="pi pi-heart" aria-hidden="true"></i>
+        <p>Aún no tienes pistas favoritas.</p>
+      </div>
+      <ul class="track-list" *ngIf="favoriteTracks.length">
+        <li class="collection-row" *ngFor="let track of favoriteTracks; let i = index">
+          <button class="track" type="button" (click)="playFavorites(i)">
+            <span class="track-number">{{ i + 1 }}</span>
+            <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
+            <time aria-label="Duración">{{ duration(track.duration) }}</time>
+            <i class="pi pi-play track-cta" aria-hidden="true"></i>
           </button>
           <ng-container [ngTemplateOutlet]="trackOptions" [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
         </li>
       </ul>
-    </ng-container>
-  </section>
+    </section>
 
-  <ng-container *ngIf="!error && albums.length && view === 'albums'">
-    <ng-container *ngIf="album as selected; else collection">
-      <button type="button" class="music-button back-button" (click)="closeAlbum()">
-        <i class="pi pi-arrow-left" aria-hidden="true"></i> Álbumes
-      </button>
-      <section class="album-detail" aria-labelledby="album-title">
-        <div class="art album-art">
-          <i class="pi pi-volume-up" aria-hidden="true"></i>
-          <img *ngIf="selected.hasArtwork" [src]="music.artwork(selected.id, selected.artworkVersion)" alt="" (error)="selected.hasArtwork = false">
-        </div>
-        <div class="album-copy">
-          <button type="button" class="artist-link" (click)="selectArtist(selected.artist)">{{ selected.artist }}</button>
-          <h2 id="album-title">{{ selected.title }}</h2>
-          <p>{{ selected.tracks.length }} {{ selected.tracks.length === 1 ? 'pista' : 'pistas' }}</p>
-          <button type="button" class="music-button primary" (click)="player.play(selected)">
-            <i class="pi pi-play" aria-hidden="true"></i> Reproducir álbum
-          </button>
-          <button *ngIf="login.isAdmin()" type="button" class="music-button cover-search"
-                  (click)="openCoverSearch(selected)">
-            <i class="pi pi-image" aria-hidden="true"></i> Buscar portada
-          </button>
-        </div>
-      </section>
-      <ol class="track-list">
-        <li *ngFor="let track of selected.tracks; let i = index">
-          <button type="button" class="track" (click)="player.play(selected, i)" [class.linked-track]="track.id === linkedTrack">
-            <span class="track-number">{{ track.disc > 1 ? track.disc + '.' : '' }}{{ track.number || i + 1 }}</span>
-            <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
-            <time>{{ duration(track.duration) }}</time>
-            <i class="pi pi-play" aria-hidden="true"></i>
-          </button>
-          <ng-container [ngTemplateOutlet]="trackOptions" [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
-        </li>
-      </ol>
-    </ng-container>
-
-    <ng-template #collection>
-      <div class="music-filters">
-        <label>Buscar en la colección
-          <input type="search" [ngModel]="search" (ngModelChange)="onSearchChange($event)" placeholder="Artista, álbum o canción">
-        </label>
-        <label>Artista
-          <select [ngModel]="artist" (ngModelChange)="onArtistFilterChange($event)">
-            <option value="">Todos los artistas</option>
-            <option *ngFor="let name of artists" [value]="name">{{ name }}</option>
-          </select>
-        </label>
-      </div>
-      <section *ngIf="trackResults.length" class="track-results" aria-labelledby="track-results-heading">
-        <div class="collection-heading">
-          <h2 id="track-results-heading">Canciones</h2>
-          <span>{{ trackResults.length }}</span>
-        </div>
-        <ul class="track-list">
-          <li *ngFor="let result of trackResults | slice:0:trackLimit">
-            <button type="button" class="track" (click)="player.play(result.album, result.index)">
-              <i class="pi pi-play" aria-hidden="true"></i>
-              <span class="track-title"><strong>{{ result.track.title }}</strong>
-                <small>{{ result.track.artist }} · {{ result.album.title }}</small></span>
-              <time>{{ duration(result.track.duration) }}</time>
-            </button>
-          <ng-container [ngTemplateOutlet]="trackOptions" [ngTemplateOutletContext]="{ $implicit: result.track }"></ng-container>
-          </li>
-        </ul>
-        <button *ngIf="trackLimit < trackResults.length" type="button" class="music-button load-more"
-                (click)="trackLimit = trackLimit + 20">Mostrar más canciones</button>
-      </section>
+    <section *ngIf="!error && albums.length && view === 'folders'" class="view-section">
       <div class="collection-heading">
-        <h2>Álbumes</h2>
-        <span aria-live="polite">{{ results.length }} {{ results.length === 1 ? 'álbum' : 'álbumes' }}</span>
+        <div>
+          <p class="eyebrow">Archivo local</p>
+          <h2>Carpetas</h2>
+        </div>
       </div>
-      <p *ngIf="!results.length" class="music-state">No hay álbumes que coincidan con la búsqueda.</p>
-      <div class="album-grid">
-        <button class="album-card" type="button" *ngFor="let entry of results | slice:0:resultsLimit" (click)="openAlbum(entry)">
-          <span class="art"><i class="pi pi-volume-up" aria-hidden="true"></i>
-            <img *ngIf="entry.hasArtwork" [src]="music.artwork(entry.id, entry.artworkVersion)" alt="" loading="lazy" (error)="entry.hasArtwork = false">
+      <nav class="folder-path" aria-label="Ubicación en la colección">
+        <ng-container *ngFor="let folder of folderPath; let depth = index; let last = last">
+          <button *ngIf="!last" class="crumb" type="button" (click)="openFolder(folder, depth)">{{ folder.name }}</button>
+          <span *ngIf="last" aria-current="location">{{ folder.name }}</span>
+          <i *ngIf="!last" class="pi pi-angle-right" aria-hidden="true"></i>
+        </ng-container>
+      </nav>
+
+      <div class="album-grid folder-grid" *ngIf="subfolders.length">
+        <button class="album-card folder-card" type="button" *ngFor="let folder of subfolders" (click)="openFolder(folder)">
+          <span class="art">
+            <i class="pi pi-folder" aria-hidden="true"></i>
+            <img *ngIf="folder.artworkId as id" [src]="music.artwork(id)" alt="" loading="lazy" (error)="folder.artworkId = undefined">
+            <span class="card-play" aria-hidden="true"><i class="pi pi-angle-right"></i></span>
           </span>
-          <strong>{{ entry.title }}</strong>
-          <small>{{ entry.artist }}</small>
+          <span class="card-copy"><strong>{{ folder.name }}</strong><small>Carpeta</small></span>
         </button>
       </div>
-      <button *ngIf="resultsLimit < results.length" type="button" class="music-button load-more"
-              (click)="resultsLimit = resultsLimit + 36">Mostrar más álbumes</button>
-    </ng-template>
-  </ng-container>
+      <ng-container *ngIf="folderQueue as queue">
+        <div class="collection-heading sub-heading" *ngIf="queue.tracks.length">
+          <div>
+            <p class="eyebrow">Pistas</p>
+            <h3>{{ queue.title }}</h3>
+          </div>
+          <button class="music-button primary" type="button" (click)="player.play(queue)">
+            <i class="pi pi-play" aria-hidden="true"></i> Reproducir carpeta
+          </button>
+        </div>
+        <ul class="track-list folder-track-list" *ngIf="queue.tracks.length">
+          <li *ngFor="let track of queue.tracks; let index = index">
+            <button type="button" class="track" (click)="player.play(queue, index)">
+              <span class="track-number">{{ index + 1 }}</span>
+              <span class="track-cover" aria-hidden="true">
+                <i class="pi pi-volume-up"></i>
+                <img *ngIf="track.artworkId as id" #cover [src]="music.artwork(id)" alt="" loading="lazy"
+                     width="40" height="40" (error)="cover.hidden = true">
+              </span>
+              <span class="track-title"><strong>{{ track.filename || track.title }}</strong></span>
+              <time>{{ duration(track.duration) }}</time>
+              <i class="pi pi-play track-cta" aria-hidden="true"></i>
+            </button>
+            <ng-container [ngTemplateOutlet]="trackOptions" [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
+          </li>
+        </ul>
+        <div *ngIf="!queue.tracks.length" class="empty-stage compact">
+          <i class="pi pi-folder-open" aria-hidden="true"></i>
+          <p>Esta carpeta no tiene pistas.</p>
+        </div>
+      </ng-container>
+    </section>
+
+    <ng-container *ngIf="!error && albums.length && view === 'albums'">
+      <ng-container *ngIf="album as selected; else collection">
+        <button type="button" class="music-button back-button" (click)="closeAlbum()">
+          <i class="pi pi-arrow-left" aria-hidden="true"></i> Álbumes
+        </button>
+        <section class="album-detail album-hero" aria-labelledby="album-title">
+          <img *ngIf="selected.hasArtwork" class="detail-backdrop" [src]="music.artwork(selected.id, selected.artworkVersion)"
+               alt="" aria-hidden="true">
+          <div class="detail-cover">
+            <div class="art album-art">
+              <i class="pi pi-volume-up" aria-hidden="true"></i>
+              <img *ngIf="selected.hasArtwork" [src]="music.artwork(selected.id, selected.artworkVersion)" alt="" (error)="selected.hasArtwork = false">
+            </div>
+            <span class="vinyl-disc detail-vinyl" aria-hidden="true"></span>
+          </div>
+          <div class="album-copy">
+            <p class="eyebrow">Álbum</p>
+            <button type="button" class="artist-link" (click)="selectArtist(selected.artist)">
+              {{ selected.artist }} <i class="pi pi-arrow-right" aria-hidden="true"></i>
+            </button>
+            <h2 id="album-title">{{ selected.title }}</h2>
+            <p class="detail-meta">{{ selected.tracks.length }} {{ selected.tracks.length === 1 ? 'pista' : 'pistas' }}<ng-container *ngIf="tracksDuration(selected.tracks) as total"> · {{ total }}</ng-container></p>
+            <div class="detail-actions">
+              <button type="button" class="music-button primary" (click)="player.play(selected)">
+                <i class="pi pi-play" aria-hidden="true"></i> Reproducir álbum
+              </button>
+              <button *ngIf="login.isAdmin()" type="button" class="music-button cover-search"
+                      (click)="openCoverSearch(selected)">
+                <i class="pi pi-image" aria-hidden="true"></i> Buscar portada
+              </button>
+            </div>
+          </div>
+        </section>
+        <div class="collection-heading sub-heading">
+          <div>
+            <p class="eyebrow">Surtido</p>
+            <h3>Pistas</h3>
+          </div>
+          <span class="count-pill">{{ selected.tracks.length }}</span>
+        </div>
+        <ol class="track-list">
+          <li *ngFor="let track of selected.tracks; let i = index">
+            <button type="button" class="track" (click)="player.play(selected, i)" [class.linked-track]="track.id === linkedTrack">
+              <span class="track-number">{{ track.disc > 1 ? track.disc + '.' : '' }}{{ track.number || i + 1 }}</span>
+              <span class="track-title"><strong>{{ track.title }}</strong><small>{{ track.artist || 'Artista no disponible' }}</small></span>
+              <time>{{ duration(track.duration) }}</time>
+              <i class="pi pi-play track-cta" aria-hidden="true"></i>
+            </button>
+            <ng-container [ngTemplateOutlet]="trackOptions" [ngTemplateOutletContext]="{ $implicit: track }"></ng-container>
+          </li>
+        </ol>
+      </ng-container>
+
+      <ng-template #collection>
+        <div class="collection-heading">
+          <div>
+            <p class="eyebrow">Tu biblioteca</p>
+            <h2>Álbumes</h2>
+          </div>
+          <span class="count-pill" aria-live="polite">{{ results.length }} {{ results.length === 1 ? 'álbum' : 'álbumes' }}</span>
+        </div>
+        <div class="music-filters">
+          <label class="filter-field search-field">
+            <i class="pi pi-search" aria-hidden="true"></i>
+            <span class="sr-only">Buscar en la colección</span>
+            <input type="search" [ngModel]="search" (ngModelChange)="onSearchChange($event)" placeholder="Buscar artista, álbum o canción">
+          </label>
+          <label class="filter-field select-field">
+            <span class="filter-label">Artista</span>
+            <select [ngModel]="artist" (ngModelChange)="onArtistFilterChange($event)">
+              <option value="">Todos</option>
+              <option *ngFor="let name of artists" [value]="name">{{ name }}</option>
+            </select>
+            <i class="pi pi-chevron-down" aria-hidden="true"></i>
+          </label>
+        </div>
+        <section *ngIf="trackResults.length" class="track-results panel" aria-labelledby="track-results-heading">
+          <div class="collection-heading">
+            <div>
+              <p class="eyebrow">Coincidencias</p>
+              <h2 id="track-results-heading">Canciones</h2>
+            </div>
+            <span class="count-pill">{{ trackResults.length }}</span>
+          </div>
+          <ul class="track-list">
+            <li *ngFor="let result of trackResults | slice:0:trackLimit; let i = index">
+              <button type="button" class="track" (click)="player.play(result.album, result.index)">
+                <span class="track-number">{{ i + 1 }}</span>
+                <span class="track-title"><strong>{{ result.track.title }}</strong>
+                  <small>{{ result.track.artist }} · {{ result.album.title }}</small></span>
+                <time>{{ duration(result.track.duration) }}</time>
+                <i class="pi pi-play track-cta" aria-hidden="true"></i>
+              </button>
+              <ng-container [ngTemplateOutlet]="trackOptions" [ngTemplateOutletContext]="{ $implicit: result.track }"></ng-container>
+            </li>
+          </ul>
+          <button *ngIf="trackLimit < trackResults.length" type="button" class="music-button load-more"
+                  (click)="trackLimit = trackLimit + 20">Mostrar más canciones</button>
+        </section>
+        <div *ngIf="!results.length" class="music-state empty-state">
+          <i class="pi pi-search" aria-hidden="true"></i>
+          <p>No hay álbumes que coincidan con la búsqueda.</p>
+        </div>
+        <div class="album-grid" *ngIf="results.length">
+          <button class="album-card" type="button" *ngFor="let entry of results | slice:0:resultsLimit" (click)="openAlbum(entry)">
+            <span class="art"><i class="pi pi-volume-up" aria-hidden="true"></i>
+              <img *ngIf="entry.hasArtwork" [src]="music.artwork(entry.id, entry.artworkVersion)" alt="" loading="lazy" (error)="entry.hasArtwork = false">
+              <span class="card-play" aria-hidden="true"><i class="pi pi-arrow-right"></i></span>
+            </span>
+            <span class="card-copy">
+              <strong>{{ entry.title }}</strong>
+              <small>{{ entry.artist }}</small>
+            </span>
+          </button>
+        </div>
+        <button *ngIf="resultsLimit < results.length" type="button" class="music-button load-more"
+                (click)="resultsLimit = resultsLimit + 36">Mostrar más álbumes</button>
+      </ng-template>
+    </ng-container>
+  </div>
 </div>
 
 <dialog #choosePlaylist class="playlist-dialog" aria-labelledby="playlist-dialog-title">
-  <h2 id="playlist-dialog-title">Añadir a lista</h2>
-  <p>{{ pendingTrack?.title }}</p>
-  <p *ngIf="!playlists.length">Guarda una cola desde el reproductor para crear tu primera lista.</p>
-  <label *ngIf="playlists.length">Lista
+  <header class="dialog-head">
+    <div>
+      <p class="eyebrow">Organizar</p>
+      <h2 id="playlist-dialog-title">Añadir a lista</h2>
+    </div>
+    <button class="icon-close" type="button" (click)="choosePlaylist.close()" aria-label="Cerrar">
+      <i class="pi pi-times" aria-hidden="true"></i>
+    </button>
+  </header>
+  <p class="dialog-track"><i class="pi pi-volume-up" aria-hidden="true"></i> {{ pendingTrack?.title }}</p>
+  <p *ngIf="!playlists.length" class="empty-hint">Guarda una cola desde el reproductor para crear tu primera lista.</p>
+  <label *ngIf="playlists.length" class="dialog-select">Lista
     <select [(ngModel)]="targetList">
       <option value="">Selecciona una lista</option>
       <option *ngFor="let item of playlists" [value]="item.id">{{ item.name }}</option>
     </select>
   </label>
-  <p *ngIf="collectionError" role="alert">{{ collectionError }}</p>
-  <button class="music-button" type="button" (click)="choosePlaylist.close()">Cerrar</button>
-  <button class="music-button primary" type="button" (click)="addToList()" [disabled]="!targetList || collectionBusy">Añadir</button>
+  <p *ngIf="collectionError" class="error-text" role="alert">{{ collectionError }}</p>
+  <div class="dialog-actions">
+    <button class="music-button" type="button" (click)="choosePlaylist.close()">Cerrar</button>
+    <button class="music-button primary" type="button" (click)="addToList()" [disabled]="!targetList || collectionBusy">Añadir</button>
+  </div>
 </dialog>
 
 <dialog #coverDialog class="playlist-dialog cover-dialog" aria-labelledby="cover-dialog-title"
         (cancel)="coverBusy && $event.preventDefault()">
-  <h2 id="cover-dialog-title">Buscar portada</h2>
+  <header class="dialog-head">
+    <div>
+      <p class="eyebrow">Administración</p>
+      <h2 id="cover-dialog-title">Buscar portada</h2>
+    </div>
+    <button class="icon-close" type="button" [disabled]="coverBusy" (click)="coverDialog.close()" aria-label="Cerrar">
+      <i class="pi pi-times" aria-hidden="true"></i>
+    </button>
+  </header>
   <form (ngSubmit)="searchCover()">
     <label>Artista <input name="coverArtist" [(ngModel)]="coverArtist" maxlength="200" required></label>
     <label>Título <input name="coverTitle" [(ngModel)]="coverTitle" maxlength="200" required></label>
@@ -462,7 +679,9 @@
       </button>
     </li>
   </ul>
-  <button class="music-button" type="button" [disabled]="coverBusy" (click)="coverDialog.close()">Cerrar</button>
+  <div class="dialog-actions">
+    <button class="music-button" type="button" [disabled]="coverBusy" (click)="coverDialog.close()">Cerrar</button>
+  </div>
 </dialog>
 
 <ng-template #trackOptions let-track let-label="label" let-listIndex="listIndex">
@@ -495,12 +714,18 @@
       <div class="track-actions-list" *ngIf="listIndex != null && list">
         <button ngMenuItem value="move-up" class="music-button" type="button"
                 [disabled]="collectionBusy || listIndex === 0"
-                (click)="moveTrack(listIndex, -1)">Subir en la lista</button>
+                (click)="moveTrack(listIndex, -1)">
+          <i class="pi pi-angle-up" aria-hidden="true"></i> Subir en la lista
+        </button>
         <button ngMenuItem value="move-down" class="music-button" type="button"
                 [disabled]="collectionBusy || listIndex === list.tracks.length - 1"
-                (click)="moveTrack(listIndex, 1)">Bajar en la lista</button>
+                (click)="moveTrack(listIndex, 1)">
+          <i class="pi pi-angle-down" aria-hidden="true"></i> Bajar en la lista
+        </button>
         <button ngMenuItem value="remove" class="music-button" type="button" [disabled]="collectionBusy"
-                (click)="removeTrack(listIndex)">Quitar de esta lista</button>
+                (click)="removeTrack(listIndex)">
+          <i class="pi pi-times" aria-hidden="true"></i> Quitar de esta lista
+        </button>
       </div>
     </ng-template>
   </div>

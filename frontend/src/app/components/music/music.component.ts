@@ -34,6 +34,7 @@ interface RecentTrack {
 })
 export class MusicComponent implements OnInit, OnDestroy {
   albums: MusicAlbum[] = [];
+  trackTotal = 0;
   artists: string[] = [];
   artistGroups: MusicArtist[] = [];
   selectedArtist = '';
@@ -239,6 +240,7 @@ export class MusicComponent implements OnInit, OnDestroy {
           tracks: album.tracks.map(track => ({ ...track, artworkId: track.artworkId ?? (album.hasArtwork ? album.id : undefined) }))
         }));
         this.libraryTracks = new Map(this.albums.flatMap(album => album.tracks.map(track => [track.id, track])));
+        this.trackTotal = this.libraryTracks.size;
         this.updateArtists();
         this.buildFolders();
         this.applyLoadedUrlState();
@@ -557,10 +559,35 @@ export class MusicComponent implements OnInit, OnDestroy {
       const seconds = this.libraryTracks.get(id)?.duration;
       if (seconds) total += seconds;
     }
+    return this.formatTotalDuration(total);
+  }
+
+  tracksDuration(tracks: MusicTrack[]): string {
+    let total = 0;
+    for (const track of tracks) {
+      if (track.duration) total += track.duration;
+    }
+    return this.formatTotalDuration(total);
+  }
+
+  private formatTotalDuration(total: number): string {
     if (!total) return '';
     const minutes = Math.round(total / 60);
     const hours = Math.floor(minutes / 60);
     return hours ? hours + ' h ' + (minutes % 60) + ' min' : minutes + ' min';
+  }
+
+  playedLabel(iso: string): string {
+    const time = new Date(iso).getTime();
+    if (Number.isNaN(time)) return '';
+    const minutes = Math.max(0, Math.round((Date.now() - time) / 60_000));
+    if (minutes < 1) return 'ahora mismo';
+    if (minutes < 60) return 'hace ' + minutes + ' min';
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return 'hace ' + hours + ' h';
+    const days = Math.round(hours / 24);
+    if (days < 7) return 'hace ' + days + (days === 1 ? ' día' : ' días');
+    return new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' }).format(new Date(time));
   }
 
   trackLabel(id: string): string { return this.libraryTracks.get(id)?.title || 'Pista no disponible'; }

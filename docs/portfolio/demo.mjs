@@ -118,7 +118,39 @@ const server = http.createServer(async (req,res) => {
         return json(res,{items,total:items.length,more:false,partial:false});
       }
       if(p === '/api/musica/catalog') return json(res,{albums:music,scanning:false});
-      if(p === '/api/musica/collection') return json(res,{favorites:[],playlists:[]});
+      if(p === '/api/musica/collection') return json(res,{
+        favorites:['track-0-1','track-2-0','track-3-3','track-5-2'],
+        playlists:[
+          {id:'list-noche',name:'Noche de vinilo',tracks:['track-0-0','track-0-1','track-4-2','track-1-4','track-3-1']},
+          {id:'list-viaje',name:'Carretera y mar',tracks:['track-2-0','track-5-3','track-1-1']}
+        ]
+      });
+      if(p === '/api/musica/history') {
+        const now=Date.now();
+        return json(res,{
+          local:[
+            {id:'track-0-1',plays:7,lastPlayed:new Date(now-9*60000).toISOString()},
+            {id:'track-2-0',plays:4,lastPlayed:new Date(now-52*60000).toISOString()},
+            {id:'track-3-3',plays:12,lastPlayed:new Date(now-5*3600000).toISOString()},
+            {id:'track-5-2',plays:2,lastPlayed:new Date(now-2*86400000).toISOString()}
+          ],
+          youtube:[
+            {id:'dQw4w9WgXcQ',artist:'Lena Vela · directo',plays:3,lastPlayed:new Date(now-26*60000).toISOString()},
+            {id:'ysz5S6PUM-U',artist:'Azul Cobalto',plays:5,lastPlayed:new Date(now-3*3600000).toISOString()}
+          ]
+        });
+      }
+      if(p === '/api/musica/recommendations') return json(res,{
+        tracks:[
+          {id:'track-0-2',reason:'Porque escuchas Atlas nocturno'},
+          {id:'track-2-1',reason:'Similar a tus favoritos'},
+          {id:'track-3-4',reason:'Muy repetida esta semana'},
+          {id:'track-1-3',reason:'Para seguir la sesión'},
+          {id:'track-5-0',reason:'Descubrimiento de tu biblioteca'}
+        ],
+        youtubeQueries:[],
+        heardYoutubeIds:[]
+      });
       if(p === '/api/musica/access') return json(res,{allowed:true});
       if(p === '/api/viewing') return json(res,{autoplay:true,watchlist:[]});
       if(p === '/api/progress') return json(res,[]);
