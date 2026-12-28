@@ -61,5 +61,7 @@
   </section>
 </app-anime-section>
 <app-anime-detail #details [compareEnabled]="compare()" [moreLikeEnabled]="moreLikeEnabled()"
+  [quickActions]="quickActions()" [actionBusyId]="actionBusyId()"
   [compareFull]="selectedIds().length >= 3" [selectedIds]="selectedIds()"
-  (compareToggle)="detailCompare($event)" (moreLikeRequest)="detailMoreLike($event)"></app-anime-detail>
+  (compareToggle)="detailCompare($event)" (moreLikeRequest)="detailMoreLike($event)"
+  (planRequest)="detailPlan($event)" (dismissRequest)="detailDismiss($event)"></app-anime-detail>

@@ -12,6 +12,7 @@ describe('explorar-filters', () => {
     const filters = defaultFilters(year);
     expect(filters.from).toBe(year);
     expect(filters.to).toBe(year);
+    expect(filters.q).toBe('');
     expect(filters.hideDismissed).toBeTrue();
     expect(filters.sort).toBe('popular');
     expect(filters.include).toEqual([]);
@@ -30,6 +31,14 @@ describe('explorar-filters', () => {
     expect(filters.sort).toBe('popular');
     expect(filters.match).toBe('all');
     expect(filters.library).toBeFalse();
+    expect(filters.q).toBe('');
+  });
+
+  it('normaliza la búsqueda por título con recorte y longitud máxima', () => {
+    expect(normalizeFilters({ q: '  Frieren  ' }, year).q).toBe('Frieren');
+    expect(normalizeFilters({ q: '  ' + 'a'.repeat(120) + '  ' }, year).q).toBe('a'.repeat(100));
+    expect(normalizeFilters({ q: 42 }, year).q).toBe('');
+    expect(normalizeFilters({ q: null }, year).q).toBe('');
   });
 
   it('acota años y descarta valores inválidos al normalizar', () => {
@@ -129,12 +138,13 @@ describe('explorar-filters', () => {
 
   it('convierte filtros al payload de la API con ceros para valores vacíos', () => {
     const filters = normalizeFilters({
-      from: 2010, to: 2015, include: [1], formats: ['tv'], excludeFormats: ['movie'],
+      from: 2010, to: 2015, q: '  Frieren  ', include: [1], formats: ['tv'], excludeFormats: ['movie'],
       studio: '  Kyoto Animation ', minScore: 7, maxEpisodes: 24, library: true, sort: 'score'
     }, year);
     const payload = toApiFilters(filters);
     expect(payload['from']).toBe(2010);
     expect(payload['to']).toBe(2015);
+    expect(payload['q']).toBe('Frieren');
     expect(payload['minEpisodes']).toBe(0);
     expect(payload['maxEpisodes']).toBe(24);
     expect(payload['maxMinutes']).toBe(0);
@@ -153,7 +163,7 @@ describe('explorar-filters', () => {
 
   it('serializa y recupera filtros desde la URL sin pérdidas', () => {
     const filters = normalizeFilters({
-      from: 2018, to: 2024, include: [1, 4], exclude: [999], match: 'any',
+      from: 2018, to: 2024, q: 'Frieren & compañía', include: [1, 4], exclude: [999], match: 'any',
       formats: ['tv', 'movie'], excludeFormats: ['ova'], studio: 'MAPPA & Cía',
       minEpisodes: 12, maxEpisodes: 24, maxMinutes: 120, minScore: 7.5, maxScore: 9.25,
       minMembers: 5000, maxMembers: 250000, airing: 'finished_airing', season: 'fall',
@@ -177,10 +187,11 @@ describe('explorar-filters', () => {
   });
 
   it('tolera parámetros de URL parciales o inválidos', () => {
-    const partial = queryToFilters('from=2020&include=1,abc,4&minScore=7.5&library=1&hideDismissed=0&sort=score', year);
+    const partial = queryToFilters('from=2020&q=Steins%3BGate&include=1,abc,4&minScore=7.5&library=1&hideDismissed=0&sort=score', year);
     expect(partial).not.toBeNull();
     expect(partial?.from).toBe(2020);
     expect(partial?.to).toBe(year);
+    expect(partial?.q).toBe('Steins;Gate');
     expect(partial?.include).toEqual([1, 4]);
     expect(partial?.minScore).toBe(7.5);
     expect(partial?.library).toBeTrue();
@@ -217,7 +228,7 @@ describe('explorar-filters', () => {
     expect(activeChips(defaultFilters(year), year, tagNames, formatNames)).toEqual([]);
 
     const filters = normalizeFilters({
-      from: 2018, to: 2024, include: [1, 4, 999], match: 'any', exclude: [77],
+      from: 2018, to: 2024, q: '  Frieren  ', include: [1, 4, 999], match: 'any', exclude: [77],
       formats: ['tv', 'ova'], excludeFormats: ['movie'], studio: 'MAPPA',
       minEpisodes: 12, maxEpisodes: 24, maxMinutes: 120, minScore: 7.5, maxScore: 9,
       minMembers: 1000, maxMembers: 100000, airing: 'finished_airing', season: 'winter',
@@ -226,11 +237,13 @@ describe('explorar-filters', () => {
     const chips = activeChips(filters, year, tagNames, formatNames);
     const keys = chips.map(chip => chip.key);
     expect(keys).toEqual([
-      'years', 'include', 'exclude', 'match', 'formats', 'excludeFormats', 'studio', 'minEpisodes', 'maxEpisodes',
+      'q', 'years', 'include', 'exclude', 'match', 'formats', 'excludeFormats', 'studio', 'minEpisodes', 'maxEpisodes',
       'maxMinutes', 'minScore', 'maxScore', 'minMembers', 'maxMembers', 'airing', 'season', 'source', 'rating',
       'list', 'library', 'hideDismissed'
     ]);
     const labels = new Map(chips.map(chip => [chip.key, chip.label]));
+    expect(labels.get('q')).toBe('Título: Frieren');
+    expect(labels.get('library')).toBe('Solo disponible en Nehli');
     expect(labels.get('years')).toBe('Años 2018–2024');
     expect(labels.get('include')).toBe('Incluye: Acción, Comedia, Misterio');
     expect(labels.get('exclude')).toBe('Excluye: #77');
@@ -246,6 +259,7 @@ describe('explorar-filters', () => {
     // Quitar el chip de coincidencia vuelve a «all», pero no borra los incluidos.
     expect(mutable.from).toBe(year);
     expect(mutable.to).toBe(year);
+    expect(mutable.q).toBe('');
     expect(mutable.include).toEqual([]);
     expect(mutable.exclude).toEqual([]);
     expect(mutable.match).toBe('all');

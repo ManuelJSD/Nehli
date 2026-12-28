@@ -164,6 +164,7 @@ export class MalService {
   completedIds() { return this.http.get<number[]>(this.url + '/completed-ids'); }
   calendar() { return this.http.get<MalCalendarEntry[]>(this.url + '/calendar'); }
   forYou() { return this.http.get<AnimeForYou>(this.url + '/for-you'); }
+  related(id: number) { return this.http.get<{ items: MalAnime[] }>(this.url + '/related/' + id); }
   chatStatus() { return this.http.get<{ available: boolean }>(this.url + '/for-you/chat/status'); }
   askAnime(prompts: string[], filters: AnimeChatFilters, shown: number[], recent: Pick<MalAnime, 'id' | 'title'>[],
            previousReply: string | undefined, variety: boolean) {

@@ -43,6 +43,14 @@ export class AnimeDiscoveryComponent {
     this.moreLike.emit(this.cardFor(preview));
   }
 
+  detailPlan(preview: AnimePreview): void {
+    this.planAnime.emit(this.cardFor(preview));
+  }
+
+  detailDismiss(preview: AnimePreview): void {
+    this.dismissAnime.emit(this.cardFor(preview));
+  }
+
   private cardFor(preview: AnimePreview): AnimeCard {
     const item = this.items().find(entry => entry.id === preview.id);
     if (item) return item;
@@ -53,7 +61,8 @@ export class AnimeDiscoveryComponent {
       score: source.score ?? source.mean ?? null, genres: source.genres,
       genreIds: source.genreIds, studios: source.studios, format: source.format,
       airingStatus: source.airingStatus, broadcast: source.broadcast, episodeDuration: source.episodeDuration,
-      inLibrary: source.inLibrary, localEpisodeCount: source.localEpisodeCount,
+      source: source.source, rating: source.rating, season: source.season, members: source.members,
+      inLibrary: source.inLibrary, localEpisodeCount: source.localEpisodeCount, localEpisode: source.localEpisode,
       trackingStatus: source.trackingStatus,
       url: source.url ?? 'https://myanimelist.net/anime/' + source.id
     };

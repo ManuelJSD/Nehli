@@ -40,6 +40,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   private readonly viewsKey = 'nehli-trakt-discovery:' + this.userKey;
   private readonly compareKey = 'nehli-trakt-compare:' + this.userKey;
   private readonly lastSearchKey = 'nehli-trakt-last-search:' + this.userKey;
+  private readonly panelsKey = 'nehli-trakt-panels:' + this.userKey;
   private request?: Subscription;
   private catalogRequest?: Subscription;
   private viewsRequest?: Subscription;
@@ -96,6 +97,8 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   readonly failedPosters = new Set<string>();
   compared: TraktDiscoveryTitle[] = [];
 
+  panels: Record<string, boolean> = {};
+  linkMessage = '';
   lastSearch: ExploreViewConfig | null = null;
   viewName = '';
   saveAsDefault = false;
@@ -201,6 +204,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
     this.lastSearch = this.readLastSearch();
     this.compared = this.readCompare();
     this.saved = this.readViews();
+    this.panels = this.readPanels();
     if (initial) {
       this.appliedDefaultView = true;
       this.applyConfig(initial);
@@ -214,8 +218,50 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
       this.pristineQuery = stateToQuery(this.currentConfig());
       this.search({ updateUrl: false, persist: false });
     }
+    if (this.panels['recommended']) this.loadRecommendations();
+    if (this.panels['dismissed']) this.loadDismissals();
     this.loadCatalog();
     this.loadViews();
+  }
+
+  togglePanel(key: string, event: Event): void {
+    const open = (event.target as HTMLDetailsElement).open;
+    this.onPanelToggle(key, open);
+    if (key === 'recommended' && open && !this.recommendedLoaded) this.loadRecommendations();
+    if (key === 'dismissed' && open && !this.dismissalsLoaded) this.loadDismissals();
+  }
+
+  onPanelToggle(key: string, open: boolean): void {
+    if (this.panels[key] === open) return;
+    this.panels = { ...this.panels, [key]: open };
+    try { localStorage.setItem(this.panelsKey, JSON.stringify(this.panels)); }
+    catch { /* El almacenamiento local no está disponible. */ }
+  }
+
+  private readPanels(): Record<string, boolean> {
+    try {
+      const raw: unknown = JSON.parse(localStorage.getItem(this.panelsKey) ?? 'null');
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+      const panels: Record<string, boolean> = {};
+      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (['draw', 'advanced', 'saved', 'recommended', 'dismissed'].includes(key) && typeof value === 'boolean') {
+          panels[key] = value;
+        }
+      }
+      return panels;
+    } catch { return {}; }
+  }
+
+  async copyLink(): Promise<void> {
+    const href = typeof window !== 'undefined' ? window.location.href : this.router.url;
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) throw new Error('Sin portapapeles');
+      await navigator.clipboard.writeText(href);
+      this.linkMessage = 'Enlace copiado al portapapeles.';
+    } catch {
+      this.linkMessage = 'No se pudo copiar el enlace; cópialo desde la barra de direcciones.';
+    }
+    this.changeDetector.markForCheck();
   }
 
   ngOnDestroy(): void {
@@ -797,7 +843,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   }
 
   loadDismissals(reset = true): void {
-    if (this.dismissalsLoading && !reset) return;
+    if (this.dismissalsLoading || (reset && this.dismissalsLoaded)) return;
     this.dismissalsRequest?.unsubscribe();
     if (reset) {
       this.dismissals = [];
@@ -828,6 +874,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
   changeDismissalsType(type: TraktKind): void {
     if (type === this.dismissalsType) return;
     this.dismissalsType = type;
+    this.dismissalsLoaded = false;
     this.loadDismissals(true);
   }
 

@@ -522,6 +522,54 @@ test('saga opened from a special follows the parent story and joins personal pro
     assert.equal(fallback.items.length, guide.items.length);
 });
 
+test('detailed search requests extra fields and relatedAnime merges recommendations without duplicates', async () => {
+    const calls = [];
+    const node = (id, extra = {}) => ({
+        id, title: 'Anime ' + id, start_date: '2024-01-01', media_type: 'tv', num_episodes: 12,
+        average_episode_duration: 1440, mean: 8, source: 'manga', rating: 'pg_13',
+        genres: [{ id: 1, name: 'Action' }], studios: [{ id: 2, name: 'Estudio' }], ...extra
+    });
+    const mal = loadModule('../utils/mal', { '../models/malConnection': {}, '../config/mysql': {}, './malSettings': { read: () => ({ id: 'fixture' }) } }, {
+        process: { env: { MAL_CLIENT_ID: 'fixture' } },
+        async fetch(url, options) {
+            calls.push({ url, options });
+            if (url.pathname === '/v2/anime') {
+                return Response.json({ data: [{ node: node(5) }], paging: { next: 'more' } });
+            }
+            if (url.pathname === '/v2/anime/9001') {
+                const entries = Array.from({ length: 20 }, (_, index) => ({ node: node(index + 1) }));
+                return Response.json({
+                    recommendations: [{ node: node(9001) }, ...entries.slice(0, 15)],
+                    related_anime: entries.slice(10)
+                });
+            }
+            throw new Error('Petición inesperada: ' + url.pathname);
+        }
+    });
+    const detailed = await mal.search('Frieren', 24, 'fixture-token', true);
+    const searchCall = calls.at(-1);
+    const fields = searchCall.url.searchParams.get('fields').split(',');
+    for (const field of ['status', 'genres', 'studios', 'average_episode_duration', 'source', 'rating', 'broadcast', 'my_list_status']) {
+        assert.ok(fields.includes(field), 'Campo solicitado: ' + field);
+    }
+    assert.equal(searchCall.url.searchParams.get('offset'), '24');
+    assert.equal(searchCall.options.headers.Authorization, 'Bearer fixture-token');
+    assert.equal(detailed.more, true);
+    assert.equal(detailed.items[0].studios[0], 'Estudio');
+
+    const related = await mal.relatedAnime(9001, 'fixture-token');
+    assert.equal(related.length, 18);
+    assert.deepEqual(Array.from(related.slice(0, 3), item => item.id), [1, 2, 3]);
+    assert.ok(related.every(item => item.id !== 9001));
+    assert.equal(new Set(related.map(item => item.id)).size, related.length);
+    assert.equal(related[0].studios[0], 'Estudio');
+    assert.equal(related[0].source, 'manga');
+    const detailCall = calls.find(call => call.url.pathname === '/v2/anime/9001');
+    assert.match(detailCall.url.searchParams.get('fields'), /related_anime\{node\{/);
+    assert.match(detailCall.url.searchParams.get('fields'), /recommendations\{node\{/);
+    assert.equal(detailCall.options.headers.Authorization, 'Bearer fixture-token');
+});
+
 test('random draw uses the requested MAL list and avoids the preceding pick when possible', async () => {
     const router = { use() {} };
     for (const method of ['get', 'put', 'patch', 'delete']) router[method] = () => {};

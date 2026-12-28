@@ -169,8 +169,31 @@ function animeResults(payload) {
     };
 }
 
-async function search(q, offset, token) {
-    return animeResults(await request('anime', { query: { q, offset, limit: pageSize, fields: token ? fields + ',my_list_status' : fields }, token }));
+async function search(q, offset, token, detailed = false) {
+    const searchFields = detailed
+        ? fields + ',status,genres,studios,average_episode_duration,source,rating,broadcast'
+        : fields;
+    return animeResults(await request('anime', {
+        query: { q, offset, limit: pageSize, fields: token ? searchFields + ',my_list_status' : searchFields }, token
+    }));
+}
+
+async function relatedAnime(id, token) {
+    const detail = await relations(id, token);
+    const entries = [
+        ...(Array.isArray(detail?.recommendations) ? detail.recommendations : []),
+        ...(Array.isArray(detail?.related_anime) ? detail.related_anime : [])
+    ];
+    const seen = new Set([id]);
+    const items = [];
+    for (const entry of entries) {
+        if (items.length >= 18) break;
+        const [item] = animeResults({ data: [entry] }).items;
+        if (!item || seen.has(item.id)) continue;
+        seen.add(item.id);
+        items.push(item);
+    }
+    return items;
 }
 
 async function list(status, offset, token, sort = 'list_updated_at', finishedOnly = false, filters = {}) {
@@ -218,7 +241,7 @@ function relations(id, token) {
     const cached = relationsCache.get(id);
     if (cached?.expires > Date.now()) return cached.result;
     if (relationsCache.size >= 300) relationsCache.delete(relationsCache.keys().next().value);
-    const nodeFields = fields + ',status,genres';
+    const nodeFields = fields + ',status,genres,studios,average_episode_duration,source,rating,broadcast';
     const selection = nodeFields + ',related_anime{node{' + nodeFields + '}},recommendations{node{' + nodeFields + '}}';
     const result = request('anime/' + id, { query: { fields: selection }, token });
     relationsCache.set(id, { expires: Date.now() + 6 * 60 * 60_000, result });
@@ -666,4 +689,4 @@ async function discover({ kind, year, season, genre, page = 1 }) {
     }));
 }
 
-module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, franchise, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, list, suggestions, forYou, userAnimeList, chatCatalogue, withoutPrequels, statistics, calendar, update, episodeProgress, episodeDetails, MalError };
+module.exports = { verifyClient, connectedUsername, validCover, catalogSearch, catalogDetail, franchise, discover, clientId, oauthConfig, authorize, consumeAuthorization, connect, accessToken, statuses, search, relatedAnime, list, suggestions, forYou, userAnimeList, chatCatalogue, withoutPrequels, statistics, calendar, update, episodeProgress, episodeDetails, MalError };

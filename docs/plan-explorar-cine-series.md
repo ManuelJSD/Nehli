@@ -53,6 +53,14 @@ Alcance: página `frontend/src/app/components/trakt/trakt-discovery.component.*`
 - [x] Ejecutar `npm.cmd run test:ci` en frontend (107 pruebas correctas).
 - [x] Ejecutar `npm.cmd run build` en frontend correctamente (con avisos de presupuesto de estilos ya existentes).
 
+### Fase 4. Paridad y mejoras de UX
+
+- [x] Acciones equivalentes en recomendaciones y sorteo: comparar, «Más como este» y «No me interesa» junto a las acciones existentes de watchlist, reproducción y ficha.
+- [x] Persistencia local por cuenta de los paneles desplegables (sorteo, más filtros, vistas, recomendaciones y descartados), con recarga segura de recomendaciones/descartados al abrirse.
+- [x] Botón «Copiar enlace» en las acciones de filtros con aviso de estado; el filtro de biblioteca mantiene la etiqueta «Solo títulos disponibles en Nehli».
+- [x] Barra de acciones fija en la ficha en pantallas móviles para mantener las acciones accesibles al hacer scroll.
+- [x] Verificación: backend `npm.cmd test` (110 pruebas), frontend `npm.cmd run test:ci` (108 pruebas) y `npm.cmd run build` correctos; `trakt-discovery.component.css` queda en 26,11 kB minificados, dentro del presupuesto de 27 kB.
+
 ## Decisiones y límites
 
 - **Exploración pública sin OAuth**: buscar, descubrir, filtrar por metadatos, ordenar, sortear, ver relacionados, guardar vistas y descartar títulos funciona sin vincular Trakt. Solo las listas personales, «Recomendado para ti» y «Me lo apunto» requieren la cuenta de Trakt conectada.
@@ -62,3 +70,4 @@ Alcance: página `frontend/src/app/components/trakt/trakt-discovery.component.*`
 - **Resultados parciales**: si Trakt limita o falla alguna página se devuelven los títulos disponibles con `partial` y `warning`; no se bloquea la búsqueda completa.
 - **Vistas**: se guardan en `trakt_views` (máximo 30) con respaldo local y se migran automáticamente las que existieran en `localStorage`.
 - **Popularidad y rankings**: el orden «Orden de Trakt» usa el ranking devuelto por el chart elegido; no se inventan métricas que Trakt no proporcione.
+- **Slugs y lógica compartida**: no se añaden slugs de título porque la ficha es un diálogo sin ruta propia; la unificación de lógica con Anime se limita a patrones de UI porque compartir estilos habría superado el presupuesto CSS de `trakt-discovery`.

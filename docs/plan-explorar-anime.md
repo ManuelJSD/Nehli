@@ -58,6 +58,17 @@ Alcance: mejoras propuestas para la página `frontend/src/app/components/myanime
 - [x] Ejecutar `npm test` en backend, `npm run test:ci` y `npm run build` en frontend.
 - [x] Repasar el plan marcando lo completado y anotar lo diferido.
 
+### Fase 4. Paridad funcional, acciones y UX
+
+- [x] Backend:
+  - `POST /api/mal/explore` acepta `q` (búsqueda por título en MyAnimeList con campos detallados, hasta 4 páginas, reintento sin token ante 401 y aviso de resultados parciales) y la combina con filtros, descartes y disponibilidad local; con `q` se ignora el intervalo de años.
+  - Nueva ruta `GET /api/mal/related/:id` con `MalService.related`/`mal.relatedAnime` (recomendaciones y relaciones de MAL deduplicadas, sin el propio título, hasta 18, con descartes filtrados y enriquecimiento de lista/biblioteca).
+- [x] Acciones completas en tarjetas, ficha, sorteo y recomendaciones: reproducir episodio local, «Me lo apunto», comparar, «Más como este» y «No me interesa»; la ficha muestra disponibilidad, episodios locales, fuente, clasificación, temporada, miembros y enlace a MAL, y se cierra al pulsar fuera.
+- [x] Sección «Más como este» con estados de carga/error, «Usar como filtros», «Reintentar» y «Cerrar»; panel de títulos descartados paginado con «Restaurar» y «Ver más»; recomendaciones con caché local de 6 h invalidada al descartar/restaurar y acciones completas.
+- [x] Filtros y UX: campo «Buscar por título» con chip propio, etiqueta «Solo disponible en Nehli», chips activos con borrado, «Mostrar descartados» en el estado vacío, «Copiar enlace», persistencia local de paneles desplegables y barra de acciones fija en la ficha en móvil.
+- [x] Tests: backend con búsqueda por título (detalles, reintento 401, filtros, parciales) y ruta de relacionados; frontend con normalización/serialización/chips de `q` y etiqueta de filtro de biblioteca.
+- [x] Verificación: backend `npm.cmd test` (110 pruebas), frontend `npm.cmd run test:ci` (108 pruebas) y `npm.cmd run build` correctos.
+
 ## Decisiones y límites
 
 - **«Me gusta»**: se materializa con «Más como este» (búsqueda positiva inmediata) y «No me interesa» (descarte persistente reutilizando `anime_dismissals`), más el panel «Recomendado para ti». No se añade un modelo opaco de puntuaciones implícitas.
@@ -67,6 +78,6 @@ Alcance: mejoras propuestas para la página `frontend/src/app/components/myanime
 
 ## Estado
 
-- Fases 1, 2 y 3 implementadas. El sorteo, las vistas guardadas y los filtros nuevos están cubiertos por pruebas de backend; la lógica de filtros, URLs, presets, chips y formato de horario está cubierta por pruebas de frontend.
-- Verificación final: backend `npm.cmd test` (67 pruebas), frontend `npm.cmd run test:ci` (92 pruebas) y `npm.cmd run build` correctos.
-- Las alertas de búsquedas guardadas quedan pospuestas según la decisión anterior. El resto del plan está completado.
+- Fases 1 a 4 implementadas. El sorteo, las vistas guardadas, los filtros nuevos, la búsqueda por título y los relacionados están cubiertos por pruebas de backend; la lógica de filtros, URLs, presets, chips y formato de horario está cubierta por pruebas de frontend.
+- Verificación final: backend `npm.cmd test` (110 pruebas), frontend `npm.cmd run test:ci` (108 pruebas) y `npm.cmd run build` correctos.
+- Las alertas de búsquedas guardadas quedan pospuestas según la decisión anterior. Los enlaces con slug de título no se añaden porque la ficha es un diálogo sin ruta propia y los filtros ya viajan en la URL. El resto del plan está completado.

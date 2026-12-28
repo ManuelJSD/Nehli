@@ -217,13 +217,14 @@ router.post('/explore', limit, async (req, res) => {
         return res.status(400).json({ message: 'Comprueba los filtros. Puedes seleccionar hasta diez años por búsqueda.' });
     }
     const { from, to, list, library, draw, sort, weighted, allListed, previousId,
-        excludeIds, limit: pageLimit, offset, seed } = filters;
+        excludeIds, limit: pageLimit, offset, seed, q } = filters;
     try {
         if (!mal.clientId()) return res.status(503).json({ message: 'Configura MyAnimeList en Administración para explorar anime.' });
         let tracked;
+        let token;
         {
             const config = mal.oauthConfig();
-            const token = config && await mal.accessToken(config, req.user.id);
+            token = config && await mal.accessToken(config, req.user.id);
             if (list && !token) return res.status(409).json({ message: 'Vincula tu cuenta de MyAnimeList en Seguimiento para usar el filtro de lista.' });
             if (token) tracked = await mal.userAnimeList(token).catch(error => {
                 if (list) throw error;
@@ -232,7 +233,30 @@ router.post('/explore', limit, async (req, res) => {
         const titles = new Map();
         let partial = false;
         let warning = '';
-        if (draw && allListed) {
+        if (q) {
+            const runSearch = async searchOffset => {
+                if (token) {
+                    try { return await mal.search(q, searchOffset, token, true); }
+                    catch (error) { if (error.status !== 401) throw error; }
+                }
+                return mal.search(q, searchOffset, undefined, true);
+            };
+            const first = await runSearch(0);
+            for (const item of first.items || []) if (!titles.has(item.id)) titles.set(item.id, item);
+            if (first.more) {
+                for (let searchOffset = 24; searchOffset <= 72; searchOffset += 24) {
+                    try {
+                        const page = await runSearch(searchOffset);
+                        for (const item of page.items || []) if (!titles.has(item.id)) titles.set(item.id, item);
+                        if (!page.more) break;
+                    } catch {
+                        partial = true;
+                        warning = 'No se pudieron consultar todas las páginas de la búsqueda; los resultados pueden estar incompletos.';
+                        break;
+                    }
+                }
+            }
+        } else if (draw && allListed) {
             for (const [id, item] of tracked) titles.set(id, item);
         } else {
             const tasks = [];
@@ -260,7 +284,8 @@ router.post('/explore', limit, async (req, res) => {
             dismissed = new Set(rows.map(row => row.animeId));
         }
         let items = [...titles.values()].filter(item => matchesFilters(item, filters, {
-            trackedStatus: tracked?.get(item.id)?.tracking?.status, dismissed, ignoreYears: allListed
+            trackedStatus: tracked?.get(item.id)?.tracking?.status ?? item.tracking?.status,
+            dismissed, ignoreYears: allListed || Boolean(q)
         }));
         if (items.length) {
             const { recommendationLibrary } = require('../controllers/thumbnail');
@@ -548,6 +573,37 @@ async function setDismissal(req, res, next) {
 
 router.put('/for-you/dismissals/:id', limit, setDismissal);
 router.delete('/for-you/dismissals/:id', limit, setDismissal);
+
+router.get('/related/:id', limit, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!/^\d+$/.test(req.params.id) || !Number.isSafeInteger(id) || id < 1) return res.sendStatus(400);
+    try {
+        if (!mal.clientId()) return res.status(503).json({ message: 'Configura MyAnimeList en Administración para explorar anime.' });
+        const config = mal.oauthConfig();
+        const token = config && await mal.accessToken(config, req.user.id);
+        let items = await mal.relatedAnime(id, token || undefined);
+        if (items.length) {
+            const rows = await AnimeDismissal.findAll({ where: { accountId: req.user.id }, attributes: ['animeId'], raw: true });
+            const dismissed = new Set(rows.map(row => row.animeId));
+            items = items.filter(item => !dismissed.has(item.id));
+            if (items.length) {
+                if (token) {
+                    const tracked = await mal.userAnimeList(token).catch(() => undefined);
+                    if (tracked) {
+                        items = items.map(item => ({
+                            ...item, tracking: tracked.get(item.id)?.tracking ?? item.tracking ?? null
+                        }));
+                    }
+                }
+                const { recommendationLibrary } = require('../controllers/thumbnail');
+                const { canAccessCategory } = require('../utils/accessPolicy');
+                const matches = await recommendationLibrary(items, category => canAccessCategory(req, category));
+                items = items.map(item => ({ ...item, ...matches.get(item.id) }));
+            }
+        }
+        res.json({ items });
+    } catch (error) { providerError(res, error); }
+});
 
 router.get('/statistics', limit, (req, res) => withToken(req, res, async token => {
     const { calendarEpisodes } = require('../controllers/thumbnail');

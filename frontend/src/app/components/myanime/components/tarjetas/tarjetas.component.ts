@@ -3,7 +3,7 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
 import { RouterLink } from '@angular/router';
 import { AnimeCard } from 'src/app/services/myanime.service';
-import { animeFormats } from 'src/app/services/mal.service';
+import { animeFormats, animeStatuses } from 'src/app/services/mal.service';
 import { broadcastLabel } from '../../anime-broadcast';
 
 @Component({
@@ -28,6 +28,11 @@ export class TarjetasComponent {
   readonly preview = output<boolean>();
   readonly failedCover = signal<string | null>(null);
   readonly planned = computed(() => this.data().trackingStatus === 'plan_to_watch');
+  readonly trackingLabel = computed(() => {
+    const status = this.data().trackingStatus;
+    if (!status) return '';
+    return animeStatuses.find(entry => entry.id === status)?.label ?? status;
+  });
   private readonly formatNames = new Map(animeFormats.map(format => [format.id, format.name]));
 
   formatLabel(format?: string): string {

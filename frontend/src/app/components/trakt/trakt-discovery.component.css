@@ -419,6 +419,7 @@ summary:focus-visible, [tabindex]:focus-visible, .view-import:focus-within {
   .detail-poster { width: min(52%, 10rem); }
   .detail-copy { flex-basis: auto; padding-top: 0; }
   .recommended-actions { justify-content: flex-start; }
+  .detail-actions { position: sticky; inset-block-end: 0; z-index: 1; padding-block: .55rem; background: var(--p); border-block-start: 1px solid var(--b); }
 }
 @media (max-width: 480px) {
   .explorer-primary { grid-template-columns: minmax(0, 1fr); }

@@ -35,7 +35,17 @@ dialog::backdrop { background: #060c17cf; }
 .detail-button:hover:not(:disabled) { background: #2b4363; }
 .detail-button[aria-pressed="true"] { background: #274c77; }
 .detail-button:disabled { opacity: .55; cursor: default; }
-.detail-actions { display: flex; flex-wrap: wrap; gap: .55rem; margin-block: .9rem; }
+.detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-block: .9rem; }
+.detail-availability { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; margin: .55rem 0 0; color: #b7cbe5; font-size: .82rem; }
+.detail-available { color: #a4e5cf; font-weight: 600; }
+.detail-state { display: inline-flex; align-items: center; gap: .3rem; color: #c6f6d5; font-size: .82rem; }
+.detail-play { text-decoration: none; }
+@media (max-width: 560px) {
+  .detail-actions {
+    position: sticky; inset-block-end: 0; z-index: 1; padding-block: .55rem;
+    background: #111b2b; border-block-start: 1px solid #354969;
+  }
+}
 .franchise { margin-block: 1rem; padding: .7rem; border: 1px solid #405474; border-radius: .55rem; }
 .franchise summary { cursor: pointer; font-weight: 600; }
 .franchise h3 { margin: .85rem 0 .3rem; }

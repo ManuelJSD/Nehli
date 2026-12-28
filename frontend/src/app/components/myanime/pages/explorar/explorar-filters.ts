@@ -1,6 +1,7 @@
 export interface Filters {
   from: number;
   to: number;
+  q: string;
   include: number[];
   exclude: number[];
   match: 'all' | 'any';
@@ -134,7 +135,7 @@ export function optionName(options: readonly Option[], id: string, fallback = ''
 
 export function defaultFilters(year = new Date().getFullYear()): Filters {
   return {
-    from: year, to: year, include: [], exclude: [], match: 'all', formats: [], excludeFormats: [], studio: '',
+    from: year, to: year, q: '', include: [], exclude: [], match: 'all', formats: [], excludeFormats: [], studio: '',
     minEpisodes: null, maxEpisodes: null, maxMinutes: null, minScore: null, maxScore: null,
     minMembers: null, maxMembers: null, airing: '', season: '', source: '', rating: '', list: '',
     library: false, hideDismissed: true, sort: 'popular'
@@ -200,6 +201,7 @@ export function normalizeFilters(raw: unknown, year = new Date().getFullYear()):
   const maxMembersRaw = positiveInt(data['maxMembers'], 100_000_000);
   return {
     from, to,
+    q: typeof data['q'] === 'string' ? data['q'].trim().slice(0, 100) : '',
     include: numberArray(data['include']),
     exclude: numberArray(data['exclude']),
     match: data['match'] === 'any' ? 'any' : 'all',
@@ -226,7 +228,7 @@ export function normalizeFilters(raw: unknown, year = new Date().getFullYear()):
 
 export function toApiFilters(filters: Filters): Record<string, unknown> {
   return {
-    from: filters.from, to: filters.to, include: [...filters.include], exclude: [...filters.exclude],
+    from: filters.from, to: filters.to, q: filters.q.trim(), include: [...filters.include], exclude: [...filters.exclude],
     match: filters.match, formats: [...filters.formats], excludeFormats: [...filters.excludeFormats],
     studio: filters.studio.trim(), minEpisodes: filters.minEpisodes ?? 0, maxEpisodes: filters.maxEpisodes ?? 0,
     maxMinutes: filters.maxMinutes ?? 0, minScore: filters.minScore ?? 0, maxScore: filters.maxScore ?? 0,
@@ -236,7 +238,7 @@ export function toApiFilters(filters: Filters): Record<string, unknown> {
   };
 }
 
-const QUERY_KEYS = ['from', 'to', 'include', 'exclude', 'match', 'formats', 'excludeFormats', 'studio',
+const QUERY_KEYS = ['from', 'to', 'q', 'include', 'exclude', 'match', 'formats', 'excludeFormats', 'studio',
   'minEpisodes', 'maxEpisodes', 'maxMinutes', 'minScore', 'maxScore', 'minMembers', 'maxMembers',
   'airing', 'season', 'source', 'rating', 'list', 'library', 'hideDismissed', 'sort'] as const;
 
@@ -245,6 +247,7 @@ export function filtersToQuery(filters: Filters, year = new Date().getFullYear()
   const def = defaultFilters(year);
   params.set('from', String(filters.from));
   params.set('to', String(filters.to));
+  if (filters.q.trim()) params.set('q', filters.q.trim());
   if (filters.include.length) params.set('include', filters.include.join(','));
   if (filters.exclude.length) params.set('exclude', filters.exclude.join(','));
   if (filters.match !== def.match) params.set('match', filters.match);
@@ -282,6 +285,7 @@ export function queryToFilters(query: string, year = new Date().getFullYear()): 
   };
   raw['from'] = numeric('from');
   raw['to'] = numeric('to');
+  raw['q'] = params.get('q') ?? undefined;
   raw['include'] = list('include', Number);
   raw['exclude'] = list('exclude', Number);
   raw['match'] = params.get('match');
@@ -327,6 +331,9 @@ export function activeChips(filters: Filters, year: number, tagNames: ReadonlyMa
   const def = defaultFilters(year);
   const tagLabel = (id: number) => tagNames.get(id) ?? '#' + id;
   const formatLabel = (id: string) => formatNames.get(id) ?? id;
+  if (filters.q.trim()) {
+    chips.push({ key: 'q', label: 'Título: ' + filters.q.trim(), remove: f => { f.q = ''; } });
+  }
   if (filters.from !== def.from || filters.to !== def.to) {
     chips.push({ key: 'years', label: 'Años ' + filters.from + '–' + filters.to,
       remove: f => { f.from = def.from; f.to = def.to; } });
@@ -397,7 +404,7 @@ export function activeChips(filters: Filters, year: number, tagNames: ReadonlyMa
     chips.push({ key: 'list', label: 'Mi lista MAL: ' + label, remove: f => { f.list = ''; } });
   }
   if (filters.library) {
-    chips.push({ key: 'library', label: 'En mi biblioteca', remove: f => { f.library = false; } });
+    chips.push({ key: 'library', label: 'Solo disponible en Nehli', remove: f => { f.library = false; } });
   }
   if (!filters.hideDismissed) {
     chips.push({ key: 'hideDismissed', label: 'Mostrar descartados', remove: f => { f.hideDismissed = true; } });

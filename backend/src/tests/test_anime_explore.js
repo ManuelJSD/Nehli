@@ -46,6 +46,9 @@ test('parseExploreFilters normalizes defaults, ranges and new filters', () => {
     assert.deepEqual(extended.excludeFormats, ['ova', 'special']);
     assert.deepEqual(extended.excludeIds, [3, 4]);
     assert.equal(extended.hideDismissed, false);
+    assert.equal(explore.parseExploreFilters(baseFilters({ q: '  Frieren  ' }), 2026).q, 'Frieren');
+    assert.equal(explore.parseExploreFilters(baseFilters({ q: 42 }), 2026), null);
+    assert.equal(explore.parseExploreFilters(baseFilters({ q: 'a'.repeat(101) }), 2026), null);
     assert.equal(explore.parseExploreFilters(baseFilters({ maxEpisodes: null, minEpisodes: null }), 2026).maxEpisodes, 0);
     assert.equal(explore.parseExploreFilters(baseFilters({ from: 2010, to: 2020 }), 2026), null);
     assert.equal(explore.parseExploreFilters(baseFilters({ from: 2024, to: 2024, sort: 'unknown' }), 2026), null);
@@ -164,7 +167,9 @@ test('animeResults maps source, rating, season, members and broadcast', async ()
 function routeHarness(options = {}) {
     const router = { use() {}, get() {}, put() {}, patch() {}, delete() {} };
     let explore;
+    let related;
     router.post = (path, ...handlers) => { if (path === '/explore') explore = handlers.at(-1); };
+    router.get = (path, ...handlers) => { if (path === '/related/:id') related = handlers.at(-1); };
     const calls = [];
     const mal = {
         clientId: () => 'fixture',
@@ -173,10 +178,11 @@ function routeHarness(options = {}) {
         userAnimeList: async () => options.tracked || new Map(),
         discover: async ({ year, season }) => {
             calls.push(year + ':' + season);
-            return options.discover(year, season);
+            return options.discover ? options.discover(year, season) : { items: [] };
         },
         statuses: new Set(['watching', 'completed', 'on_hold', 'dropped', 'plan_to_watch']),
-        search: async () => ({ items: [], more: false }),
+        search: async (...args) => options.search ? options.search(...args) : { items: [], more: false },
+        relatedAnime: async (...args) => options.relatedAnime ? options.relatedAnime(...args) : [],
         suggestions: async () => ({ items: [], more: false }),
         forYou: async () => ({ sequels: [], recommendations: [], incomplete: false }),
         statistics: async () => ({}),
@@ -200,7 +206,11 @@ function routeHarness(options = {}) {
         '../config/mysql': { sequelize: { transaction: async run => run({}) } },
         '../utils/metadataCache': { load: async (_type, _key, _ttl, generate) => generate() },
         '../utils/mal': mal,
-        '../controllers/thumbnail': { recommendationLibrary: async () => new Map(), calendarEpisodes: async () => new Map(), playbackMalEpisode: async () => null },
+        '../controllers/thumbnail': {
+            recommendationLibrary: async items => options.recommendationLibrary
+                ? options.recommendationLibrary(items) : new Map(),
+            calendarEpisodes: async () => new Map(), playbackMalEpisode: async () => null
+        },
         '../utils/accessPolicy': { canAccessCategory: async () => true }
     });
     async function request(body) {
@@ -209,7 +219,14 @@ function routeHarness(options = {}) {
         await explore({ user: { id: 1 }, body }, response);
         return response;
     }
-    return { request, calls };
+    async function requestRelated(id) {
+        const response = { code: 200, status(code) { this.code = code; return this; }, set() { return this; },
+            sendStatus(code) { this.code = code; return this; },
+            json(payload) { this.body = JSON.parse(JSON.stringify(payload)); return this; } };
+        await related({ user: { id: 1 }, params: { id } }, response);
+        return response;
+    }
+    return { request, requestRelated, calls };
 }
 
 test('explore paginates and sorts on the server, hides dismissals and reports partial failures', async () => {
@@ -414,6 +431,76 @@ test('saved views routes create, default, rename, delete and validate views', as
     assert.equal(tooMany.code, 409);
     const listed = await call('GET', '/views');
     assert.equal(listed.body.views.length, 30);
+});
+
+test('explore searches by title with details, ignores years and combines filters and dismissals', async () => {
+    const searchCalls = [];
+    const { request } = routeHarness({
+        token: 'fixture',
+        dismissals: [{ animeId: 2 }],
+        recommendationLibrary: items => new Map(items.filter(item => item.id === 1)
+            .map(item => [item.id, { inLibrary: true, localEpisodeCount: 4 }])),
+        search: async (q, offset, token, detailed) => {
+            searchCalls.push([q, offset, token, detailed]);
+            if (offset === 0) {
+                return {
+                    items: [
+                        anime(1, { title: 'Frieren', year: '2023', mean: 9.1 }),
+                        anime(2, { title: 'Frieren descartado', year: '2023', mean: 9.5 })
+                    ],
+                    more: true
+                };
+            }
+            return { items: [anime(3, { title: 'Frieren bajo', year: '2023', mean: 5 })], more: false };
+        }
+    });
+    const response = await request(baseFilters({ q: '  Frieren  ', from: 2024, to: 2024, minScore: 8 }));
+    assert.equal(response.code, 200);
+    assert.deepEqual(searchCalls, [['Frieren', 0, 'fixture', true], ['Frieren', 24, 'fixture', true]]);
+    assert.deepEqual(response.body.items.map(item => item.id), [1]);
+    assert.equal(response.body.items[0].inLibrary, true);
+    assert.equal(response.body.items[0].localEpisodeCount, 4);
+    assert.equal(response.body.total, 1);
+});
+
+test('explore title search retries without token after a 401 and reports partial pages', async () => {
+    const searchCalls = [];
+    const { request } = routeHarness({
+        token: 'expired',
+        search: async (q, offset, token) => {
+            searchCalls.push([q, offset, token || '']);
+            if (token) throw Object.assign(new Error('invalid token'), { status: 401 });
+            if (offset === 0) return { items: [anime(4, { title: 'Búsqueda' })], more: true };
+            throw Object.assign(new Error('rate limit'), { status: 429 });
+        }
+    });
+    const response = await request(baseFilters({ q: 'Búsqueda' }));
+    assert.equal(response.code, 200);
+    assert.deepEqual(searchCalls[0], ['Búsqueda', 0, 'expired']);
+    assert.deepEqual(searchCalls[1], ['Búsqueda', 0, '']);
+    assert.deepEqual(response.body.items.map(item => item.id), [4]);
+    assert.equal(response.body.partial, true);
+    assert.match(response.body.warning, /incompletos/);
+});
+
+test('related route validates ids, hides dismissals and enriches library and tracking', async () => {
+    const tracked = new Map([[1, { ...anime(1), tracking: { status: 'watching', episodes: 3, score: 8 } }]]);
+    const { requestRelated } = routeHarness({
+        token: 'fixture',
+        tracked,
+        dismissals: [{ animeId: 2 }],
+        relatedAnime: async () => [anime(1), anime(2)],
+        recommendationLibrary: items => new Map(items.filter(item => item.id === 1)
+            .map(item => [item.id, { inLibrary: true, localEpisodeCount: 6 }]))
+    });
+    const response = await requestRelated('1');
+    assert.equal(response.code, 200);
+    assert.deepEqual(response.body.items.map(item => item.id), [1]);
+    assert.equal(response.body.items[0].inLibrary, true);
+    assert.equal(response.body.items[0].localEpisodeCount, 6);
+    assert.equal(response.body.items[0].tracking.status, 'watching');
+    const invalid = await requestRelated('abc');
+    assert.equal(invalid.code, 400);
 });
 
 test('draw from catalogue supports weighted picks and filters', async () => {

@@ -59,8 +59,9 @@
               [attr.aria-label]="'Añadir ' + anime.title + ' a pendientes en MyAnimeList'">
               <i class="pi pi-plus" aria-hidden="true"></i> Pendiente
             </button>
-          } @else if (planned()) {
-            <span class="card-state"><i class="pi pi-check" aria-hidden="true"></i> En pendientes MAL</span>
+          } @else {
+            <span class="card-state"><i class="pi pi-check" aria-hidden="true"></i>
+              {{ planned() ? 'En pendientes MAL' : trackingLabel() }}</span>
           }
           <button type="button" (click)="moreLike.emit()"
             [attr.aria-label]="'Buscar títulos similares a ' + anime.title">

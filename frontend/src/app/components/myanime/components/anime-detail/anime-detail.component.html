@@ -1,4 +1,4 @@
-<dialog #dialog aria-label="Ficha de anime" (close)="close()">
+<dialog #dialog aria-label="Ficha de anime" (close)="close()" (click)="backdropClose($event, dialog)">
   <form method="dialog" class="dialog-toolbar">
     <button class="detail-button" autofocus aria-label="Cerrar ficha"><i class="pi pi-times" aria-hidden="true"></i></button>
   </form>
@@ -22,10 +22,45 @@
           @if (info?.rating || item.score || item.mean; as rating) {
             <span><i class="pi pi-star-fill" aria-hidden="true"></i> {{ rating | number:'1.0-2' }}/10 en MAL</span>
           }
+          @if (item.members) { <span>{{ item.members | number }} miembros</span> }
+          @if (item.season) { <span>{{ seasonLabels[item.season] || item.season }}</span> }
+          @if (item.source) { <span>{{ sourceLabels[item.source] || item.source }}</span> }
+          @if (item.rating) { <span>Clasificación {{ ratingLabels[item.rating] || item.rating }}</span> }
         </div>
-        @if (info?.genres?.length) { <p class="genres">{{ info?.genres?.join(' · ') }}</p> }
-        @if (compareEnabled() || moreLikeEnabled()) {
+        @if (info?.genres?.length || item.genres?.length) {
+          <p class="genres">{{ info?.genres?.length ? info?.genres?.join(' · ') : item.genres?.join(' · ') }}</p>
+        }
+        <p class="detail-availability">
+          @if (item.inLibrary) {
+            <span class="detail-available"><i class="pi pi-check" aria-hidden="true"></i> Disponible en Nehli</span>
+            @if (item.localEpisodeCount) {
+              <span>{{ item.localEpisodeCount }} {{ item.localEpisodeCount === 1 ? 'episodio local' : 'episodios locales' }}</span>
+            }
+          } @else {
+            <span>No está en tu biblioteca Nehli</span>
+          }
+        </p>
+        @if (compareEnabled() || moreLikeEnabled() || quickActions()) {
           <div class="detail-actions">
+            @if (item.localEpisode; as episode) {
+              @if (videoLink(episode.category, episode.title, episode); as link) {
+                <a class="detail-button detail-play" [routerLink]="link.url" [queryParams]="link.params"
+                  (click)="closeFromAction()">
+                  <i class="pi pi-play" aria-hidden="true"></i>
+                  Reproducir {{ item.format === 'movie' ? 'película' : 'E' + episode.number }}
+                </a>
+              }
+            }
+            @if (quickActions()) {
+              @if (item.trackingStatus) {
+                <span class="detail-state"><i class="pi pi-check" aria-hidden="true"></i>
+                  {{ trackingLabel(item.trackingStatus) }} en tu lista MAL</span>
+              } @else {
+                <button type="button" class="detail-button" [disabled]="busy()" (click)="requestPlan()">
+                  <i class="pi pi-bookmark" aria-hidden="true"></i> Me lo apunto
+                </button>
+              }
+            }
             @if (compareEnabled()) {
               <button type="button" class="detail-button" [attr.aria-pressed]="compareSelected()"
                 [disabled]="compareFull() && !compareSelected()" (click)="requestCompare()">
@@ -36,6 +71,11 @@
             @if (moreLikeEnabled()) {
               <button type="button" class="detail-button" (click)="requestMoreLike()">
                 <i class="pi pi-search" aria-hidden="true"></i> Más como este
+              </button>
+            }
+            @if (quickActions()) {
+              <button type="button" class="detail-button" [disabled]="busy()" (click)="requestDismiss()">
+                <i class="pi pi-eye-slash" aria-hidden="true"></i> No me interesa
               </button>
             }
           </div>
@@ -103,7 +143,7 @@
             @if (guide.partial) { <p>La guía muestra las relaciones que se pudieron consultar.</p> }
           }
         </details>
-        <a class="detail-button mal-link" [href]="'https://myanimelist.net/anime/' + item.id" target="_blank" rel="noopener noreferrer">
+        <a class="detail-button mal-link" [href]="item.url || ('https://myanimelist.net/anime/' + item.id)" target="_blank" rel="noopener noreferrer">
           Ver en MyAnimeList <i class="pi pi-external-link" aria-hidden="true"></i>
         </a>
       </div>

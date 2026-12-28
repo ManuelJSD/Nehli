@@ -41,7 +41,7 @@
     </div>
   </div>
 
-  <details class="cinema-draw">
+  <details class="cinema-draw" [open]="panels['draw'] ?? false" (toggle)="togglePanel('draw', $event)">
     <summary>
       <i class="pi pi-compass" aria-hidden="true"></i> Cine o serie al azar
       <i class="pi pi-chevron-down disclosure" aria-hidden="true"></i>
@@ -123,6 +123,17 @@
               <i class="pi pi-plus" aria-hidden="true"></i> {{ drawSaving ? 'Guardando…' : 'Me lo apunto' }}
             </button>
           }
+          <button type="button" class="action" [attr.aria-pressed]="isCompared(drawResult)"
+                  [disabled]="compared.length >= 3 && !isCompared(drawResult)" (click)="toggleComparison(drawResult)">
+            <i class="pi" [class.pi-check]="isCompared(drawResult)" [class.pi-clone]="!isCompared(drawResult)" aria-hidden="true"></i>
+            {{ isCompared(drawResult) ? 'En comparación' : 'Comparar' }}
+          </button>
+          <button type="button" class="action" (click)="moreLike(drawResult)">
+            <i class="pi pi-search" aria-hidden="true"></i> Más como este
+          </button>
+          <button type="button" class="action" [disabled]="!!actionBusyKey" (click)="dismissTitle(drawResult)">
+            <i class="pi pi-eye-slash" aria-hidden="true"></i> No me interesa
+          </button>
           <button type="button" class="action" (click)="showDetails(drawResult)">Ver ficha</button>
         </div>
       </div>
@@ -238,7 +249,7 @@
     </div>
     @if (filterError) { <p class="explorer-range" role="alert">{{ filterError }}</p> }
 
-    <details class="explorer-advanced">
+    <details class="explorer-advanced" [open]="panels['advanced'] ?? false" (toggle)="togglePanel('advanced', $event)">
       <summary>
         <i class="pi pi-sliders-h" aria-hidden="true"></i> Más filtros
         @if (advancedFilterCount) { <span class="advanced-count">{{ advancedFilterCount }} activos</span> }
@@ -330,11 +341,15 @@
       <button type="button" class="action" (click)="clearFilters()">
         <i class="pi pi-filter-slash" aria-hidden="true"></i> Limpiar filtros
       </button>
+      <button type="button" class="action" (click)="copyLink()">
+        <i class="pi pi-link" aria-hidden="true"></i> Copiar enlace
+      </button>
       <button class="action play explorer-search" type="submit" [disabled]="loading || !!filterError">
         <i class="pi pi-search" aria-hidden="true"></i> {{ loading ? 'Buscando…' : 'Aplicar filtros' }}
       </button>
     </div>
   </form>
+  @if (linkMessage) { <p class="view-message" role="status" aria-live="polite">{{ linkMessage }}</p> }
 
   @let chips = activeChips;
   @if (chips.length) {
@@ -347,7 +362,7 @@
     </div>
   }
 
-  <details class="saved-views">
+  <details class="saved-views" [open]="panels['saved'] ?? false" (toggle)="togglePanel('saved', $event)">
     <summary>
       <i class="pi pi-bookmark" aria-hidden="true"></i> Vistas guardadas <span>{{ saved.length }}</span>
       @if (viewsLoading) { <small role="status">Sincronizando…</small> }
@@ -613,7 +628,7 @@
   }
 
   <section class="explorer-recommendations" aria-labelledby="recommended-title">
-    <details class="recommended" #recommendedPanel (toggle)="recommendedPanel.open && loadRecommendations()">
+    <details class="recommended" [open]="panels['recommended'] ?? false" (toggle)="togglePanel('recommended', $event)">
       <summary>
         <span id="recommended-title"><i class="pi pi-star-fill" aria-hidden="true"></i> Recomendado para ti</span>
         <small>Según tu actividad en Trakt</small>
@@ -677,6 +692,12 @@
                          [class.pi-bookmark]="!inWatchlist(item)" aria-hidden="true"></i>
                       {{ inWatchlist(item) ? 'En watchlist' : 'Me lo apunto' }}
                     </button>
+                    <button type="button" class="action" [attr.aria-pressed]="isCompared(item)"
+                            [disabled]="compared.length >= 3 && !isCompared(item)" (click)="toggleComparison(item)">
+                      <i class="pi" [class.pi-check]="isCompared(item)"
+                         [class.pi-clone]="!isCompared(item)" aria-hidden="true"></i>
+                      {{ isCompared(item) ? 'En comparación' : 'Comparar' }}
+                    </button>
                     @if (linkFor(item); as link) {
                       <a class="action play" [routerLink]="link.url" [queryParams]="link.params">
                         <i class="pi pi-play" aria-hidden="true"></i> Reproducir en Nehli
@@ -699,7 +720,7 @@
   </section>
 
   <section class="dismissed-section" aria-labelledby="dismissed-heading">
-    <details class="dismissed-panel" #dismissedPanel (toggle)="dismissedPanel.open && loadDismissals()">
+    <details class="dismissed-panel" [open]="panels['dismissed'] ?? false" (toggle)="togglePanel('dismissed', $event)">
       <summary>
         <span id="dismissed-heading"><i class="pi pi-eye-slash" aria-hidden="true"></i> Títulos descartados</span>
         <small>«No me interesa» · restáuralos cuando quieras</small>

@@ -12,6 +12,7 @@
 .choice-menu > summary i { flex: none; }
 .explorer-range { margin: .75rem 0 0; color: var(--anime-muted); font-size: .8rem; }
 .explorer-actions { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-block-start: .85rem; }
+.filter-search { grid-column: 1 / -1; }
 .explorer-actions > .filter-library-option { align-self: center; margin-inline-end: 0; min-height: 2.65rem; }
 .explorer-actions > button:first-of-type { margin-inline-start: auto; }
 .explorer button, .explorer-pagination button {
@@ -120,7 +121,7 @@
 .anime-draw-controls, .anime-draw-result { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-top: .75rem; }
 .anime-draw-filter { display: inline-flex; gap: .45rem; align-items: center; min-height: 2.75rem; }
 .anime-draw p { margin: .55rem 0 0; color: #b7cbe5; font-size: .9rem; }
-.anime-draw-button { min-height: 2.75rem; padding: .45rem .8rem; border: 1px solid #496385; border-radius: .5rem; background: #203653; color: #eef4ff; font: inherit; cursor: pointer; }
+.anime-draw-button { display: inline-flex; align-items: center; gap: .35rem; min-height: 2.75rem; padding: .45rem .8rem; border: 1px solid #496385; border-radius: .5rem; background: #203653; color: #eef4ff; font: inherit; text-decoration: none; cursor: pointer; }
 .anime-draw-button:disabled { opacity: .7; cursor: wait; }
 .anime-draw-result { align-items: flex-start; padding: .65rem; border-radius: .5rem; background: #18263b; }
 .anime-draw-result img { width: 2.75rem; aspect-ratio: 2 / 3; object-fit: cover; border-radius: .3rem; }
@@ -315,18 +316,46 @@
 .explorer-end { margin: 0; color: var(--anime-muted); font-size: .84rem; }
 
 .explorer-recommendations { margin-block-start: 1rem; }
-.recommended {
+.recommended, .dismissed-panel, .related-section {
   padding: .8rem 1rem; border: 1px solid var(--anime-line); border-radius: .75rem; background: var(--anime-panel);
 }
-.recommended > summary {
+.related-section { margin-block-start: 1rem; }
+.section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-block-end: .65rem; }
+.section-head h2 { margin: 0; font-size: 1.05rem; }
+.related-tools { display: flex; flex-wrap: wrap; gap: .4rem; }
+.related-section button, .dismissed-panel button {
+  display: inline-flex; align-items: center; gap: .35rem; min-height: 2.35rem; padding: .35rem .65rem;
+  border: 1px solid #405474; border-radius: .5rem; background: #17273e; color: #eef4ff;
+  font: inherit; font-size: .8rem; cursor: pointer;
+}
+.related-section button:disabled, .dismissed-panel button:disabled { opacity: .55; cursor: default; }
+.related-section p, .dismissed-panel > .dismissed-body > p { margin: .35rem 0; color: var(--anime-muted); font-size: .85rem; }
+.related-grid {
+  list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: .65rem; margin: 0; padding: 0;
+}
+.recommended > summary, .dismissed-panel > summary {
   display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 2.5rem;
   cursor: pointer; list-style: none;
 }
-.recommended > summary::-webkit-details-marker { display: none; }
-.recommended > summary span { display: inline-flex; align-items: center; gap: .45rem; font-weight: 650; }
-.recommended > summary small { color: var(--anime-muted); font-size: .78rem; }
-.recommended > summary .disclosure { margin-inline-start: auto; font-size: .75rem; transition: transform .15s ease; }
-.recommended[open] > summary .disclosure { transform: rotate(180deg); }
+.recommended > summary::-webkit-details-marker, .dismissed-panel > summary::-webkit-details-marker { display: none; }
+.recommended > summary span, .dismissed-panel > summary span { display: inline-flex; align-items: center; gap: .45rem; font-weight: 650; }
+.recommended > summary small, .dismissed-panel > summary small { color: var(--anime-muted); font-size: .78rem; }
+.recommended > summary .disclosure, .dismissed-panel > summary .disclosure { margin-inline-start: auto; font-size: .75rem; transition: transform .15s ease; }
+.recommended[open] > summary .disclosure, .dismissed-panel[open] > summary .disclosure { transform: rotate(180deg); }
+.dismissed-body { display: grid; gap: .6rem; margin-block-start: .65rem; }
+.dismissed-list {
+  list-style: none; display: grid; gap: .45rem; margin: 0; padding: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+}
+.dismissed-list li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .55rem;
+  padding: .45rem; border: 1px solid var(--anime-line); border-radius: .5rem; background: #142136;
+}
+.dismissed-poster { display: grid; place-items: center; width: 2.2rem; aspect-ratio: 2 / 3; border-radius: .25rem; overflow: hidden; background: #1b2b43; color: #b7cbe5; }
+.dismissed-poster img { width: 100%; height: 100%; object-fit: cover; }
+.dismissed-title { min-width: 0; overflow-wrap: anywhere; font-size: .85rem; }
+.dismissed-more { justify-self: start; }
 .recommended-body { display: grid; gap: .6rem; margin-block-start: .65rem; }
 .recommended-body > p { margin: 0; color: var(--anime-muted); font-size: .85rem; }
 .recommended-error {
@@ -356,7 +385,15 @@
 .recommended-reason { margin: 0; color: var(--anime-muted); font-size: .78rem; line-height: 1.35; }
 .recommended-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: .35rem; }
 .recommended-actions button { min-height: 2.1rem; padding: .3rem .5rem; font-size: .75rem; }
+.recommended-actions a {
+  display: inline-flex; align-items: center; gap: .35rem; min-height: 2.1rem; padding: .3rem .5rem;
+  border: 1px solid #405474; border-radius: .5rem; background: #17273e; color: #eef4ff;
+  font-size: .75rem; text-decoration: none;
+}
+.recommended-state { display: inline-flex; align-items: center; gap: .3rem; padding: .3rem .2rem; color: #c6f6d5; font-size: .78rem; }
 .recommended-refresh { justify-self: start; }
+.related-section button:focus-visible, .related-section a:focus-visible,
+.dismissed-panel button:focus-visible, .recommended-actions a:focus-visible { outline: 2px solid #a9cbff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .recommended > summary .disclosure { transition: none; }
+  .recommended > summary .disclosure, .dismissed-panel > summary .disclosure { transition: none; }
 }

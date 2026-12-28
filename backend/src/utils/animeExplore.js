@@ -37,10 +37,11 @@ function validTags(value) {
 function parseExploreFilters(body, currentYear = new Date().getFullYear()) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
     const { from, to, match = 'all', studio = '', airing = '', list = '', library = false,
-        hideDismissed = true, season = '', source = '', rating = '', draw = false, weighted = false,
+        hideDismissed = true, season = '', source = '', rating = '', q = '', draw = false, weighted = false,
         allPending = false, allListed = false, sort = 'popular', previousId = 0 } = body;
     if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1917 || to < from ||
         to > currentYear + 2 || to - from >= MAX_YEARS) return null;
+    if (typeof q !== 'string' || q.trim().length > 100) return null;
     const include = validTags(body.include);
     const exclude = validTags(body.exclude);
     const formats = validFormats(body.formats, []);
@@ -76,7 +77,7 @@ function parseExploreFilters(body, currentYear = new Date().getFullYear()) {
     return {
         from, to, include, exclude, match, formats, excludeFormats, studio: studio.trim(),
         minEpisodes, maxEpisodes, maxMinutes, minScore, maxScore, minMembers, maxMembers,
-        airing, season, source, rating, list, library, hideDismissed,
+        airing, season, source, rating, list, library, hideDismissed, q: q.trim(),
         sort, draw, weighted, allPending, allListed: allListed || allPending,
         previousId, excludeIds: [...new Set(excludeIds)], limit, offset, seed
     };

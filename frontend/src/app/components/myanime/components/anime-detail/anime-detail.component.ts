@@ -4,7 +4,9 @@ import { Component, ElementRef, Pipe, PipeTransform, computed, inject, input, ou
 import { Subscription } from 'rxjs';
 import { RouterLink } from '@angular/router';
 import { videoLink } from 'src/app/interfaces/catalog-navigation';
-import { AnimeDetail, AnimeFranchise, AnimeFranchiseItem, MalService, animeStatuses } from 'src/app/services/mal.service';
+import {
+  AnimeDetail, AnimeFranchise, AnimeFranchiseItem, AnimeStatus, LocalAnimeEpisode, MalService, animeStatuses
+} from 'src/app/services/mal.service';
 import { broadcastLabel } from '../../anime-broadcast';
 
 export interface AnimePreview {
@@ -24,7 +26,13 @@ export interface AnimePreview {
   episodeDuration?: number;
   inLibrary?: boolean;
   localEpisodeCount?: number;
+  localEpisode?: LocalAnimeEpisode;
+  source?: string;
+  rating?: string;
+  season?: string;
+  members?: number;
   trackingStatus?: string;
+  url?: string;
 }
 
 @Pipe({ name: 'franchiseGroup' })
@@ -59,16 +67,29 @@ export class AnimeDetailComponent {
   readonly failedCover = signal<string | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
+  readonly seasonLabels: Record<string, string> = {
+    winter: 'Invierno', spring: 'Primavera', summer: 'Verano', fall: 'Otoño'
+  };
+  readonly sourceLabels: Record<string, string> = {
+    original: 'Original', manga: 'Manga', light_novel: 'Novela ligera', novel: 'Novela', game: 'Videojuego',
+    visual_novel: 'Novela visual', music: 'Música', anime: 'Basado en anime', other: 'Otra'
+  };
+  readonly ratingLabels: Record<string, string> = { g: 'G', pg: 'PG', pg_13: 'PG-13', r: 'R', r_plus: 'R+', rx: 'RX' };
   readonly compareEnabled = input(false);
   readonly moreLikeEnabled = input(false);
   readonly compareFull = input(false);
+  readonly quickActions = input(false);
+  readonly actionBusyId = input<number | null>(null);
   readonly selectedIds = input<readonly number[]>([]);
   readonly compareToggle = output<AnimePreview>();
   readonly moreLikeRequest = output<AnimePreview>();
+  readonly planRequest = output<AnimePreview>();
+  readonly dismissRequest = output<AnimePreview>();
   readonly compareSelected = computed(() => {
     const id = this.anime()?.id;
     return id !== undefined && this.selectedIds().includes(id);
   });
+  readonly busy = computed(() => this.anime()?.id !== undefined && this.actionBusyId() === this.anime()?.id);
   readonly broadcastLabel = broadcastLabel;
 
   open(anime: AnimePreview, enlarged = false) {
@@ -117,6 +138,44 @@ export class AnimeDetailComponent {
     if (!item) return;
     this.moreLikeRequest.emit(item);
     this.closeDialog();
+  }
+
+  trackingLabel(status: string): string {
+    return this.trackingLabels.get(status as AnimeStatus) ?? status;
+  }
+
+  requestPlan() {
+    const item = this.anime();
+    if (!item || item.trackingStatus || this.busy()) return;
+    this.planRequest.emit(item);
+  }
+
+  requestDismiss() {
+    const item = this.anime();
+    if (!item || this.busy()) return;
+    this.dismissRequest.emit(item);
+  }
+
+  hasOpen(id: number): boolean {
+    return this.anime()?.id === id;
+  }
+
+  markTracked(id: number, status: string) {
+    const item = this.anime();
+    if (item?.id === id) this.anime.set({ ...item, trackingStatus: status });
+  }
+
+  dismissOpen() {
+    this.anime.set(null);
+    this.closeDialog();
+  }
+
+  closeFromAction() {
+    this.closeDialog();
+  }
+
+  backdropClose(event: MouseEvent, dialog: HTMLDialogElement): void {
+    if (event.target === dialog) dialog.close();
   }
 
   private closeDialog() {

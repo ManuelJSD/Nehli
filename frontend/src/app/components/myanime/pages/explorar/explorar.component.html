@@ -4,10 +4,10 @@
   [actionBusyId]="actionBusyId" [items]="results" [loading]="loading" [error]="!!error"
   [rateLimited]="rateLimited" [errorMessage]="error" [warning]="warning" [showEmpty]="hasSearched"
   [customEmpty]="true" (compareToggle)="toggleComparison($event)" (dismissAnime)="dismissFromExplorer($event)"
-  (planAnime)="planFromExplorer($event)" (moreLike)="moreLikeFrom($event)" (reload)="search()">
+  (planAnime)="planFromExplorer($event)" (moreLike)="moreLike($event)" (reload)="search()">
 
   <div animeControls class="explorer">
-    <details class="anime-draw">
+    <details class="anime-draw" [open]="panels['draw'] ?? false" (toggle)="togglePanel('draw', $event)">
       <summary><i class="pi pi-compass" aria-hidden="true"></i> Anime al azar</summary>
       <div class="anime-draw-controls">
         <label class="filter-field"><span class="filter-label">Elegir de</span>
@@ -76,6 +76,13 @@
             }
           </div>
           <div class="draw-actions">
+            @if (drawResult.localEpisode; as episode) {
+              @if (videoLink(episode.category, episode.title, episode); as link) {
+                <a class="anime-draw-button" [routerLink]="link.url" [queryParams]="link.params">
+                  <i class="pi pi-play" aria-hidden="true"></i> Reproducir {{ drawResult.format === 'movie' ? 'película' : 'E' + episode.number }}
+                </a>
+              }
+            }
             @if (drawResult.trackingStatus) {
               <span class="draw-state"><i class="pi pi-check" aria-hidden="true"></i> En tu lista MAL: {{ trackingLabel(drawResult.trackingStatus) }}</span>
             } @else {
@@ -83,6 +90,17 @@
                 <i class="pi pi-plus" aria-hidden="true"></i> {{ drawSaving ? 'Guardando…' : 'Me lo apunto' }}
               </button>
             }
+            <button type="button" class="anime-draw-button" [attr.aria-pressed]="compareIds.includes(drawResult.id)"
+              [disabled]="compared.length >= 3 && !compareIds.includes(drawResult.id)" (click)="toggleComparison(drawResult)">
+              <i class="pi" [class.pi-check]="compareIds.includes(drawResult.id)" [class.pi-clone]="!compareIds.includes(drawResult.id)" aria-hidden="true"></i>
+              {{ compareIds.includes(drawResult.id) ? 'En comparación' : 'Comparar' }}
+            </button>
+            <button type="button" class="anime-draw-button" (click)="moreLike(drawResult)">
+              <i class="pi pi-search" aria-hidden="true"></i> Más como este
+            </button>
+            <button type="button" class="anime-draw-button" [disabled]="actionBusyId === drawResult.id" (click)="dismissFromExplorer(drawResult)">
+              <i class="pi pi-eye-slash" aria-hidden="true"></i> No me interesa
+            </button>
             <button type="button" class="anime-draw-button" (click)="discovery.details().open(drawResult)">Ver ficha</button>
           </div>
         </div>
@@ -156,6 +174,10 @@
 
     <form class="explorer-form" (ngSubmit)="search()" #exploration="ngForm">
       <div class="explorer-fields explorer-primary">
+        <label class="filter-field filter-search"><span class="filter-label">Buscar por título</span>
+          <input name="q" type="search" maxlength="100" autocomplete="off" placeholder="Por ejemplo, Frieren"
+            [(ngModel)]="filters.q">
+        </label>
         <label class="filter-field"><span class="filter-label">Desde</span>
           <input name="from" type="number" min="1917" [max]="thisYear + 2" required [(ngModel)]="filters.from">
         </label>
@@ -223,7 +245,7 @@
         </div>
       </div>
 
-      <details class="explorer-advanced">
+      <details class="explorer-advanced" [open]="panels['advanced'] ?? false" (toggle)="togglePanel('advanced', $event)">
         <summary>
           <i class="pi pi-sliders-h" aria-hidden="true"></i> Más filtros
           @if (advancedFilterCount) { <span class="advanced-count">{{ advancedFilterCount }} activos</span> }
@@ -320,17 +342,19 @@
       </details>
 
       <div class="explorer-actions">
-        <label class="filter-library-option"><input name="library" type="checkbox" [(ngModel)]="filters.library"> En mi biblioteca</label>
+        <label class="filter-library-option"><input name="library" type="checkbox" [(ngModel)]="filters.library"> Solo disponible en Nehli</label>
         <label class="filter-library-option"><input name="hideDismissed" type="checkbox" [(ngModel)]="filters.hideDismissed"> Ocultar descartados</label>
         @if (canRestoreLastSearch) {
           <button type="button" (click)="restoreLastSearch()"><i class="pi pi-history" aria-hidden="true"></i> Restaurar última búsqueda</button>
         }
         <button type="button" (click)="clear()">Limpiar filtros</button>
+        <button type="button" (click)="copyLink()"><i class="pi pi-link" aria-hidden="true"></i> Copiar enlace</button>
         <button class="explorer-search" type="submit" [disabled]="loading || exploration.invalid || !!yearError || !!rangeError">
           <i class="pi pi-search" aria-hidden="true"></i> {{ loading ? 'Buscando…' : 'Buscar' }}
         </button>
       </div>
     </form>
+    @if (copyMessage) { <p class="view-message" role="status">{{ copyMessage }}</p> }
 
     @let chips = activeChips;
     @if (chips.length) {
@@ -343,7 +367,7 @@
       </div>
     }
 
-    <details class="saved-views">
+    <details class="saved-views" [open]="panels['saved'] ?? false" (toggle)="togglePanel('saved', $event)">
       <summary>
         <i class="pi pi-bookmark" aria-hidden="true"></i> Vistas guardadas <span>{{ saved.length }}</span>
         @if (viewsLoading) { <small role="status">Sincronizando…</small> }
@@ -494,6 +518,9 @@
       <button type="button" (click)="widenYearsAndSearch()"><i class="pi pi-calendar" aria-hidden="true"></i> Ampliar a los últimos {{ maxYears }} años</button>
       <button type="button" (click)="relaxFiltersAndSearch()"><i class="pi pi-filter-slash" aria-hidden="true"></i> Quitar filtros avanzados</button>
       <button type="button" (click)="resetFiltersAndSearch()"><i class="pi pi-refresh" aria-hidden="true"></i> Restablecer todo</button>
+      @if (filters.hideDismissed) {
+        <button type="button" (click)="showDismissedAndSearch()"><i class="pi pi-eye" aria-hidden="true"></i> Mostrar descartados</button>
+      }
     </div>
   </div>
 
@@ -510,8 +537,46 @@
   </div>
 </app-anime-discovery>
 
+@if (relatedFor) {
+  <section class="related-section" aria-labelledby="related-heading">
+    <div class="section-head">
+      <h2 id="related-heading" #relatedHeading tabindex="-1">Más como «{{ relatedFor.title }}»</h2>
+      <div class="related-tools">
+        <button type="button" (click)="useRelatedAsFilters()" [disabled]="relatedLoading">
+          <i class="pi pi-filter" aria-hidden="true"></i> Usar como filtros
+        </button>
+        <button type="button" (click)="clearRelated()">
+          <i class="pi pi-times" aria-hidden="true"></i> Cerrar
+        </button>
+      </div>
+    </div>
+    @if (relatedLoading) {
+      <p role="status">Buscando títulos similares en MyAnimeList…</p>
+    } @else if (relatedError) {
+      <div class="recommended-error" role="alert">
+        <span>{{ relatedError }}</span>
+        <button type="button" (click)="moreLike(relatedFor)">Reintentar</button>
+      </div>
+    } @else if (relatedItems.length) {
+      <ul class="related-grid" aria-label="Títulos relacionados">
+        @for (item of relatedItems; track item.id) {
+          <li>
+            <app-tarjetas [data]="item" [compare]="true" [selected]="compareIds.includes(item.id)"
+              [comparisonFull]="compared.length >= 3" [quickActions]="true" [actionBusy]="actionBusyId === item.id"
+              (compareToggle)="toggleComparison(item)" (dismissAnime)="dismissFromExplorer(item)"
+              (planAnime)="planFromExplorer(item)" (moreLike)="moreLike(item)"
+              (preview)="discovery.details().open(item, $event)"></app-tarjetas>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>MyAnimeList no encontró títulos relacionados para este anime.</p>
+    }
+  </section>
+}
+
 <section class="explorer-recommendations" aria-labelledby="recommended-title">
-  <details class="recommended" #recommendedPanel (toggle)="recommendedPanel.open && loadRecommendations()">
+  <details class="recommended" #recommendedPanel [open]="panels['recommended'] ?? false" (toggle)="togglePanel('recommended', $event)">
     <summary>
       <span id="recommended-title"><i class="pi pi-sparkles" aria-hidden="true"></i> Recomendado para ti</span>
       <small>Según tu actividad en MyAnimeList</small>
@@ -568,13 +633,32 @@
                   <button type="button" (click)="discovery.details().open(item)">
                     <i class="pi pi-external-link" aria-hidden="true"></i> Ver ficha
                   </button>
-                  <button type="button" (click)="moreLikeFrom(item)">
+                  <button type="button" (click)="moreLike(item)">
                     <i class="pi pi-search" aria-hidden="true"></i> Más como este
                   </button>
                   <button type="button" [disabled]="actionBusyId === item.id" (click)="dismissRecommendation(item)"
                     [attr.aria-label]="'No me interesa ' + item.title">
                     <i class="pi pi-eye-slash" aria-hidden="true"></i> No me interesa
                   </button>
+                  @if (trackingOf(item)) {
+                    <span class="recommended-state"><i class="pi pi-check" aria-hidden="true"></i> {{ trackingLabel(trackingOf(item)) }}</span>
+                  } @else {
+                    <button type="button" [disabled]="actionBusyId === item.id" (click)="planRecommendation(item)">
+                      <i class="pi pi-bookmark" aria-hidden="true"></i> Me lo apunto
+                    </button>
+                  }
+                  <button type="button" [attr.aria-pressed]="compareIds.includes(item.id)"
+                    [disabled]="compared.length >= 3 && !compareIds.includes(item.id)" (click)="toggleComparison(item)">
+                    <i class="pi" [class.pi-check]="compareIds.includes(item.id)" [class.pi-clone]="!compareIds.includes(item.id)" aria-hidden="true"></i>
+                    {{ compareIds.includes(item.id) ? 'En comparación' : 'Comparar' }}
+                  </button>
+                  @if (item.localEpisode; as episode) {
+                    @if (videoLink(episode.category, episode.title, episode); as link) {
+                      <a [routerLink]="link.url" [queryParams]="link.params">
+                        <i class="pi pi-play" aria-hidden="true"></i> Reproducir {{ item.format === 'movie' ? 'película' : 'E' + episode.number }}
+                      </a>
+                    }
+                  }
                 </div>
               </li>
             }
@@ -585,6 +669,52 @@
         } @else {
           <p>No hay recomendaciones nuevas por ahora. Añade títulos a tu lista de MAL para recibir sugerencias.</p>
         }
+      }
+    </div>
+  </details>
+</section>
+
+<section class="dismissed-section" aria-labelledby="dismissed-heading">
+  <details class="dismissed-panel" #dismissedPanel [open]="panels['dismissed'] ?? false" (toggle)="togglePanel('dismissed', $event)">
+    <summary>
+      <span id="dismissed-heading"><i class="pi pi-eye-slash" aria-hidden="true"></i> Títulos descartados</span>
+      <small>«No me interesa» · restáuralos cuando quieras</small>
+      <i class="pi pi-chevron-down disclosure" aria-hidden="true"></i>
+    </summary>
+    <div class="dismissed-body">
+      @if (dismissalsLoading) { <p role="status">Cargando títulos descartados…</p> }
+      @if (dismissalsError) {
+        <div class="recommended-error" role="alert">
+          <span>{{ dismissalsError }}</span>
+          <button type="button" (click)="loadDismissals(true)">Reintentar</button>
+        </div>
+      }
+      @if (dismissals.length) {
+        <ul class="dismissed-list">
+          @for (item of dismissals; track item.id) {
+            <li>
+              <span class="dismissed-poster">
+                @if (item.cover) {
+                  <img [src]="item.cover" alt="" loading="lazy" decoding="async"
+                    (error)="$any($event.target).hidden = true">
+                } @else {
+                  <i class="pi pi-image" aria-hidden="true"></i>
+                }
+              </span>
+              <strong class="dismissed-title">{{ item.title }}</strong>
+              <button type="button" [disabled]="actionBusyId === item.id" (click)="restoreDismissal(item)">
+                <i class="pi pi-refresh" aria-hidden="true"></i> Restaurar
+              </button>
+            </li>
+          }
+        </ul>
+        @if (dismissalsNext) {
+          <button type="button" class="dismissed-more" [disabled]="dismissalsLoading" (click)="loadDismissals(false)">
+            <i class="pi pi-chevron-down" aria-hidden="true"></i> Ver más descartados
+          </button>
+        }
+      } @else if (!dismissalsLoading && !dismissalsError && dismissalsLoaded) {
+        <p>No has descartado títulos de anime.</p>
       }
     </div>
   </details>

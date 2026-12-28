@@ -1,11 +1,12 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, inject, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, Subscription, concatMap, from, timeout, toArray } from 'rxjs';
+import { videoLink } from 'src/app/interfaces/catalog-navigation';
 import { LoginService } from 'src/app/services/login.service';
 import {
-  AnimeRecommendation, AnimeStatus, AnimeView, MalAnime, MalService, animeFormats, animeStatuses
+  AnimeRecommendation, AnimeStatus, AnimeView, HiddenAnime, MalAnime, MalService, animeFormats, animeStatuses
 } from 'src/app/services/mal.service';
 import { AnimeCard } from 'src/app/services/myanime.service';
 import { animeTagGroups } from './anime-tag-groups';
@@ -17,11 +18,14 @@ import {
 } from './explorar-filters';
 import { AnimeDiscoveryComponent } from '../../components/anime-discovery/anime-discovery.component';
 import { AnimePreview } from '../../components/anime-detail/anime-detail.component';
+import { TarjetasComponent } from '../../components/tarjetas/tarjetas.component';
 import { broadcastLabel } from '../../anime-broadcast';
+
+type RecommendationCard = AnimeRecommendation & { sequel?: boolean; trackingStatus?: string };
 
 @Component({
   selector: 'app-explorar-anime',
-  imports: [DecimalPipe, FormsModule, AnimeDiscoveryComponent],
+  imports: [DecimalPipe, FormsModule, RouterLink, AnimeDiscoveryComponent, TarjetasComponent],
   templateUrl: './explorar.component.html',
   styleUrls: ['../anime-page.css', '../anime-filter-choices.css', './explorar.component.css']
 })
@@ -32,9 +36,12 @@ export class ExplorarComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly viewsKey = 'nehli-anime-views:' + (this.login.accountId ?? this.login.username);
-  private readonly lastSearchKey = 'nehli-anime-last-search:' + (this.login.accountId ?? this.login.username);
-  private readonly compareKey = 'nehli-anime-compare:' + (this.login.accountId ?? this.login.username);
+  private readonly userKey = String(this.login.accountId ?? this.login.username ?? '');
+  private readonly viewsKey = 'nehli-anime-views:' + this.userKey;
+  private readonly lastSearchKey = 'nehli-anime-last-search:' + this.userKey;
+  private readonly compareKey = 'nehli-anime-compare:' + this.userKey;
+  private readonly panelsKey = 'nehli-anime-panels:' + this.userKey;
+  private readonly recommendCacheKey = 'nehli-anime-for-you:' + this.userKey;
   private readonly tagNames = new Map<number, string>(animeTagGroups.flatMap(group => group.tags)
     .map(tag => [tag.id, tag.name] as const));
   private readonly formatNames = new Map<string, string>(animeFormats.map(format => [format.id, format.name] as const));
@@ -45,6 +52,8 @@ export class ExplorarComponent implements OnInit, OnDestroy {
   private viewsRequest?: Subscription;
   private viewMutationRequest?: Subscription;
   private recommendRequest?: Subscription;
+  private relatedRequest?: Subscription;
+  private dismissalsRequest?: Subscription;
   private activeQuery?: { filters: Filters; seed: number };
   private loadedCount = 0;
   private defaultApplied = false;
@@ -69,6 +78,9 @@ export class ExplorarComponent implements OnInit, OnDestroy {
   readonly listOptions = LIST_OPTIONS;
   readonly drawSources = DRAW_SOURCES;
   readonly broadcastLabel = broadcastLabel;
+  readonly videoLink = videoLink;
+  readonly discovery = viewChild.required<AnimeDiscoveryComponent>('discovery');
+  readonly relatedHeading = viewChild<ElementRef<HTMLElement>>('relatedHeading');
   readonly presets = explorePresets(this.thisYear);
   readonly airingLabels: Record<string, string> = {
     finished_airing: 'Terminada', currently_airing: 'En emisión', not_yet_aired: 'Aún sin estrenar'
@@ -93,6 +105,8 @@ export class ExplorarComponent implements OnInit, OnDestroy {
   compareIds: number[] = [];
   actionBusyId: number | null = null;
   actionMessage = '';
+  copyMessage = '';
+  panels: Record<string, boolean> = {};
 
   viewName = '';
   saveAsDefault = false;
@@ -113,11 +127,22 @@ export class ExplorarComponent implements OnInit, OnDestroy {
   drawHistory: number[] = [];
   drawSaving = false;
 
-  recommendations: (AnimeRecommendation & { sequel?: boolean })[] = [];
+  recommendations: RecommendationCard[] = [];
   recommendedLoading = false;
   recommendedLoaded = false;
   recommendedIncomplete = false;
   recommendedError = '';
+
+  relatedFor?: AnimeCard;
+  relatedItems: AnimeCard[] = [];
+  relatedLoading = false;
+  relatedError = '';
+
+  dismissals: HiddenAnime[] = [];
+  dismissalsNext: number | null = null;
+  dismissalsLoading = false;
+  dismissalsLoaded = false;
+  dismissalsError = '';
 
   get count(): number { return this.total; }
 
@@ -177,14 +202,54 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     this.compared = this.readCompare();
     this.compareIds = this.compared.map(item => item.id);
     this.saved = this.readViews();
+    this.panels = this.readPanels();
     if (initial) {
       this.defaultApplied = true;
       this.filters = initial;
-      this.search({ updateUrl: false });
     } else {
-      this.applyDefaultIfIdle();
+      const cachedDefault = this.saved.find(entry => entry.isDefault);
+      if (cachedDefault) {
+        this.defaultApplied = true;
+        this.filters = normalizeFilters(cachedDefault.filters, this.thisYear);
+      }
     }
+    this.search({ updateUrl: false, persist: false });
+    this.hydrateRecommendations();
+    if (this.panels['recommended'] && !this.recommendedLoaded) this.loadRecommendations();
+    if (this.panels['dismissed']) this.loadDismissals();
     this.loadViews();
+  }
+
+  togglePanel(key: string, event: Event): void {
+    const open = (event.target as HTMLDetailsElement).open;
+    this.onPanelToggle(key, open);
+    if (key === 'recommended' && open && !this.recommendedLoaded) this.loadRecommendations();
+    if (key === 'dismissed' && open && !this.dismissalsLoaded) this.loadDismissals();
+  }
+
+  onPanelToggle(key: string, open: boolean): void {
+    if (this.panels[key] === open) return;
+    this.panels = { ...this.panels, [key]: open };
+    try { localStorage.setItem(this.panelsKey, JSON.stringify(this.panels)); }
+    catch { /* El almacenamiento local no está disponible. */ }
+  }
+
+  private readPanels(): Record<string, boolean> {
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.panelsKey) ?? '{}');
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+      const panels: Record<string, boolean> = {};
+      for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+        if (['draw', 'advanced', 'saved', 'recommended', 'dismissed'].includes(key) && typeof value === 'boolean') {
+          panels[key] = value;
+        }
+      }
+      return panels;
+    } catch { return {}; }
+  }
+
+  trackingOf(item: { trackingStatus?: string; tracking?: { status?: string } | null }): string {
+    return item.trackingStatus ?? item.tracking?.status ?? '';
   }
 
   matchingTags(query: string) {
@@ -252,27 +317,13 @@ export class ExplorarComponent implements OnInit, OnDestroy {
   }
 
   clear(): void {
-    this.request?.unsubscribe();
-    this.request = undefined;
-    this.loading = false;
-    this.loadingMore = false;
-    this.hasSearched = false;
-    this.rateLimited = false;
     this.filters = defaultFilters(this.thisYear);
     this.includeTagQuery = this.excludeTagQuery = '';
-    this.results = [];
-    this.total = 0;
-    this.more = false;
-    this.partial = false;
-    this.warning = '';
-    this.error = '';
-    this.actionMessage = '';
-    this.activeQuery = undefined;
-    this.loadedCount = 0;
-    this.updateUrl(undefined);
+    if (this.hasSearched) this.search();
+    else this.updateUrl(undefined);
   }
 
-  search(options: { updateUrl?: boolean } = {}): void {
+  search(options: { updateUrl?: boolean; persist?: boolean } = {}): void {
     this.request?.unsubscribe();
     this.request = undefined;
     this.loading = false;
@@ -303,7 +354,7 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     const filters = structuredClone(this.filters);
     const seed = filters.sort === 'random' ? Math.floor(Math.random() * 2_147_483_647) : 0;
     this.activeQuery = { filters, seed };
-    this.persistLastSearch(filters);
+    if (options.persist !== false) this.persistLastSearch(filters);
     if (options.updateUrl !== false) this.updateUrl(filters);
     this.loading = true;
     this.loadRequest({ ...toApiFilters(filters), limit: this.pageSize, offset: 0, seed }, false);
@@ -357,14 +408,40 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     this.search();
   }
 
+  showDismissedAndSearch(): void {
+    this.filters.hideDismissed = false;
+    this.search();
+  }
+
+  async copyLink(): Promise<void> {
+    const href = typeof window !== 'undefined' ? window.location.href : this.router.url;
+    try {
+      if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) throw new Error('Sin portapapeles');
+      await navigator.clipboard.writeText(href);
+      this.copyMessage = 'Enlace copiado al portapapeles.';
+    } catch {
+      this.copyMessage = 'No se pudo copiar el enlace; cópialo desde la barra de direcciones.';
+    }
+    this.changeDetector.markForCheck();
+  }
+
   private loadRequest(body: Record<string, unknown>, append: boolean): void {
     this.request = this.mal.explore(body).pipe(timeout(100_000)).subscribe({
       next: response => {
         this.loading = false;
         this.loadingMore = false;
         const items = (response.items || []).map(item => this.toCard(item));
-        this.results = append ? [...this.results, ...items] : items;
-        this.loadedCount = append ? this.loadedCount + items.length : items.length;
+        if (append) {
+          const merged = new Map(this.results.map(entry => [entry.id, entry]));
+          for (const item of items) if (!merged.has(item.id)) merged.set(item.id, item);
+          this.results = [...merged.values()];
+          this.loadedCount += items.length;
+        } else {
+          const merged = new Map<number, AnimeCard>();
+          for (const item of items) if (!merged.has(item.id)) merged.set(item.id, item);
+          this.results = [...merged.values()];
+          this.loadedCount = items.length;
+        }
         this.total = typeof response.total === 'number' ? response.total : this.results.length;
         this.more = response.more === true;
         this.partial = response.partial === true;
@@ -406,18 +483,27 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     };
   }
 
-  private previewCard(preview: AnimePreview): AnimeCard {
+  previewOf(item: Partial<AnimeCard> & AnimePreview): AnimeCard {
+    return this.previewCard(item);
+  }
+
+  private previewCard(preview: Partial<AnimeCard> & AnimePreview): AnimeCard {
     const existing = this.results.find(item => item.id === preview.id)
-      ?? this.compared.find(item => item.id === preview.id);
+      ?? this.compared.find(item => item.id === preview.id)
+      ?? this.relatedItems.find(item => item.id === preview.id)
+      ?? (this.drawResult?.id === preview.id ? this.drawResult : undefined);
     if (existing) return existing;
-    const source = preview as Partial<AnimeCard> & AnimePreview;
+    const recommendation = this.recommendations.find(item => item.id === preview.id);
+    if (recommendation) return this.toCard(recommendation);
+    const source = preview;
     return {
       id: source.id, title: source.title, cover: source.cover ?? null, year: source.year ?? '',
       episodes: source.episodes ?? 0, score: source.score ?? source.mean ?? null, genres: source.genres,
       genreIds: source.genreIds, studios: source.studios, format: source.format,
       airingStatus: source.airingStatus, broadcast: source.broadcast, episodeDuration: source.episodeDuration,
-      inLibrary: source.inLibrary, localEpisodeCount: source.localEpisodeCount,
-      trackingStatus: source.trackingStatus,
+      inLibrary: source.inLibrary, localEpisodeCount: source.localEpisodeCount, localEpisode: source.localEpisode,
+      source: source.source, rating: source.rating, season: source.season, members: source.members,
+      trackingStatus: source.trackingStatus ?? (source as { tracking?: { status?: string } }).tracking?.status,
       url: source.url ?? 'https://myanimelist.net/anime/' + source.id
     };
   }
@@ -490,15 +576,25 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     } catch { return []; }
   }
 
-  dismissFromExplorer(item: AnimeCard): void {
+  dismissFromExplorer(item: AnimeCard | AnimePreview): void {
+    this.dismissTitle(item.id, item.title);
+  }
+
+  dismissRecommendation(item: AnimeRecommendation): void {
+    this.dismissTitle(item.id, item.title);
+  }
+
+  private dismissTitle(id: number, title: string): void {
     if (this.actionBusyId !== null) return;
-    this.actionBusyId = item.id;
+    this.actionBusyId = id;
     this.actionMessage = '';
     this.actionRequest?.unsubscribe();
-    this.actionRequest = this.mal.dismissAnime(item.id, true).pipe(timeout(15_000)).subscribe({
+    this.actionRequest = this.mal.dismissAnime(id, true).pipe(timeout(15_000)).subscribe({
       next: () => {
         this.actionBusyId = null;
-        this.removeTitleLocally(item.id, item.title);
+        this.removeTitleLocally(id, title);
+        this.writeRecommendationsCache();
+        if (this.discovery().details().hasOpen(id)) this.discovery().details().dismissOpen();
         this.changeDetector.markForCheck();
       },
       error: error => {
@@ -509,17 +605,27 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     });
   }
 
-  planFromExplorer(item: AnimeCard): void {
-    if (item.trackingStatus || this.actionBusyId !== null) return;
-    this.actionBusyId = item.id;
+  planFromExplorer(item: AnimeCard | AnimePreview): void {
+    this.planTitle(item.id, item.title, item.trackingStatus);
+  }
+
+  planRecommendation(item: RecommendationCard): void {
+    this.planTitle(item.id, item.title, this.trackingOf(item));
+  }
+
+  private planTitle(id: number, title: string, trackingStatus?: string): void {
+    if (trackingStatus || this.actionBusyId !== null) return;
+    this.actionBusyId = id;
     this.actionMessage = '';
     this.actionRequest?.unsubscribe();
-    this.actionRequest = this.mal.save(item.id, { status: 'plan_to_watch', episodes: 0, score: 0 })
+    this.actionRequest = this.mal.save(id, { status: 'plan_to_watch', episodes: 0, score: 0 })
       .pipe(timeout(20_000)).subscribe({
         next: () => {
           this.actionBusyId = null;
-          this.setTrackingLocally(item.id, 'plan_to_watch');
-          this.actionMessage = '«' + item.title + '» añadido a pendientes en MyAnimeList.';
+          this.setTrackingLocally(id, 'plan_to_watch');
+          this.writeRecommendationsCache();
+          this.discovery().details().markTracked(id, 'plan_to_watch');
+          this.actionMessage = '«' + title + '» añadido a pendientes en MyAnimeList.';
           this.changeDetector.markForCheck();
         },
         error: error => {
@@ -530,21 +636,21 @@ export class ExplorarComponent implements OnInit, OnDestroy {
       });
   }
 
-  dismissRecommendation(item: AnimeRecommendation): void {
+  dismissDismissal(item: HiddenAnime): void {
     if (this.actionBusyId !== null) return;
-    const title = item.alternativeTitle || item.title;
     this.actionBusyId = item.id;
     this.actionMessage = '';
     this.actionRequest?.unsubscribe();
     this.actionRequest = this.mal.dismissAnime(item.id, true).pipe(timeout(15_000)).subscribe({
       next: () => {
         this.actionBusyId = null;
-        this.removeTitleLocally(item.id, title);
+        this.dismissals = this.dismissals.filter(entry => entry.id !== item.id);
+        this.actionMessage = '«' + item.title + '» sigue descartado.';
         this.changeDetector.markForCheck();
       },
       error: error => {
         this.actionBusyId = null;
-        this.actionMessage = error.error?.message || 'No se pudo guardar el descarte.';
+        this.actionMessage = error.error?.message || 'No se pudo actualizar el descarte.';
         this.changeDetector.markForCheck();
       }
     });
@@ -556,6 +662,8 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     const removed = before - this.results.length;
     if (removed) this.total = Math.max(0, this.total - removed);
     this.recommendations = this.recommendations.filter(item => item.id !== id);
+    this.relatedItems = this.relatedItems.filter(item => item.id !== id);
+    if (this.relatedFor?.id === id) this.clearRelated();
     if (this.compared.some(item => item.id === id)) {
       this.compared = this.compared.filter(item => item.id !== id);
       this.syncComparison();
@@ -566,15 +674,60 @@ export class ExplorarComponent implements OnInit, OnDestroy {
 
   private setTrackingLocally(id: number, status: string): void {
     this.results = this.results.map(item => item.id === id ? { ...item, trackingStatus: status } : item);
+    this.relatedItems = this.relatedItems.map(item => item.id === id ? { ...item, trackingStatus: status } : item);
+    this.recommendations = this.recommendations.map(item => item.id === id ? {
+      ...item, trackingStatus: status,
+      tracking: item.tracking ? { ...item.tracking, status: status as AnimeStatus } : item.tracking
+    } : item);
     this.compared = this.compared.map(item => item.id === id ? { ...item, trackingStatus: status } : item);
     this.syncComparison();
     if (this.drawResult?.id === id) this.drawResult = { ...this.drawResult, trackingStatus: status };
+  }
+
+  moreLike(item: { id: number; title: string; genreIds?: number[]; studios?: string[] }): void {
+    const card = this.previewCard(item as Partial<AnimeCard> & AnimePreview);
+    this.relatedFor = card;
+    this.relatedItems = [];
+    this.relatedError = '';
+    this.relatedLoading = true;
+    this.relatedRequest?.unsubscribe();
+    setTimeout(() => this.relatedHeading()?.nativeElement.focus(), 0);
+    this.relatedRequest = this.mal.related(item.id).pipe(timeout(30_000)).subscribe({
+      next: ({ items }) => {
+        if (this.relatedFor?.id !== item.id) return;
+        this.relatedItems = (items || []).map(entry => this.toCard(entry));
+        this.relatedLoading = false;
+        this.changeDetector.markForCheck();
+      },
+      error: error => {
+        if (this.relatedFor?.id !== item.id) return;
+        this.relatedLoading = false;
+        this.relatedError = error.error?.message || 'No se pudieron cargar títulos relacionados.';
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  clearRelated(): void {
+    this.relatedRequest?.unsubscribe();
+    this.relatedFor = undefined;
+    this.relatedItems = [];
+    this.relatedError = '';
+    this.relatedLoading = false;
+  }
+
+  useRelatedAsFilters(): void {
+    const source = this.relatedFor;
+    if (!source) return;
+    this.clearRelated();
+    this.moreLikeFrom(source);
   }
 
   moreLikeFrom(item: { id: number; title: string; genreIds?: number[]; studios?: string[] }): void {
     const source: { genreIds?: number[]; studios?: string[] } =
       this.results.find(entry => entry.id === item.id)
       ?? this.recommendations.find(entry => entry.id === item.id)
+      ?? this.relatedItems.find(entry => entry.id === item.id)
       ?? (this.drawResult?.id === item.id ? this.drawResult : undefined)
       ?? this.compared.find(entry => entry.id === item.id)
       ?? item;
@@ -594,6 +747,56 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     this.includeTagQuery = this.excludeTagQuery = '';
     this.search();
     this.actionMessage = 'Mostrando títulos similares a «' + item.title + '»' + (studio ? ' de ' + studio : '') + '.';
+  }
+
+  loadDismissals(reset = true): void {
+    if (this.dismissalsLoading || (reset && this.dismissalsLoaded)) return;
+    this.dismissalsRequest?.unsubscribe();
+    if (reset) {
+      this.dismissals = [];
+      this.dismissalsNext = null;
+      this.dismissalsLoaded = false;
+    }
+    this.dismissalsLoading = true;
+    this.dismissalsError = '';
+    const after = reset ? undefined : this.dismissalsNext ?? undefined;
+    this.dismissalsRequest = this.mal.hiddenAnime(after).pipe(timeout(20_000)).subscribe({
+      next: ({ items, next }) => {
+        const merged = new Map(this.dismissals.map(item => [item.id, item]));
+        for (const item of items || []) merged.set(item.id, item);
+        this.dismissals = [...merged.values()];
+        this.dismissalsNext = next;
+        this.dismissalsLoading = false;
+        this.dismissalsLoaded = true;
+        this.changeDetector.markForCheck();
+      },
+      error: error => {
+        this.dismissalsLoading = false;
+        this.dismissalsError = error.error?.message || 'No se pudieron cargar los títulos descartados.';
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+
+  restoreDismissal(item: HiddenAnime): void {
+    if (this.actionBusyId !== null) return;
+    this.actionBusyId = item.id;
+    this.actionMessage = '';
+    this.actionRequest?.unsubscribe();
+    this.actionRequest = this.mal.dismissAnime(item.id, false).pipe(timeout(15_000)).subscribe({
+      next: () => {
+        this.actionBusyId = null;
+        this.dismissals = this.dismissals.filter(entry => entry.id !== item.id);
+        this.invalidateRecommendations();
+        this.actionMessage = '«' + item.title + '» restaurado. Ya puede aparecer de nuevo en Explorar y recomendaciones.';
+        this.changeDetector.markForCheck();
+      },
+      error: error => {
+        this.actionBusyId = null;
+        this.actionMessage = error.error?.message || 'No se pudo restaurar el título.';
+        this.changeDetector.markForCheck();
+      }
+    });
   }
 
   changeDrawSource(source: string): void {
@@ -694,6 +897,7 @@ export class ExplorarComponent implements OnInit, OnDestroy {
         this.recommendedIncomplete = data.incomplete;
         this.recommendedLoaded = true;
         this.recommendedLoading = false;
+        this.writeRecommendationsCache();
         this.changeDetector.markForCheck();
       },
       error: error => {
@@ -704,6 +908,45 @@ export class ExplorarComponent implements OnInit, OnDestroy {
         this.changeDetector.markForCheck();
       }
     });
+  }
+
+  private hydrateRecommendations(): boolean {
+    if (this.recommendedLoaded) return true;
+    try {
+      const raw = JSON.parse(localStorage.getItem(this.recommendCacheKey) ?? 'null') as
+        { items?: unknown; incomplete?: unknown; savedAt?: unknown } | null;
+      if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items)) return false;
+      const savedAt = typeof raw.savedAt === 'number' ? raw.savedAt : 0;
+      if (!savedAt || Date.now() - savedAt > 6 * 60 * 60 * 1000) return false;
+      const items = raw.items.filter((entry): entry is RecommendationCard => {
+        if (!entry || typeof entry !== 'object') return false;
+        const data = entry as Record<string, unknown>;
+        return Number.isInteger(data['id']) && typeof data['title'] === 'string';
+      });
+      if (!items.length) return false;
+      this.recommendations = items;
+      this.recommendedIncomplete = raw.incomplete === true;
+      this.recommendedLoaded = true;
+      return true;
+    } catch { return false; }
+  }
+
+  private writeRecommendationsCache(): void {
+    if (!this.recommendedLoaded) return;
+    try {
+      localStorage.setItem(this.recommendCacheKey, JSON.stringify({
+        items: this.recommendations, incomplete: this.recommendedIncomplete, savedAt: Date.now()
+      }));
+    } catch { /* El almacenamiento local no está disponible. */ }
+  }
+
+  private invalidateRecommendations(): void {
+    this.recommendedLoaded = false;
+    this.recommendedIncomplete = false;
+    this.recommendations = [];
+    try { localStorage.removeItem(this.recommendCacheKey); }
+    catch { /* El almacenamiento local no está disponible. */ }
+    if (this.panels['recommended']) this.loadRecommendations(true);
   }
 
   validViewName(value: unknown): string {
@@ -1099,5 +1342,7 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     this.viewsRequest?.unsubscribe();
     this.viewMutationRequest?.unsubscribe();
     this.recommendRequest?.unsubscribe();
+    this.relatedRequest?.unsubscribe();
+    this.dismissalsRequest?.unsubscribe();
   }
 }
