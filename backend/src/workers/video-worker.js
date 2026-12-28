@@ -148,7 +148,7 @@ async function runJob(job) {
         if (beatBusy) return;
         beatBusy = true;
         try {
-            const response = await poll({ leaseId: job.leaseId, progress: progress.value, phase: progress.phase, speed: progress.measure ? progress.speed : undefined });
+            const response = await poll({ leaseId: job.leaseId, progress: progress.value, phase: progress.phase, speed: progress.phase === 'convert' && Number.isFinite(progress.speed) && progress.speed > 0 ? progress.speed : undefined });
             lastContact = Date.now();
             if (response.action !== 'continue') { stopped = true; controller.abort(); }
         } catch {
@@ -177,6 +177,7 @@ async function runJob(job) {
             if (controller.signal.aborted || currentEncoder === 'libx264' || job.policy?.encoderMode === 'hardware') throw error;
             await fs.promises.rm(output, { force: true });
             progress.value = 0;
+            progress.speed = undefined;
             hardwareCooldownUntil = Date.now() + 10 * 60 * 1000;
             currentEncoder = 'libx264';
             await convert(input, output, video, currentEncoder, controller.signal, progress, job.duration, job.policy, job.copyVideo);
