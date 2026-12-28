@@ -22,9 +22,18 @@ describe('deluge downloads helpers', () => {
     ];
     expect(downloads.map(downloadCategory)).toEqual(['active', 'paused', 'completed', 'error']);
     expect(summarizeDownloads(downloads)).toEqual({
-      active: 1, paused: 1, completed: 1, errors: 1, downloadRate: 1000, uploadRate: 600
+      active: 1, paused: 1, completed: 1, errors: 1, other: 0, downloadRate: 1000, uploadRate: 600
     });
-    expect(countDownloads(downloads)).toEqual({ all: 4, active: 1, paused: 1, completed: 1, error: 1 });
+    expect(countDownloads(downloads)).toEqual({ all: 4, active: 1, paused: 1, completed: 1, error: 1, other: 0 });
+  });
+
+  it('separa descargas de estados en cola, verificación y movimiento', () => {
+    const downloads = ['Downloading', 'Queued', 'Checking', 'Moving', 'Allocating', 'Unknown']
+      .map(state => item({ state }));
+    expect(downloads.map(downloadCategory)).toEqual(['active', 'other', 'other', 'other', 'other', 'other']);
+    expect(countDownloads(downloads).active).toBe(1);
+    expect(filterDownloads(downloads, 'other', '', 'name').length).toBe(5);
+    expect(stateClass('Queued')).toBe('state-other');
   });
 
   it('filtra, busca sin tildes y ordena', () => {

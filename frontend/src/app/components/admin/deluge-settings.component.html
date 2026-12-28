@@ -182,8 +182,10 @@
                   <span>Pares {{ item.peers }}/{{ item.totalPeers }}</span>
                   <span>Ratio {{ ratio(item.ratio) }}</span>
                 </div>
-                @if (item.state === 'Error' || item.message) {
+                @if (item.state === 'Error') {
                   <p class="deluge-item-error" role="note">{{ item.message || 'Deluge informó de un error en esta descarga.' }}</p>
+                } @else if (item.message) {
+                  <p class="deluge-item-message" role="note">{{ item.message }}</p>
                 }
                 @if (pendingRemoval() === item.id) {
                   <div class="deluge-removal" role="group" [attr.aria-label]="'Confirmar eliminación de ' + item.name">

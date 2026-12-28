@@ -161,6 +161,7 @@ form.deluge-destination-controls { margin-top: .8rem; }
 .deluge-state.state-active { border-color: #35648f; background: #153552; color: #b9dcff; }
 .deluge-state.state-completed { border-color: #2e6b56; background: #173a2e; color: #b7efda; }
 .deluge-state.state-paused { border-color: #6b5a35; background: #3a3017; color: #ffe2a8; }
+.deluge-state.state-other { border-color: #46536b; background: #222d40; color: #c6d3e6; }
 .deluge-state.state-error { border-color: #7a3e4a; background: #401f28; color: #ffc0c9; }
 .deluge-progress { display: flex; align-items: center; gap: .5rem; min-width: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .deluge-progress progress { min-width: 0; width: 100%; accent-color: #9cc2ff; }
@@ -175,6 +176,13 @@ form.deluge-destination-controls { margin-top: .8rem; }
   overflow-wrap: anywhere;
 }
 .deluge-item-details strong { color: #eff5ff; }
+.deluge-item-message {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #b7c9e6;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
 .deluge-item-error {
   grid-column: 1 / -1;
   margin: 0;

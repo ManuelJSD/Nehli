@@ -20,7 +20,7 @@ export interface DelugeDownload {
   trackerHost: string;
 }
 
-export type DownloadFilter = 'all' | 'active' | 'paused' | 'completed' | 'error';
+export type DownloadFilter = 'all' | 'active' | 'paused' | 'completed' | 'error' | 'other';
 export type DownloadSort = 'name' | 'progress' | 'size' | 'added' | 'eta';
 
 export interface DownloadSummary {
@@ -28,6 +28,7 @@ export interface DownloadSummary {
   paused: number;
   completed: number;
   errors: number;
+  other: number;
   downloadRate: number;
   uploadRate: number;
 }
@@ -35,18 +36,20 @@ export interface DownloadSummary {
 export function downloadCategory(item: DelugeDownload): Exclude<DownloadFilter, 'all'> {
   if (item.state === 'Error') return 'error';
   if (item.state === 'Paused') return 'paused';
-  if (item.state === 'Seeding' || item.state === 'Finished' || item.progress >= 100) return 'completed';
-  return 'active';
+  if (item.state === 'Seeding' || item.state === 'Finished') return 'completed';
+  if (item.state === 'Downloading') return item.progress >= 100 ? 'completed' : 'active';
+  return 'other';
 }
 
 export function summarizeDownloads(downloads: readonly DelugeDownload[]): DownloadSummary {
-  const summary: DownloadSummary = { active: 0, paused: 0, completed: 0, errors: 0, downloadRate: 0, uploadRate: 0 };
+  const summary: DownloadSummary = { active: 0, paused: 0, completed: 0, errors: 0, other: 0, downloadRate: 0, uploadRate: 0 };
   for (const item of downloads) {
     const category = downloadCategory(item);
     if (category === 'active') summary.active++;
     else if (category === 'paused') summary.paused++;
     else if (category === 'completed') summary.completed++;
-    else summary.errors++;
+    else if (category === 'error') summary.errors++;
+    else summary.other++;
     summary.downloadRate += item.downloadRate;
     summary.uploadRate += item.uploadRate;
   }
@@ -60,7 +63,8 @@ export function countDownloads(downloads: readonly DelugeDownload[]): Record<Dow
     active: summary.active,
     paused: summary.paused,
     completed: summary.completed,
-    error: summary.errors
+    error: summary.errors,
+    other: summary.other
   };
 }
 
@@ -139,5 +143,5 @@ export function stateClass(value: string): string {
   if (value === 'Error') return 'state-error';
   if (value === 'Paused') return 'state-paused';
   if (value === 'Seeding' || value === 'Finished') return 'state-completed';
-  return 'state-active';
+  return value === 'Downloading' ? 'state-active' : 'state-other';
 }

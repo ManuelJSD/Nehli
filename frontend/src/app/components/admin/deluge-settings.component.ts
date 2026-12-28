@@ -61,7 +61,8 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
     { id: 'active', label: 'Descargando' },
     { id: 'paused', label: 'En pausa' },
     { id: 'completed', label: 'Completadas' },
-    { id: 'error', label: 'Con error' }
+    { id: 'error', label: 'Con error' },
+    { id: 'other', label: 'Otros estados' }
   ];
   readonly sortOptions: { id: DownloadSort; label: string }[] = [
     { id: 'name', label: 'Nombre' },
