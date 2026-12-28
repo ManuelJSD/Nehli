@@ -36,6 +36,7 @@ const youtubeMusicThemes = new Map([
     ['reggae', 'roots reggae canciones'],
     ['anime', 'anime openings endings']
 ]);
+const { youtubeMetadata, enrichYoutubeTracks } = require('../utils/youtubeMetadata');
 const youtubeMusicCache = new Map();
 const youtubeMusicPending = new Map();
 
@@ -54,19 +55,13 @@ async function loadYouTubeMusic(query, section, limit, offset = 0) {
     for (const track of data.entries) {
         if (typeof track?.id !== 'string' || !/^[\w-]{11}$/.test(track.id) ||
             typeof track.title !== 'string' || !track.title.trim() || tracks.has(track.id)) continue;
-        const duration = Number.isFinite(track.duration) && track.duration > 0 ? Math.round(track.duration) : null;
+        const { artist, duration } = youtubeMetadata(track);
         if (section === 'videos' && (duration > 900 ||
             /\b(full album|greatest hits|non[ -]?stop mix|continuous mix|hour mix|playlist 20\d{2})\b/i.test(track.title))) continue;
-        const artists = Array.isArray(track.artists) ? track.artists.filter(value => typeof value === 'string').join(', ') : '';
-        const artist = [track.artist, artists, track.uploader, track.channel].find(value => typeof value === 'string' && value.trim()) || '';
-        tracks.set(track.id, {
-            id: track.id,
-            title: track.title.slice(0, 250),
-            artist: artist.replace(/ - Topic$/i, '').trim().slice(0, 160),
-            duration
-        });
+        tracks.set(track.id, { id: track.id, title: track.title.slice(0, 250), artist, duration });
     }
-    return [...tracks.values()].slice(0, limit);
+    const enriched = await enrichYoutubeTracks([...tracks.values()].slice(0, limit));
+    return section === 'videos' ? enriched.filter(track => !track.duration || track.duration <= 900) : enriched;
 }
 
 router.get('/youtube-music', session, requireMusic, async (req, res) => {
@@ -98,7 +93,7 @@ router.get('/youtube-music', session, requireMusic, async (req, res) => {
             if (youtubeMusicCache.size > 80) youtubeMusicCache.delete(youtubeMusicCache.keys().next().value);
         };
         const request = loadYouTubeMusic(query, section, q === undefined ? 12 : 20, offset).then(tracks => {
-            remember(tracks, 30 * 60_000);
+            remember(tracks, tracks.some(track => !track.artist || !track.duration) ? 60_000 : 30 * 60_000);
             return tracks;
         }).catch(error => {
             remember(cached?.tracks, 30_000);
