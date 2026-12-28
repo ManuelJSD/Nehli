@@ -30,7 +30,7 @@ interface RecentTrack {
   standalone: false,
   selector: 'app-music',
   templateUrl: './music.component.html',
-  styleUrls: ['./music.component.css']
+  styleUrls: ['./music.component.css', './music-discovery.component.css']
 })
 export class MusicComponent implements OnInit, OnDestroy {
   albums: MusicAlbum[] = [];

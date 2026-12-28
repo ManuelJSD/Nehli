@@ -1,9 +1,9 @@
 :host {
-  --p-bone: #f3eee4;
-  --p-muted: #a5afc0;
+  --p-bone: var(--neh-text, #e6edf8);
+  --p-muted: var(--neh-text-muted, #8899b2);
   --p-line: rgba(255, 255, 255, 0.11);
-  --p-amber: #ffb35c;
-  --p-display: 'Instrument Serif', Georgia, serif;
+  --p-amber: var(--neh-accent, #4f8aff);
+  --p-display: var(--neh-font-display, 'Outfit', sans-serif);
   --p-ui: var(--neh-font-display, 'Outfit', sans-serif);
 }
 
@@ -18,8 +18,8 @@
   padding: 0.65rem clamp(0.75rem, 4vw, 3rem) calc(0.65rem + env(safe-area-inset-bottom));
   color: var(--p-bone);
   font-family: var(--neh-font-body, 'DM Sans', sans-serif);
-  background: linear-gradient(105deg, #191922, #0e1118 52%, #16161f);
-  border-top: 1px solid rgba(255, 179, 92, 0.22);
+  background: linear-gradient(105deg, #111925, #0d1117 52%, #111722);
+  border-top: 1px solid rgba(79, 138, 255, 0.28);
   box-shadow: 0 -0.45rem 1.8rem rgba(0, 0, 0, 0.5);
 }
 [hidden] { display: none !important; }
@@ -33,7 +33,7 @@
   place-items: center;
   overflow: hidden;
   border-radius: 0.65rem;
-  color: #ffd29a;
+  color: #a7c3ff;
   background: radial-gradient(circle at 30% 25%, #3a2c22, #161a23 75%);
   box-shadow: 0 0.5rem 1.2rem rgba(0, 0, 0, 0.35);
 }
@@ -49,8 +49,8 @@
 .icon-button {
   display: grid;
   place-items: center;
-  width: 2.35rem;
-  height: 2.35rem;
+  width: 2.65rem;
+  height: 2.65rem;
   flex: 0 0 auto;
   border: 1px solid transparent;
   border-radius: 50%;
@@ -62,13 +62,13 @@
 .icon-button:hover:not(:disabled), .icon-button[aria-expanded="true"] { background: rgba(255, 255, 255, 0.08); }
 .icon-button:disabled { opacity: 0.4; cursor: default; }
 .icon-button.play-toggle {
-  width: 2.65rem;
-  height: 2.65rem;
-  background: linear-gradient(135deg, #ffd29a, #ffa64d);
-  color: #221207;
-  box-shadow: 0 0.35rem 1.1rem rgba(255, 158, 74, 0.3);
+  width: 2.85rem;
+  height: 2.85rem;
+  background: var(--neh-accent-gradient, linear-gradient(135deg, #4f8aff, #6366f1));
+  color: #fff;
+  box-shadow: 0 0.35rem 1.1rem rgba(79, 138, 255, 0.3);
 }
-.icon-button.play-toggle:hover:not(:disabled) { background: linear-gradient(135deg, #ffe0b8, #ffb565); }
+.icon-button.play-toggle:hover:not(:disabled) { background: linear-gradient(135deg, #6ba0ff, #7376fa); }
 .icon-button:focus-visible, input:focus-visible, .queue-panel button:focus-visible {
   outline: 2px solid var(--p-amber);
   outline-offset: 2px;
@@ -86,8 +86,8 @@ input[type="range"] {
   background: linear-gradient(90deg, var(--p-amber) var(--fill, 0%), rgba(255, 255, 255, 0.16) var(--fill, 0%));
   cursor: pointer;
 }
-input[type="range"]::-webkit-slider-thumb { appearance: none; width: 0.85rem; height: 0.85rem; border: 0; border-radius: 50%; background: #ffe0b8; }
-input[type="range"]::-moz-range-thumb { width: 0.85rem; height: 0.85rem; border: 0; border-radius: 50%; background: #ffe0b8; }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 0.85rem; height: 0.85rem; border: 0; border-radius: 50%; background: #c8d9ff; }
+input[type="range"]::-moz-range-thumb { width: 0.85rem; height: 0.85rem; border: 0; border-radius: 50%; background: #c8d9ff; }
 input[type="range"]:disabled { cursor: default; opacity: 0.65; }
 .volume { max-width: 5rem; }
 .volume-percent { min-width: 4ch; color: var(--p-muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; text-align: end; }
@@ -111,7 +111,7 @@ input[type="range"]:disabled { cursor: default; opacity: 0.65; }
   overflow: auto;
   padding: 0.9rem;
   border: 1px solid var(--p-line);
-  border-radius: 1.1rem;
+  border-radius: var(--neh-radius-lg, 20px);
   background: linear-gradient(165deg, #171b25, #0d1017 75%);
   box-shadow: 0 1rem 3rem rgba(0, 0, 0, 0.6);
 }
@@ -133,11 +133,11 @@ input[type="range"]:disabled { cursor: default; opacity: 0.65; }
   cursor: pointer;
   transition: 0.2s;
 }
-.queue-panel button:hover:not(:disabled) { background: rgba(255, 179, 92, 0.15); border-color: rgba(255, 179, 92, 0.4); }
+.queue-panel button:hover:not(:disabled) { background: rgba(79, 138, 255, 0.15); border-color: rgba(79, 138, 255, 0.4); }
 .save-queue { display: grid; gap: 0.35rem; margin-top: 0.8rem; }
 .save-queue input { min-width: 0; padding: 0.45rem 0.7rem; color: inherit; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--p-line); border-radius: 0.7rem; font: inherit; }
-.save-queue button { width: auto; justify-self: start; padding-inline: 0.85rem; border-radius: 999px; background: linear-gradient(135deg, #ffd29a, #ffa64d); border-color: transparent; color: #221207; }
-.icon-button[aria-pressed="true"] { background: rgba(255, 179, 92, 0.16); color: #ffd29a; }
+.save-queue button { width: auto; justify-self: start; padding-inline: 0.85rem; border-radius: 999px; background: var(--neh-accent-gradient, linear-gradient(135deg, #4f8aff, #6366f1)); border-color: transparent; color: #fff; }
+.icon-button[aria-pressed="true"] { background: rgba(79, 138, 255, 0.16); color: #a7c3ff; }
 .repeat-mode { position: relative; }
 .repeat-mode small { position: absolute; right: 0.12rem; bottom: 0.08rem; font-size: 0.65rem; }
 
@@ -146,7 +146,7 @@ input[type="range"]:disabled { cursor: default; opacity: 0.65; }
 .queue-panel .queue-track { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .queue-panel .queue-actions { display: flex; gap: 0.25rem; flex: 0 0 auto; }
 .queue-actions button:disabled { opacity: 0.4; cursor: default; }
-.player-error a, .video-player a { color: #ffd29a; }
+.player-error a, .video-player a { color: #a7c3ff; }
 .player-error .icon-button { display: inline-grid; vertical-align: middle; }
 
 .video-player {
@@ -161,7 +161,7 @@ input[type="range"]:disabled { cursor: default; opacity: 0.65; }
   box-sizing: border-box;
   padding: 0.75rem;
   border: 1px solid var(--p-line);
-  border-radius: 1.1rem;
+  border-radius: var(--neh-radius-lg, 20px);
   background: linear-gradient(165deg, #171b25, #0d1017 80%);
   color: var(--p-bone);
   font-family: var(--neh-font-body, 'DM Sans', sans-serif);
@@ -195,7 +195,7 @@ input[type="range"]:disabled { cursor: default; opacity: 0.65; }
   border: 1px solid var(--p-line);
   border-radius: 0.7rem;
 }
-.queue-panel .radio-preferences button[aria-pressed="true"] { background: rgba(255, 179, 92, 0.16); border-color: rgba(255, 179, 92, 0.4); color: #ffe3c2; }
+.queue-panel .radio-preferences button[aria-pressed="true"] { background: rgba(79, 138, 255, 0.16); border-color: rgba(79, 138, 255, 0.4); color: #dce8ff; }
 
 .radio-settings { margin-block: 0.4rem 0.8rem; }
 .radio-settings > summary {

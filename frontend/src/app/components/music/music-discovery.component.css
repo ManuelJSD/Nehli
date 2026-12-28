@@ -1,0 +1,26 @@
+/* Recomendaciones de Música */
+.discovery-grid { grid-template-columns: minmax(0, 1fr); }
+.discovery-panel .track-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 1.25rem;
+}
+.discovery-panel .track-list li, .discovery-panel .track-list li + li {
+  min-width: 0;
+  border-top: 0;
+  border-bottom: 1px solid var(--m-line);
+  border-radius: var(--neh-radius-sm, 10px);
+}
+.discovery-panel .for-you-track { padding: 0.5rem 0.6rem; }
+@media (min-width: 1450px) {
+  .discovery-panel .track-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 850px) {
+  .discovery-panel .track-list { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .music-hero { min-height: 0; }
+  .hero-copy h1 { font-size: clamp(3.3rem, 13vw, 5rem); }
+  .discovery-panel .for-you-track { grid-template-columns: 3rem minmax(0, 1fr) auto 1.2rem; }
+  .discovery-panel .for-you-cover { width: 3rem; }
+}
