@@ -1,25 +1,20 @@
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Observable, Subscription, finalize, timer } from 'rxjs';
 import { environments } from 'src/environments/environments';
+import {
+  DelugeDownload, DownloadFilter, DownloadSort, countDownloads, filterDownloads, formatBytes, formatEta,
+  formatRatio, stateClass as downloadStateClass, stateLabel, summarizeDownloads
+} from './deluge-downloads';
 
 interface DelugeSettings { url: string; configured: boolean; }
 interface DelugeDestinations { base: string; folders: string[]; }
-interface DelugeDownload {
-  id: string;
-  name: string;
-  state: string;
-  progress: number;
-  downloadRate: number;
-  uploadRate: number;
-  size: number;
-}
 
 @Component({
   selector: 'app-deluge-settings',
-  imports: [DecimalPipe, FormsModule],
+  imports: [DatePipe, DecimalPipe, FormsModule],
   templateUrl: './deluge-settings.component.html',
   styleUrls: ['./mal-settings.component.css', './deluge-settings.component.css']
 })
@@ -28,9 +23,12 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
   private readonly api = environments.baseURL + '/api/deluge';
   private readonly requests = new Subscription();
   private downloadsRequest?: Subscription;
+  private downloadsBusy = false;
   readonly settings = signal<DelugeSettings | null>(null);
   readonly downloads = signal<DelugeDownload[]>([]);
   readonly loading = signal(false);
+  readonly refreshing = signal(false);
+  readonly lastUpdated = signal<Date | null>(null);
   readonly saving = signal(false);
   readonly adding = signal(false);
   readonly uploading = signal(false);
@@ -52,6 +50,30 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
   readonly downloadsError = signal('');
   readonly magnetError = signal('');
   readonly magnetFeedback = signal('');
+  readonly editingConnection = signal(false);
+  readonly activeAddTab = signal<'magnet' | 'file'>('magnet');
+  readonly draggingTorrent = signal(false);
+  readonly filter = signal<DownloadFilter>('all');
+  readonly search = signal('');
+  readonly sort = signal<DownloadSort>('name');
+  readonly filterOptions: { id: DownloadFilter; label: string }[] = [
+    { id: 'all', label: 'Todas' },
+    { id: 'active', label: 'Descargando' },
+    { id: 'paused', label: 'En pausa' },
+    { id: 'completed', label: 'Completadas' },
+    { id: 'error', label: 'Con error' }
+  ];
+  readonly sortOptions: { id: DownloadSort; label: string }[] = [
+    { id: 'name', label: 'Nombre' },
+    { id: 'progress', label: 'Progreso' },
+    { id: 'size', label: 'Tamaño' },
+    { id: 'added', label: 'Más recientes' },
+    { id: 'eta', label: 'Tiempo restante' }
+  ];
+  readonly summary = computed(() => summarizeDownloads(this.downloads()));
+  readonly counts = computed(() => countDownloads(this.downloads()));
+  readonly visibleDownloads = computed(() =>
+    filterDownloads(this.downloads(), this.filter(), this.search(), this.sort()));
   url = 'http://127.0.0.1:8112/json';
   password = '';
   magnet = '';
@@ -66,7 +88,23 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
       },
       error: error => this.error.set(this.errorMessage(error, 'No se pudo leer la configuración.'))
     }));
-    this.requests.add(timer(10_000, 10_000).subscribe(() => this.refresh()));
+    this.requests.add(timer(10_000, 10_000).subscribe(() => {
+      if (!document.hidden) this.refresh(true);
+    }));
+  }
+
+  editConnection(): void {
+    this.password = '';
+    this.feedback.set('');
+    this.error.set('');
+    this.editingConnection.set(true);
+  }
+
+  cancelEditConnection(): void {
+    this.password = '';
+    this.feedback.set('');
+    this.error.set('');
+    this.editingConnection.set(false);
   }
 
   configure(testOnly: boolean): void {
@@ -85,7 +123,10 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
           this.url = settings.url;
           this.password = '';
           this.downloads.set([]);
+          this.filter.set('all');
+          this.search.set('');
           this.cancelRemoval();
+          this.editingConnection.set(false);
         }
         this.feedback.set(testOnly ? 'Conexión con Deluge verificada.' : 'Conexión verificada y guardada.');
         if (settings) { this.refresh(); this.loadDestinations(); }
@@ -94,15 +135,25 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
     }));
   }
 
-  refresh(): void {
-    if (!this.settings()?.configured || this.loading()) return;
-    this.loading.set(true);
+  refresh(background = false): void {
+    if (!this.settings()?.configured || this.downloadsBusy) return;
+    this.downloadsBusy = true;
+    this.refreshing.set(true);
+    if (!background && !this.downloads().length) this.loading.set(true);
     this.downloadsRequest = this.http.get<DelugeDownload[]>(this.api + '/downloads')
-      .pipe(finalize(() => this.loading.set(false))).subscribe({
-        next: downloads => { this.downloads.set(downloads); this.downloadsError.set(''); },
+      .pipe(finalize(() => {
+        this.downloadsBusy = false;
+        this.refreshing.set(false);
+        this.loading.set(false);
+      }))
+      .subscribe({
+        next: downloads => {
+          this.downloads.set(downloads);
+          this.downloadsError.set('');
+          this.lastUpdated.set(new Date());
+        },
         error: error => this.downloadsError.set(this.errorMessage(error, 'No se pudieron consultar las descargas.'))
       });
-    this.requests.add(this.downloadsRequest);
   }
 
   loadDestinations(): void {
@@ -114,6 +165,7 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
       },
       error: error => {
         this.destinations.set(null);
+        this.destination = '';
         this.destinationError.set(this.errorMessage(error, 'No se pudieron consultar las carpetas.'));
       }
     }));
@@ -140,7 +192,7 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
 
   addMagnet(): void {
     const magnet = this.magnet.trim();
-    if (!magnet || this.adding() || !this.destinations()) return;
+    if (!magnet || this.adding()) return;
     this.adding.set(true);
     this.magnetFeedback.set('');
     this.magnetError.set('');
@@ -152,22 +204,37 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
   }
 
   selectTorrent(input: HTMLInputElement): void {
+    if (!this.acceptTorrent(input.files?.[0])) input.value = '';
+  }
+
+  allowTorrentDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.draggingTorrent.set(true);
+  }
+
+  onTorrentDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.draggingTorrent.set(false);
+    this.activeAddTab.set('file');
+    this.acceptTorrent(event.dataTransfer?.files?.[0]);
+  }
+
+  private acceptTorrent(file: File | undefined): boolean {
     this.torrent.set(null);
     this.uploadError.set('');
     this.uploadFeedback.set('');
-    const file = input.files?.[0];
-    if (!file) return;
+    if (!file) return false;
     if (!/\.torrent$/i.test(file.name) || !file.size || file.size > 2 * 1024 * 1024) {
       this.uploadError.set('Selecciona un archivo .torrent de hasta 2 MiB.');
-      input.value = '';
-      return;
+      return false;
     }
     this.torrent.set(file);
+    return true;
   }
 
   uploadTorrent(input: HTMLInputElement): void {
     const file = this.torrent();
-    if (!file || this.uploading() || !this.destinations()) return;
+    if (!file || this.uploading()) return;
     this.uploading.set(true);
     this.uploadError.set('');
     this.uploadFeedback.set('');
@@ -230,19 +297,15 @@ export class DelugeSettingsComponent implements OnInit, OnDestroy {
     this.refresh();
   }
 
-  size(bytes: number): string {
-    if (bytes < 1024) return bytes + ' B';
-    const units = ['KiB', 'MiB', 'GiB', 'TiB'];
-    const power = Math.min(units.length, Math.floor(Math.log(bytes) / Math.log(1024)));
-    return new Intl.NumberFormat('es', { maximumFractionDigits: 1 }).format(bytes / 1024 ** power) + ' ' + units[power - 1];
-  }
-
-  state(value: string): string {
-    const labels: Record<string, string> = { Downloading: 'Descargando', Seeding: 'Compartiendo', Paused: 'En pausa',
-      Queued: 'En cola', Checking: 'Verificando', Error: 'Error', Allocating: 'Reservando espacio' };
-    return labels[value] ?? (value || 'Sin estado');
-  }
+  size(bytes: number): string { return formatBytes(bytes); }
+  state(value: string): string { return stateLabel(value); }
+  eta(seconds: number | null): string { return formatEta(seconds); }
+  ratio(value: number): string { return formatRatio(value); }
+  stateClass(value: string): string { return downloadStateClass(value); }
 
   private errorMessage(error: HttpErrorResponse, fallback: string): string { return error.error?.message || fallback; }
-  ngOnDestroy(): void { this.requests.unsubscribe(); }
+  ngOnDestroy(): void {
+    this.requests.unsubscribe();
+    this.downloadsRequest?.unsubscribe();
+  }
 }

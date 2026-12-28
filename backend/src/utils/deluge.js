@@ -1,7 +1,11 @@
 const { isIPv4 } = require('node:net');
 const { createHash } = require('node:crypto');
 
-const torrentFields = ['name', 'state', 'progress', 'download_payload_rate', 'upload_payload_rate', 'total_size'];
+const torrentFields = [
+    'name', 'state', 'progress', 'download_payload_rate', 'upload_payload_rate', 'total_size',
+    'eta', 'num_seeds', 'total_seeds', 'num_peers', 'total_peers', 'ratio',
+    'total_done', 'total_uploaded', 'time_added', 'completed_time', 'message', 'tracker_host'
+];
 const maxResponse = 2 * 1024 * 1024;
 let session;
 
@@ -54,7 +58,11 @@ async function rpc(url, method, params, cookie) {
         const json = JSON.parse(Buffer.concat(buffers).toString());
         if (!json || json.id !== 1 || !Object.hasOwn(json, 'result')) throw fail(502, 'La dirección no devolvió una respuesta de Deluge Web.');
         if (json.error) {
-            if (json.error.code === 1) throw fail(409, 'La sesión de Deluge Web ha caducado o no tiene acceso.');
+            if (json.error.code === 1) {
+                const error = fail(409, 'La sesión de Deluge Web ha caducado o no tiene acceso.');
+                error.sessionExpired = true;
+                throw error;
+            }
             throw fail(502, 'Deluge rechazó la operación.');
         }
         const nextCookie = response.headers.getSetCookie().map(value => value.split(';', 1)[0])
@@ -84,19 +92,22 @@ async function test(settings) {
 
 async function operation(settings, method, params) {
     const key = createHash('sha256').update(JSON.stringify([settings.url, settings.password])).digest('hex');
-    if (session?.key !== key || session.expires <= Date.now()) {
-        session = { key, cookie: authenticate(settings), expires: Date.now() + 5 * 60_000 };
-    }
-    const current = session;
-    try {
-        const cookie = await current.cookie;
-        if ((await rpc(settings.url, 'web.connected', [], cookie)).result !== true) {
-            throw fail(409, 'Deluge Web está desconectado del daemon.');
+    for (let attempt = 0; attempt < 2; attempt++) {
+        if (session?.key !== key || session.expires <= Date.now()) {
+            session = { key, cookie: authenticate(settings), expires: Date.now() + 5 * 60_000 };
         }
-        return (await rpc(settings.url, method, params, cookie)).result;
-    } catch (error) {
-        if (session === current) session = undefined;
-        throw error;
+        const current = session;
+        try {
+            const cookie = await current.cookie;
+            if ((await rpc(settings.url, 'web.connected', [], cookie)).result !== true) {
+                throw fail(409, 'Deluge Web está desconectado del daemon.');
+            }
+            return (await rpc(settings.url, method, params, cookie)).result;
+        } catch (error) {
+            if (session === current) session = undefined;
+            if (error.sessionExpired && attempt === 0) continue;
+            throw error;
+        }
     }
 }
 
@@ -106,10 +117,18 @@ async function list(settings) {
         throw fail(502, 'No se pudo obtener la lista de descargas de Deluge.');
     }
     const positive = value => Number.isFinite(value) ? Math.max(0, value) : 0;
+    const timestamp = value => Number.isFinite(value) && value > 0 ? Math.floor(value) : null;
+    const text = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
     return Object.entries(result.torrents).map(([id, entry]) => ({
         id, name: String(entry?.name || id).slice(0, 500), state: String(entry?.state || '').slice(0, 30),
         progress: Math.min(100, positive(entry?.progress)), downloadRate: positive(entry?.download_payload_rate),
-        uploadRate: positive(entry?.upload_payload_rate), size: positive(entry?.total_size)
+        uploadRate: positive(entry?.upload_payload_rate), size: positive(entry?.total_size),
+        eta: Number.isFinite(entry?.eta) && entry.eta > 0 ? Math.floor(entry.eta) : null,
+        seeds: positive(entry?.num_seeds), totalSeeds: positive(entry?.total_seeds),
+        peers: positive(entry?.num_peers), totalPeers: positive(entry?.total_peers),
+        ratio: positive(entry?.ratio), downloaded: positive(entry?.total_done), uploaded: positive(entry?.total_uploaded),
+        addedAt: timestamp(entry?.time_added), completedAt: timestamp(entry?.completed_time),
+        message: text(entry?.message, 500), trackerHost: text(entry?.tracker_host, 255)
     })).sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
 }
 

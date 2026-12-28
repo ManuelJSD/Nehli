@@ -36,7 +36,10 @@ test('connects to Deluge Web, lists downloads and submits a magnet with its sess
             result = true;
         } else if (method === 'web.update_ui') {
             result = { torrents: { [hash]: { name: 'Archivo de prueba', progress: 50, state: 'Downloading',
-                download_payload_rate: 2048, upload_payload_rate: 128, total_size: 5000 } } };
+                download_payload_rate: 2048, upload_payload_rate: 128, total_size: 5000,
+                eta: 120, num_seeds: 3, total_seeds: 8, num_peers: 5, total_peers: 20, ratio: 0.25,
+                total_done: 2500, total_uploaded: 625, time_added: 1700000000, completed_time: 0,
+                message: '', tracker_host: 'tracker.example' } } };
         } else if (method === 'core.add_torrent_magnet' || method === 'core.add_torrent_file') {
             result = hash;
         } else if (method === 'core.remove_torrent') {
@@ -53,7 +56,9 @@ test('connects to Deluge Web, lists downloads and submits a magnet with its sess
     await assert.rejects(deluge.test({ ...settings, password: 'incorrect' }), { status: 422 });
     await deluge.test(settings);
     assert.deepEqual((await deluge.list(settings))[0], {
-        id: hash, name: 'Archivo de prueba', state: 'Downloading', progress: 50, downloadRate: 2048, uploadRate: 128, size: 5000
+        id: hash, name: 'Archivo de prueba', state: 'Downloading', progress: 50, downloadRate: 2048, uploadRate: 128, size: 5000,
+        eta: 120, seeds: 3, totalSeeds: 8, peers: 5, totalPeers: 20, ratio: 0.25, downloaded: 2500, uploaded: 625,
+        addedAt: 1700000000, completedAt: null, message: '', trackerHost: 'tracker.example'
     });
     assert.equal(await deluge.add(settings, link), hash);
     assert.deepEqual(calls.at(-1), { method: 'core.add_torrent_magnet', params: [link, {}], cookie: '_session_id=1234abcd', url: '/json' });
@@ -75,6 +80,38 @@ test('connects to Deluge Web, lists downloads and submits a magnet with its sess
     assert.deepEqual(calls.filter(call => call.method === 'core.remove_torrent').map(call => call.params), [[hash, false], [hash, true]]);
     await assert.rejects(deluge.remove(settings, 'b'.repeat(40), false), { status: 409 });
     assert.equal(calls.filter(call => call.method === 'auth.login').length, 2);
+});
+
+test('reauthenticates once when Deluge expires the session', async t => {
+    let logins = 0;
+    let listCalls = 0;
+    const server = http.createServer(async (req, res) => {
+        let body = '';
+        for await (const chunk of req) body += chunk;
+        const { method, id } = JSON.parse(body);
+        let result = null;
+        let error = null;
+        if (method === 'auth.login') {
+            logins++;
+            result = true;
+            res.setHeader('Set-Cookie', '_session_id=abcdef01; Path=/json; HttpOnly');
+        } else if (method === 'web.connected') {
+            result = true;
+        } else if (method === 'web.update_ui') {
+            listCalls++;
+            if (listCalls === 1) error = { code: 1, message: 'Not authenticated' };
+            else result = { torrents: {} };
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ id, result, error }));
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const settings = { url: 'http://127.0.0.1:' + server.address().port + '/json', password: 'fixture-password' };
+    await deluge.test(settings);
+    assert.deepEqual(await deluge.list(settings), []);
+    assert.equal(logins, 2);
+    assert.equal(listCalls, 2);
 });
 
 test('stores the Deluge password encrypted on disk', async t => {
