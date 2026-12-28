@@ -593,6 +593,7 @@ export class ExplorarComponent implements OnInit, OnDestroy {
       next: () => {
         this.actionBusyId = null;
         this.removeTitleLocally(id, title);
+        this.refreshDismissalsAfterChange();
         this.writeRecommendationsCache();
         if (this.discovery().details().hasOpen(id)) this.discovery().details().dismissOpen();
         this.changeDetector.markForCheck();
@@ -747,6 +748,16 @@ export class ExplorarComponent implements OnInit, OnDestroy {
     this.includeTagQuery = this.excludeTagQuery = '';
     this.search();
     this.actionMessage = 'Mostrando títulos similares a «' + item.title + '»' + (studio ? ' de ' + studio : '') + '.';
+  }
+
+  private refreshDismissalsAfterChange(): void {
+    this.dismissalsRequest?.unsubscribe();
+    this.dismissalsLoading = false;
+    this.dismissalsLoaded = false;
+    this.dismissals = [];
+    this.dismissalsNext = null;
+    this.dismissalsError = '';
+    if (this.panels['dismissed']) this.loadDismissals();
   }
 
   loadDismissals(reset = true): void {

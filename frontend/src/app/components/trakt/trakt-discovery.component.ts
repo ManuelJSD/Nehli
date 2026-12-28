@@ -647,6 +647,7 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
       next: () => {
         this.actionBusyKey = null;
         this.removeTitleLocally(item);
+        this.refreshDismissalsAfterChange();
         if (dialog?.open) dialog.close();
         this.actionMessage = '«' + item.title + '» marcado como «No me interesa». Desmarca «Ocultar descartados» para volver a verlo.';
         this.changeDetector.markForCheck();
@@ -840,6 +841,16 @@ export class TraktDiscoveryComponent implements OnInit, OnDestroy {
     this.relatedItems = [];
     this.relatedError = '';
     this.relatedLoading = false;
+  }
+
+  private refreshDismissalsAfterChange(): void {
+    this.dismissalsRequest?.unsubscribe();
+    this.dismissalsLoading = false;
+    this.dismissalsLoaded = false;
+    this.dismissals = [];
+    this.dismissalsNext = null;
+    this.dismissalsError = '';
+    if (this.panels['dismissed']) this.loadDismissals();
   }
 
   loadDismissals(reset = true): void {
