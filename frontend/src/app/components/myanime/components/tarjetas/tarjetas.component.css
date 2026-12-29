@@ -65,3 +65,11 @@
 }
 .tracking-link:hover { background: #274c77; }
 a:focus-visible { outline: 2px solid #a9cbff; outline-offset: 2px; }
+
+.catalog-card { border-radius: 1rem; background: var(--neh-panel); overflow: hidden; }
+.card-poster { border-radius: .85rem; margin: .4rem .4rem 0; }
+.card-body { padding: .9rem .8rem; gap: .4rem; }
+.card-title { font-size: 1rem; line-height: 1.3; min-height: 0; }
+.card-meta { color: #b6c8df; }
+.card-actions { padding: 0 .8rem .8rem; }
+.catalog-card:hover { border-color: var(--neh-accent); background: var(--neh-panel-raised); }

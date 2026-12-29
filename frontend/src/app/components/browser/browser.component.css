@@ -722,8 +722,8 @@ button:focus-visible {
 }
 .cover-select { display: inline-flex; align-items: center; gap: .5rem; }
 
-.featured::after {
-  content: ''; position: absolute; inset: 0 auto auto 0;
-  width: 5rem; height: 3px; background: var(--neh-heading-mark);
-  pointer-events: none;
-}
+
+.featured { min-height: clamp(17rem, 26vw, 25rem); border-radius: 1.4rem; }
+.catalog-header h1 { font-size: clamp(2.4rem, 5vw, 4rem); letter-spacing: -.055em; }
+.featured-cover { border-radius: .85rem; box-shadow: 0 1rem 2.5rem #0008; }
+.results-heading { margin-top: 1.8rem; }

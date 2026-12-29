@@ -430,3 +430,6 @@ summary:focus-visible, [tabindex]:focus-visible, .view-import:focus-within {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .explorer-preset:hover { transform: none; }
 }
+
+.cinema-hero { border-radius: 1.4rem; min-height: clamp(17rem, 29vw, 25rem); }
+.hero-content h1 { font-family: var(--neh-font-display); }

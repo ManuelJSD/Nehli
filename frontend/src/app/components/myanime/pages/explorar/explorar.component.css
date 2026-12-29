@@ -397,3 +397,23 @@
 @media (prefers-reduced-motion: reduce) {
   .recommended > summary .disclosure, .dismissed-panel > summary .disclosure { transition: none; }
 }
+
+.explorer { display: grid; gap: 1.15rem; }
+.explorer-presets {
+  padding: 1.25rem; border: 1px solid var(--neh-border); border-radius: 1.2rem;
+  background: linear-gradient(135deg, #17273d, #101a29 75%);
+}
+.explorer-presets-head { margin-bottom: 1rem; }
+.explorer-preset-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; }
+.explorer-preset {
+  min-height: 7rem; text-align: start; border: 1px solid #354c6a;
+  border-radius: .9rem; background: #192b43; padding: 1rem;
+}
+.explorer-preset[aria-pressed=true] { border-color: var(--neh-accent); background: #203b5e; }
+.explorer-form { padding: clamp(1rem, 2.5vw, 1.7rem); border-radius: 1.2rem; background: var(--neh-panel); }
+.explorer-primary { gap: .9rem; }
+.explorer-advanced { margin-top: 1rem; }
+@media (max-width: 700px) {
+  .explorer-presets { padding: .8rem; }
+  .explorer-preset { min-height: 5rem; }
+}

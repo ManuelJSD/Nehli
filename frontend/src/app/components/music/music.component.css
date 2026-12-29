@@ -921,3 +921,6 @@ h1, h2, h3, p { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .vinyl { animation: none; }
 }
+
+.music-hero { border-bottom-color: var(--neh-border); }
+.music-views { border-radius: .9rem; background: var(--neh-panel); }

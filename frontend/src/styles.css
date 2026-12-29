@@ -301,17 +301,6 @@ body {
     }
 }
 
-/* Indicador común de los títulos principales */
-:where(.catalog-header h1, .watch-heading h1, .admin-header h1, .cinema-heading h1, .cinema-hero h1, .trakt-heading h1)::after {
-    content: '';
-    display: block;
-    width: 3.25rem;
-    height: 3px;
-    margin-block-start: .55rem;
-    background: var(--neh-heading-mark);
-    clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
-}
-
 :where(button, a, input, select, textarea, summary):focus-visible {
     outline: 2px solid var(--neh-highlight);
     outline-offset: 3px;

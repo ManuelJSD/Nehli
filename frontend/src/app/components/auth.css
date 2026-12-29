@@ -198,3 +198,6 @@
   background: transparent;
   cursor: pointer;
 }
+
+.auth-card { border-radius: 1.4rem; }
+.auth-art { border-radius: 1.4rem; }

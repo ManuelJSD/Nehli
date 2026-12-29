@@ -752,3 +752,6 @@
   text-shadow: var(--subtitle-outline);
   font-size: var(--subtitle-scale, 1em);
 }
+
+.watch-heading h1 { font-family: var(--neh-font-display); letter-spacing: -.045em; }
+.watch-shell { padding-bottom: 5rem; }
