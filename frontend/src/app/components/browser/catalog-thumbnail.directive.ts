@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Directive, ElementRef, Injectable, Input, OnChanges, OnDestroy } from '@angular/core';
-import { catchError, Observable, retry, shareReplay, throwError, timer } from 'rxjs';
+import { catchError, Observable, of, shareReplay, switchMap, throwError, timer } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
 export class CatalogThumbnailCache {
@@ -11,16 +11,23 @@ export class CatalogThumbnailCache {
   load(url: string): Observable<Blob> {
     let image = this.images.get(url);
     if (!image) {
-      image = this.http.get(url, { responseType: 'blob', withCredentials: true }).pipe(
-        retry({ count: 5, delay: (_, attempt) => timer(Math.min(2000 * attempt, 12000)) }),
+      const request = (attempt: number): Observable<Blob> =>
+        this.http.get(url, { responseType: 'blob', observe: 'response', withCredentials: true }).pipe(
+          switchMap(response => {
+            if (response.status !== 202) return of(response.body || new Blob());
+            if (attempt >= 24) return of(new Blob());
+            return timer(Math.min(3000 + attempt * 1000, 12000)).pipe(switchMap(() => request(attempt + 1)));
+          })
+        );
+      image = request(0).pipe(
         catchError(error => {
           this.images.delete(url);
           return throwError(() => error);
         }),
-        shareReplay({ bufferSize: 1, refCount: false })
+        shareReplay({ bufferSize: 1, refCount: true })
       );
       this.images.set(url, image);
-      if (this.images.size > 120) this.images.delete(this.images.keys().next().value!);
+      if (this.images.size > 500) this.images.delete(this.images.keys().next().value!);
     }
     return image;
   }

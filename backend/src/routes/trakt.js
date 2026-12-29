@@ -297,6 +297,26 @@ router.get('/tracking/:section', writes, async (req, res) => {
     }
 });
 
+router.get('/completion/:id', writes, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!positiveInteger(id)) return res.sendStatus(400);
+    const clientId = process.env.TRAKT_CLIENT_ID?.trim();
+    if (!clientId) return res.sendStatus(503);
+    try {
+        const [show, last] = await Promise.all([
+            traktRequest({ clientId }, null, '/shows/' + id + '?extended=full').then(response => response.json()),
+            traktRequest({ clientId }, null, '/shows/' + id + '/last_episode').then(response => response.json())
+        ]);
+        res.json({
+            ended: ['ended', 'canceled'].includes(String(show.status).toLowerCase()),
+            season: Number.isSafeInteger(last.season) ? last.season : null,
+            episode: Number.isSafeInteger(last.number) ? last.number : null
+        });
+    } catch (error) {
+        res.sendStatus([404, 429].includes(error.status) ? error.status : 502);
+    }
+});
+
 router.get('/episode/:id/:season/:episode', writes, async (req, res) => {
     const [id, season, episode] = ['id', 'season', 'episode'].map(key => {
         const value = req.params[key];

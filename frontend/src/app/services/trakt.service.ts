@@ -214,6 +214,9 @@ export class TraktService {
   episodeDetails(show: number, { season, episode }: TraktEpisode) {
     return this.http.get<{ title: string; overview: string }>(`${this.url}/episode/${show}/${season}/${episode}`);
   }
+  completion(id: number) {
+    return this.http.get<{ ended: boolean; season: number | null; episode: number | null }>(this.url + '/completion/' + id);
+  }
   personal(title: TraktTitle, progressOnly = false) {
     return this.http.get<TraktPersonal>(this.url + '/personal/' + title.type + '/' + title.id,
       { params: { progressOnly: progressOnly ? '1' : '0' } });

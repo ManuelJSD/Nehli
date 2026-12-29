@@ -549,8 +549,8 @@ const getThumbnail = titleHandler(async (res, category, title, { fields, cover }
     }
     res.set('Cache-Control', 'no-store');
     if (job?.result) return res.type(job.result.mime).send(job.result.bytes);
-    if (!job?.done) return res.status(404).json({ pending: true });
-    return res.status(404).json({ pending: false });
+    if (!job?.done) return res.status(202).set('Retry-After', '3').json({ pending: true });
+    return res.status(204).end();
 });
 
 async function titleInfo(category, title, { fields, cover }, edited) {

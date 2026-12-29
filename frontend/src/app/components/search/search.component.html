@@ -13,7 +13,8 @@
     <a [routerLink]="item.url" [queryParams]="item.params">
       <span class="result-art" [class.music-art]="item.music" aria-hidden="true">
         <i class="pi" [ngClass]="item.music ? 'pi-volume-up' : 'pi-video'"></i>
-        <img *ngIf="item.artwork" [src]="item.artwork" alt="" loading="lazy" decoding="async" (error)="item.artwork = undefined">
+        <img *ngIf="item.artwork && !item.music" [catalogThumbnail]="item.artwork" alt="" loading="lazy" decoding="async">
+        <img *ngIf="item.artwork && item.music" [src]="item.artwork" alt="" loading="lazy" decoding="async" (error)="item.artwork = undefined">
       </span>
       <span class="result-copy"><strong>{{ item.title }}</strong><small>{{ item.detail }}</small></span>
     </a>

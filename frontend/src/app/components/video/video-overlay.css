@@ -8,6 +8,19 @@
 .player-overlay button:focus-visible, .player-overlay select:focus-visible, .player-overlay summary:focus-visible {
   outline: 2px solid #a9cbff; outline-offset: 2px;
 }
+.completion-rating {
+  position: absolute; z-index: 4; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(28rem, calc(100% - 1rem)); max-height: calc(100% - 1rem); overflow: auto;
+  pointer-events: auto; display: grid; gap: .55rem; padding: 1rem;
+  border: 1px solid #536c90; border-radius: .85rem; background: #121e31fa;
+  color: #edf4ff; box-shadow: 0 .75rem 2rem #0009;
+}
+.completion-rating h2, .completion-rating p { margin: 0; }
+.completion-rating small, .completion-rating label { color: #c3d4eb; }
+.completion-rating .rating-options, .completion-rating .rating-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.completion-rating .rating-options button { min-width: 2rem; min-height: 2.2rem; }
+.completion-rating button[aria-pressed=true] { background: #c6ddff; color: #11233d; }
+.completion-rating label { display: flex; align-items: center; gap: .4rem; }
 .seek-preview {
   position: absolute; bottom: calc(var(--player-controls-height) + .35rem);
   left: clamp(5.25rem, var(--preview-x), calc(100% - 5.25rem)); transform: translateX(-50%);

@@ -58,6 +58,26 @@
                 <button type="button" [disabled]="traktSaving" (click)="dismissTraktPrompt()">Ahora no</button>
               </div>
             </div>
+            <section class="completion-rating" *ngIf="ratingPrompt as prompt" role="dialog" aria-labelledby="completion-rating-title">
+              <h2 id="completion-rating-title">¿Qué nota le das?</h2>
+              <p>{{ prompt.title }}</p>
+              <small>{{ prompt.availableOnly ? 'Has terminado los episodios disponibles en Nehli.' : 'Has llegado al último episodio.' }}</small>
+              <div class="rating-options" role="group" aria-label="Puntuación del 1 al 10">
+                <button type="button" *ngFor="let score of ratingOptions" [attr.aria-pressed]="ratingSelection === score"
+                        [disabled]="ratingSaving" (click)="ratingSelection = score">{{ score }}</button>
+              </div>
+              <label *ngIf="prompt.anime || prompt.trakt">
+                <input type="checkbox" [(ngModel)]="ratingSync" [disabled]="ratingSaving">
+                Guardar también en {{ prompt.anime ? 'MyAnimeList' : 'Trakt' }}
+              </label>
+              <p *ngIf="ratingError" role="alert">{{ ratingError }}</p>
+              <div class="rating-actions">
+                <button type="button" [disabled]="!ratingSelection || ratingSaving" (click)="saveCompletionRating()">
+                  {{ ratingSaving ? 'Guardando…' : 'Guardar nota' }}
+                </button>
+                <button type="button" [disabled]="ratingSaving" (click)="dismissRating()">Ahora no</button>
+              </div>
+            </section>
             <div class="player-settings">
               <button #settingsButton type="button" class="player-settings-button" (click)="toggleSettings()"
                       [attr.aria-expanded]="settingsOpen" aria-controls="player-settings-menu" aria-label="Ajustes de reproducción">
@@ -285,7 +305,8 @@
           </div>
         }
 
-        <p *ngIf="traktMessage" role="status">{{ traktMessage }}</p>
+<p *ngIf="ratingMessage" role="status">{{ ratingMessage }}</p>
+<p *ngIf="traktMessage" role="status">{{ traktMessage }}</p>
         <div *ngIf="animeProgress.episode || animeProgress.feedback || animeProgress.error" class="episode-actions">
           <button *ngIf="animeProgress.episode as episode" type="button" [disabled]="animeProgress.saving" (click)="animeProgress.mark()">
             <i class="pi pi-check" aria-hidden="true"></i> Marcar episodio {{ episode.number }} como visto en MyAnimeList

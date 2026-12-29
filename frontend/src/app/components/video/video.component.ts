@@ -35,6 +35,7 @@ import { playerShortcut } from './player-shortcuts';
 import { VideoJsLifecycle, type VideoJsPlayer } from './video-js-lifecycle';
 import { EpisodeCard } from './episode-card';
 import { buildEpisodeTree, flattenEpisodes, revealEpisode, TreeNode } from './episode-tree';
+import { completionRating, type CompletionRatingPrompt } from './completion-rating';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -85,6 +86,14 @@ export class VideoComponent implements OnInit, OnDestroy {
   traktMessage = '';
   traktWatchMessage = '';
   traktWatchError = '';
+  ratingPrompt?: CompletionRatingPrompt;
+  ratingSelection = 0;
+  ratingSync = false;
+  ratingSaving = false;
+  ratingError = '';
+  ratingMessage = '';
+  readonly ratingOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  private ratingGeneration = 0;
   private readonly traktWatchPending = new Set<string>();
   private readonly traktWatchRequests = new Subscription();
   get traktWatchedSyncing(): boolean { return this.traktWatchPending.has(this.videoRelPath); }
@@ -311,7 +320,7 @@ export class VideoComponent implements OnInit, OnDestroy {
 
   private readonly sourceTransition = new SourceTransition();
 
-  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, mal: MalService, private preparation: VideoPreparationService, private trakt: TraktService) {
+  constructor(private route: ActivatedRoute, private videoService: VideoService, private progress: WatchProgressService, trackPreferences: TrackPreferencesService, private login: LoginService, private viewing: ViewingService, private mal: MalService, private preparation: VideoPreparationService, private trakt: TraktService) {
     this.playbackProgress = new PlaybackProgress(this.progress);
     this.playbackActivity = new PlaybackActivity(preparation);
     this.preparedCopy = new PlayerPreparedCopy(preparation);
@@ -360,6 +369,7 @@ export class VideoComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.ratingGeneration++;
     this.playbackTitle.clear('video');
     this.leaveRoom();
     this.focusRequest?.unsubscribe();
@@ -434,12 +444,67 @@ export class VideoComponent implements OnInit, OnDestroy {
       this.preparation.prepareNext(this.category, this.subcategory, this.videoRelPath, upcoming).subscribe({ error: () => {} });
     }
     if (this.category.normalize('NFC').toLowerCase() === 'anime') this.checkMalProgress();
+    const path = this.videoRelPath;
+    const generation = ++this.ratingGeneration;
+    const index = this.episodes.findIndex(item => item.data?.relPath === path);
+    void completionRating(this.videoService, this.mal, this.trakt, this.category, this.subcategory,
+      path, this.video, index >= 0 && index === this.episodes.length - 1).then(prompt => {
+      if (generation !== this.ratingGeneration || path !== this.videoRelPath || !this.player?.ended()) return;
+      if (prompt) {
+        this.dismissNextEpisode();
+        this.ratingPrompt = prompt;
+        this.ratingSelection = 0;
+        this.ratingSync = !!(prompt.anime || prompt.trakt);
+        this.ratingError = '';
+      } else this.continueAfterEpisode();
+    });
+  }
+
+  private continueAfterEpisode(): void {
     const episode = traktKind(this.category) === 'show' && traktEpisode(this.video, this.videoRelPath);
     if (episode && !this.traktPrompt && !this.traktSaving) {
       this.checkTraktEpisode(episode);
       return;
     }
     if (!this.traktPrompt) this.offerNextEpisode();
+  }
+
+  dismissRating(): void {
+    if (this.ratingSaving) return;
+    this.ratingPrompt = undefined;
+    this.ratingError = '';
+    if (this.player?.ended()) this.continueAfterEpisode();
+  }
+
+  async saveCompletionRating(): Promise<void> {
+    const prompt = this.ratingPrompt;
+    const score = this.ratingSelection;
+    if (!prompt || this.ratingSaving || !this.ratingOptions.includes(score)) return;
+    const category = this.category, title = this.subcategory, generation = this.ratingGeneration;
+    this.ratingSaving = true;
+    this.ratingError = '';
+    let saved = false;
+    try {
+      await firstValueFrom(this.videoService.saveRating(category, title, score));
+      saved = true;
+      if (this.ratingSync && prompt.anime) {
+        await firstValueFrom(this.mal.save(prompt.anime.id, {
+          status: 'completed', episodes: prompt.anime.totalEpisodes || prompt.anime.number, score
+        }));
+      } else if (this.ratingSync && prompt.trakt) {
+        await firstValueFrom(this.trakt.sync('ratings', prompt.trakt, { rating: score }));
+      }
+      if (generation === this.ratingGeneration) this.ratingMessage = 'Puntuación guardada.';
+    } catch {
+      if (generation === this.ratingGeneration) this.ratingError = saved
+        ? 'Guardada en Nehli. No se pudo sincronizar; puedes reintentar o cerrar.'
+        : 'No se pudo guardar la puntuación.';
+    } finally {
+      if (generation === this.ratingGeneration) {
+        this.ratingSaving = false;
+        if (!this.ratingError) this.dismissRating();
+      }
+    }
   }
 
   private offerNextEpisode(): void {
@@ -577,6 +642,10 @@ export class VideoComponent implements OnInit, OnDestroy {
   seleccionarCapitulo({ node }: { node: TreeNode }): void {
     if (!node.data || node.data.relPath === this.videoRelPath) return;
     if (this.videoRelPath && this.roomId) this.leaveRoom();
+    this.ratingGeneration++;
+    this.ratingPrompt = undefined;
+    this.ratingSaving = false;
+    this.ratingError = this.ratingMessage = '';
     this.traktRequest?.unsubscribe();
     this.traktPrompt = undefined;
     this.traktError = this.traktMessage = '';

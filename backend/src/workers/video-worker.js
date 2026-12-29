@@ -109,6 +109,9 @@ async function probe(filename) {
     return video;
 }
 function convert(input, output, video, selected, signal, progress, duration, policy = {}, copyVideo = false) {
+    progress.speed = undefined;
+    const startedAt = Date.now();
+    let encodedUs = 0;
     const threadCount = Math.max(1, Math.min(16, Number(policy.threads) || threads));
     const quality = Math.max(18, Math.min(30, Number(policy.quality) || 22));
     const copy = copyVideo && video.codec_name === 'h264' && video.pix_fmt === 'yuv420p' && video.width <= 1920 && video.height <= 1080;
@@ -132,12 +135,18 @@ function convert(input, output, video, selected, signal, progress, duration, pol
                 const speed = /^speed=\s*([\d.]+)x/.exec(line);
                 if (speed) progress.speed = Number(speed[1]);
                 const match = /^out_time_us=(\d+)/.exec(line);
+                if (match) encodedUs = Math.max(encodedUs, Number(match[1]));
                 if (match && duration) progress.value = Math.max(progress.value, Math.min(95, 5 + Math.floor(Number(match[1]) / 10000 / duration * 0.9)));
             }
         });
         child.stderr.setEncoding('utf8').on('data', chunk => { errorText = (errorText + chunk).slice(-2000); });
         child.once('error', reject);
-        child.once('close', code => code === 0 ? resolve() : reject(new Error(errorText || 'FFmpeg no terminó correctamente.')));
+        child.once('close', code => {
+            if (code !== 0) return reject(new Error(errorText || 'FFmpeg no terminó correctamente.'));
+            const elapsed = (Date.now() - startedAt) / 1000;
+            if (!progress.speed && elapsed > 0 && encodedUs > 0) progress.speed = encodedUs / 1000000 / elapsed;
+            resolve();
+        });
     });
 }
 async function runJob(job) {
@@ -181,6 +190,11 @@ async function runJob(job) {
             hardwareCooldownUntil = Date.now() + 10 * 60 * 1000;
             currentEncoder = 'libx264';
             await convert(input, output, video, currentEncoder, controller.signal, progress, job.duration, job.policy, job.copyVideo);
+        }
+        // A short conversion can finish between two heartbeats. Report its final speed now.
+        if (!job.copyVideo && Number.isFinite(progress.speed) && progress.speed > 0) {
+            try { await poll({ leaseId: job.leaseId, progress: progress.value, phase: 'convert', speed: progress.speed }); }
+            catch { /* The upload will report a lost assignment if necessary. */ }
         }
         progress.phase = 'upload'; progress.value = 98;
         const stat = await fs.promises.stat(output);

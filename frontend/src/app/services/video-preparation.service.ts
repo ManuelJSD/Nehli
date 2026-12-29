@@ -69,6 +69,7 @@ export interface ConversionNode {
   gpu: number | null;
   phase?: 'download' | 'convert' | 'upload' | null;
   speed?: number | null;
+  speedEncoder?: string | null;
   availableEncoder?: string | null;
   memoryFree?: number | null;
   diskFree?: number | null;

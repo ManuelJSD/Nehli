@@ -48,9 +48,9 @@
               <div><dt>GPU</dt><dd>{{ node.gpu === null ? 'Sin datos' : node.gpu + ' %' }}</dd></div>
               <div><dt>RAM libre</dt><dd>{{ size(node.memoryFree) }}</dd></div>
               <div><dt>Disco temporal libre</dt><dd>{{ size(node.diskFree) }}</dd></div>
-              <div><dt>Velocidad observada</dt><dd>{{ node.speed ? (node.speed | number:'1.1-1') + '×' : 'Pendiente de medir' }}</dd></div>
               <div><dt>Última conexión</dt><dd>{{ node.lastSeen ? (node.lastSeen | date:'short') : 'Sin datos' }}</dd></div>
             }
+            <div><dt>Velocidad observada</dt><dd>{{ node.speed ? (node.speed | number:'1.1-2') + '×' : 'Pendiente de medir' }}</dd></div>
           </dl>
           @if (job(node); as current) {
             <div class="current"><strong>{{ current.name }}</strong>

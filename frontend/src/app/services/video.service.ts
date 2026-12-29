@@ -22,6 +22,12 @@ export class VideoService {
   getVideos(): Observable<Video> {
     return this.http.get<Video>(`${this.apiUrl}/api/video/videos`, { withCredentials: true })
   }
+  getRating(category: string, title: string) {
+    return this.http.get<{ score: number | null }>(this.apiUrl + '/api/video/rating', { params: { category, title } });
+  }
+  saveRating(category: string, title: string, score: number) {
+    return this.http.put<void>(this.apiUrl + '/api/video/rating', { score }, { params: { category, title } });
+  }
 
   getVideosAndThumbnails(subfolder: string, titulo: string): Observable<any> {
     return this.http.get<any>(`${this.apiUrl}/api/video/videos`, { withCredentials: true }).pipe(

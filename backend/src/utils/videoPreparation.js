@@ -5,6 +5,7 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { createHash, randomUUID } = require('node:crypto');
 const { backupName, replaceOriginal } = require('./videoOriginalReplacement');
+const { parseConversionSpeed, averageConversionSpeed } = require('./conversionSpeed');
 
 const defaultDirectory = path.resolve(process.env.VIDEO_PREPARATION_FOLDER || path.join(os.homedir(), '.local', 'share', 'nehli', 'prepared-video'));
 const minimumFreeBytes = 5 * 1024 ** 3;
@@ -50,6 +51,26 @@ let active;
 const remoteLeases = new Map();
 const nodes = new Map();
 const nodeSettingsFile = settingsFile + '.nodes.json';
+const speedFile = settingsFile + '.speed.json';
+let speedRecords = {};
+let speedSavedAt = 0;
+try { speedRecords = JSON.parse(fs.readFileSync(speedFile, 'utf8')) || {}; } catch {}
+function recordSpeed(id, encoder, sample, force = false) {
+    if (!/^(libx264|h264_(nvenc|v4l2m2m|vaapi|qsv))$/.test(encoder || '') ||
+        !Number.isFinite(sample) || sample <= 0 || sample > 10000) return;
+    const previous = speedRecords[id] || { rates: {} };
+    const first = !previous.rates[encoder];
+    speedRecords[id] = { encoder, rates: { ...previous.rates,
+        [encoder]: averageConversionSpeed(previous.rates[encoder], sample) } };
+    if (force || first || Date.now() - speedSavedAt > 30000) {
+        try { writeJson(speedFile, speedRecords); speedSavedAt = Date.now(); }
+        catch { console.error('No se pudo guardar la velocidad de conversión.'); }
+    }
+}
+function observedSpeed(id) {
+    const record = speedRecords[id];
+    return { speed: record?.rates?.[record.encoder] ?? null, speedEncoder: record?.encoder ?? null };
+}
 let nodeSettings = {};
 let claimingRemote = false;
 try { nodeSettings = JSON.parse(fs.readFileSync(nodeSettingsFile, 'utf8')) || {}; } catch {}
@@ -113,10 +134,11 @@ function nodeStatus() {
         const node = nodes.get(id);
         const lease = [...remoteLeases.values()].find(item => item.nodeId === id);
         if (id === 'principal') return { id, name: nodePolicy(id).alias || 'Raspberry principal', local: true, online: true,
-            lastSeen: Date.now(), encoder: null, cpu: null, gpu: null, policy: nodePolicy(id), jobId: active?.job.id ?? null };
+            lastSeen: Date.now(), encoder: null, cpu: null, gpu: null, ...observedSpeed(id),
+            policy: nodePolicy(id), jobId: active?.job.id ?? null };
         return { id, name: nodePolicy(id).alias || node?.name || nodePolicy(id).name || id, online: !!node && Date.now() - node.seen < nodeTimeout,
             lastSeen: node?.seen ?? null, encoder: node?.encoder || null, cpu: node?.cpu ?? null,
-            gpu: node?.gpu ?? null, phase: node?.phase ?? null, speed: node?.speed ?? null,
+            gpu: node?.gpu ?? null, phase: node?.phase ?? null, ...observedSpeed(id),
             availableEncoder: node?.availableEncoder ?? null, cores: node?.cores ?? null,
             platform: node?.platform ?? null, cpuModel: node?.cpuModel ?? null, gpuName: node?.gpuName ?? null,
             memoryTotal: node?.memoryTotal ?? null, memoryFree: node?.memoryFree ?? null,
@@ -144,7 +166,8 @@ function nodeScore(node) {
     if (policy.priority > 0) return 1000 - policy.priority;
     const selected = policy.encoderMode === 'cpu' ? 'libx264' : node.availableEncoder;
     const baseline = selected === 'h264_nvenc' ? 6 : selected === 'h264_v4l2m2m' ? 3 : Math.max(0.5, Math.sqrt((node.cores || 4) / 4));
-    const speed = Number.isFinite(node.speed) && node.speed > 0 ? Math.min(30, node.speed) : baseline;
+    const measured = speedRecords[node.id]?.rates?.[selected];
+    const speed = Number.isFinite(measured) && measured > 0 ? Math.min(30, measured) : baseline;
     const load = Math.max(node.cpu ?? 0, node.gpu ?? 0);
     return speed * (1 - 0.6 * load / 100);
 }
@@ -654,6 +677,13 @@ async function prepare(job, task) {
     try {
         task.phase = 'convert';
         const convert = conversionArgs => new Promise((resolve, reject) => {
+            task.usedArgs = conversionArgs;
+            task.speed = undefined;
+            task.encodedUs = 0;
+            task.startedAt = Date.now();
+            task.lastSpeedSample = 0;
+            const encoderIndex = conversionArgs.indexOf('-c:v');
+            const encoder = encoderIndex >= 0 ? conversionArgs[encoderIndex + 1] : null;
             const child = spawn(process.env.FFMPEG_PATH || 'ffmpeg', [...conversionArgs, '-f', 'mp4', temporary],
                 { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
             task.child = child;
@@ -665,7 +695,16 @@ async function prepare(job, task) {
                 const lines = (pending + chunk).split('\n');
                 pending = lines.pop();
                 for (const line of lines) {
+                    const speed = parseConversionSpeed(line);
+                    if (speed !== null) {
+                        task.speed = speed;
+                        if (encoder && Date.now() - task.lastSpeedSample >= 5000) {
+                            recordSpeed('principal', encoder, speed);
+                            task.lastSpeedSample = Date.now();
+                        }
+                    }
                     const match = /^out_time_us=(\d+)/.exec(line);
+                    if (match) task.encodedUs = Math.max(task.encodedUs, Number(match[1]));
                     if (match && media.duration) job.progress = Math.max(job.progress,
                         Math.min(99, Math.floor(Number(match[1]) / 10000 / media.duration)));
                 }
@@ -692,6 +731,12 @@ async function prepare(job, task) {
             await convert(args);
         }
         if (task.cancelled || task.interrupted) return 'queued';
+        const usedArgs = task.usedArgs;
+        const copied = usedArgs?.some((arg, index) => arg === '-c:v' && usedArgs[index + 1] === 'copy');
+        const encoderIndex = usedArgs?.indexOf('-c:v') ?? -1;
+        const elapsed = (Date.now() - task.startedAt) / 1000;
+        const speed = task.speed || (elapsed > 0 ? task.encodedUs / 1000000 / elapsed : null);
+        if (!copied && encoderIndex >= 0) recordSpeed('principal', usedArgs[encoderIndex + 1], speed, true);
         task.phase = 'output';
         fs.renameSync(temporary, target);
         job.copy = path.basename(target);
@@ -721,14 +766,9 @@ async function pollNode(id, report) {
     node.deferUntil = oldNode?.deferUntil || 0;
     node.busySamples = activeResourceBusy(node) ? (oldNode?.busySamples || 0) + 1 : 0;
     node.availableEncoder = String(report?.availableEncoder || node.encoder).slice(0, 40);
-    const measured = Number(report?.speed);
-    node.rates = { ...oldNode?.rates };
-    if (Number.isFinite(measured) && measured > 0 && measured <= 100 && node.encoder) {
-        const previous = node.rates[node.encoder];
-        node.rates[node.encoder] = previous ? previous * 0.7 + measured * 0.3 : measured;
-    }
+    if (!report?.phase || report.phase === 'convert') recordSpeed(id, node.encoder, Number(report?.speed));
     const selected = nodePolicy(id).encoderMode === 'cpu' ? 'libx264' : node.availableEncoder;
-    node.speed = node.rates[selected] ?? null;
+    node.speed = speedRecords[id]?.rates?.[selected] ?? null;
     node.phase = ['download', 'convert', 'upload'].includes(report?.phase) ? report.phase : null;
     nodes.set(id, node);
     if (!nodeSettings[id]) {

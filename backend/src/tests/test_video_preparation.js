@@ -6,6 +6,17 @@ const vm = require('node:vm');
 const { createHash } = require('node:crypto');
 const { EventEmitter } = require('node:events');
 const { test } = require('node:test');
+const { parseConversionSpeed, averageConversionSpeed } = require('../utils/conversionSpeed');
+
+test('FFmpeg speed accepts padded values and ignores unavailable or invalid samples', () => {
+    assert.equal(parseConversionSpeed('speed=  1.25x\r'), 1.25);
+    assert.equal(parseConversionSpeed('speed=0.07x'), 0.07);
+    assert.equal(parseConversionSpeed('speed=N/A'), null);
+    assert.equal(parseConversionSpeed('speed=0x'), null);
+    assert.equal(averageConversionSpeed(null, 2), 2);
+    assert.equal(averageConversionSpeed(2, 4), 2.5999999999999996);
+    assert.equal(averageConversionSpeed(2, NaN), 2);
+});
 
 const source = fs.readFileSync(require.resolve('../utils/videoPreparation'), 'utf8');
 
@@ -73,7 +84,8 @@ test('a failed hardware conversion retries with CPU before publishing', async t 
 
 function loadQueue(dependencies, globals = {}) {
     const module = { exports: {} };
-    dependencies = { './activityLog': { record() {} }, './videoOriginalReplacement': require('../utils/videoOriginalReplacement'), ...dependencies };
+    dependencies = { './activityLog': { record() {} }, './videoOriginalReplacement': require('../utils/videoOriginalReplacement'),
+        './conversionSpeed': require('../utils/conversionSpeed'), ...dependencies };
     vm.runInNewContext(source, {
         module, console, process, ...globals,
         require: name => Object.hasOwn(dependencies, name) ? dependencies[name] : require(name)
@@ -370,6 +382,22 @@ function remoteFixture(t) {
     const report = { cpu: 10, gpu: 10, memoryFree: 1024 ** 3, diskFree: 20 * 1024 ** 3 };
     return { root, input, queue, report };
 }
+
+test('observed node speeds survive idle polls and server restarts', async t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nehli-speed-test-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const boot = () => loadQueue({}, { process: { platform: process.platform, env: {
+        VIDEO_PREPARATION_FOLDER: root, VIDEO_PREPARATION_SETTINGS_FILE: path.join(root, 'settings.json')
+    } } });
+    const queue = boot();
+    await queue.pollNode('pc-test', { encoder: 'h264_nvenc', phase: 'convert', speed: 2.5, leaseId: 'expired' });
+    assert.equal(queue.nodeStatus().find(node => node.id === 'pc-test').speed, 2.5);
+    await queue.pollNode('pc-test', { encoder: 'h264_nvenc' });
+    assert.equal(queue.nodeStatus().find(node => node.id === 'pc-test').speed, 2.5);
+    const restored = boot().nodeStatus().find(node => node.id === 'pc-test');
+    assert.equal(restored.speed, 2.5);
+    assert.equal(restored.speedEncoder, 'h264_nvenc');
+});
 
 test('automatic nodes prefer the faster available encoder and reclaim paused work', async t => {
     const { queue, report } = remoteFixture(t);
