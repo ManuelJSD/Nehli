@@ -26,6 +26,8 @@ let artworkQueue = Promise.resolve();
 let lookingUpArtwork;
 const onlineChoices = new Map();
 const retryArtworkAfter = new Map();
+const artworkState = { total: 0, done: 0, failed: 0 };
+const artworkWorkers = 3;
 
 const { indexStore } = require('../utils/catalogIndex');
 const index = indexStore('music', root);
@@ -34,13 +36,23 @@ const restoreArtwork = artworkIndex.read().then(saved => {
     for (const [id, choice] of saved?.choices || []) {
         if (onlineArt.validChoice(choice?.kind, choice?.id)) onlineChoices.set(id, choice);
     }
+    for (const [id, at] of Object.entries(saved?.retryAfter || {})) {
+        if (Number.isFinite(at)) retryArtworkAfter.set(id, at);
+    }
 });
 let artworkWrites = Promise.resolve();
 
+function persistArtwork() {
+    const retryAfter = Object.fromEntries([...retryArtworkAfter].filter(([, at]) => at > Date.now()));
+    const payload = { choices: [...onlineChoices], retryAfter };
+    artworkWrites = artworkWrites.then(() => artworkIndex.write(payload));
+    return artworkWrites;
+}
+
 function rememberArtwork(id, choice) {
     onlineChoices.set(id, choice);
-    artworkWrites = artworkWrites.then(() => artworkIndex.write({ choices: [...onlineChoices] }));
-    return artworkWrites;
+    retryArtworkAfter.delete(id);
+    return persistArtwork();
 }
 
 function artworkQuery(album) {
@@ -56,10 +68,18 @@ function enrichArtwork() {
     const missing = [...catalog.albums.values()].filter(album => !album.artwork && !album.embedded &&
         !onlineChoices.has(album.id) && !(retryArtworkAfter.get(album.id) > Date.now()) && artworkQuery(album));
     if (!missing.length) return;
-    lookingUpArtwork = (async () => {
-        for (const album of missing) {
-            if (onlineChoices.has(album.id)) continue;
+    artworkState.total = missing.length;
+    artworkState.done = 0;
+    artworkState.failed = 0;
+    let cursor = 0;
+    const worker = async () => {
+        for (;;) {
+            const index = cursor++;
+            const album = missing[index];
+            if (!album) return;
+            if (onlineChoices.has(album.id)) { artworkState.done++; continue; }
             const query = artworkQuery(album);
+            if (!query) { artworkState.done++; continue; }
             retryArtworkAfter.set(album.id, Date.now() + 24 * 60 * 60_000);
             try {
                 let matches = (await onlineArt.search(query.artist, query.title, query.track)).filter(item => item.match);
@@ -67,14 +87,25 @@ function enrichArtwork() {
                     const track = album.trackRows[0].track;
                     matches = (await onlineArt.search(track.artist, track.title, true)).filter(item => item.match);
                 }
-                if (matches.length !== 1) continue;
-                const { id, kind } = matches[0];
-                if (await onlineArt.cover(kind, id) && !onlineChoices.has(album.id)) await rememberArtwork(album.id, { id, kind });
+                if (matches.length === 1) {
+                    const { id, kind } = matches[0];
+                    if (await onlineArt.cover(kind, id) && !onlineChoices.has(album.id)) {
+                        await rememberArtwork(album.id, { id, kind });
+                    }
+                }
             } catch {
                 retryArtworkAfter.set(album.id, Date.now() + 60 * 60_000);
+                artworkState.failed++;
+            } finally {
+                artworkState.done++;
             }
         }
-    })().finally(() => { lookingUpArtwork = undefined; });
+    };
+    const count = Math.min(artworkWorkers, missing.length);
+    lookingUpArtwork = Promise.all(Array.from({ length: count }, worker))
+        .then(() => persistArtwork())
+        .catch(() => {})
+        .finally(() => { lookingUpArtwork = undefined; });
 }
 const restoreIndex = index.read().then(saved => {
     if (!saved?.catalog) return;
@@ -164,8 +195,10 @@ async function readTrack(filename, previous) {
     const artist = text(tags.artist) || text(tags.albumartist) || directoryArtist || 'Artista desconocido';
     const albumArtist = text(tags.albumartist) || directoryArtist || artist;
     const duration = Number(probe?.format?.duration);
+    const yearValue = Number(String(tags.date || tags.year || tags.originaldate || '').slice(0, 4));
     const track = {
         id, filename: name, folders: parts, title: text(tags.title) || path.parse(name).name, artist,
+        album, year: Number.isFinite(yearValue) && yearValue >= 1800 && yearValue <= 2200 ? yearValue : undefined,
         disc: parseInt(tags.disc, 10) || Number(discMatch?.[1]) || 1,
         number: parseInt(tags.track, 10) || Number(path.parse(name).name.match(/^(\d{1,3})[ ._-]/)?.[1]) || null,
         duration: Number.isFinite(duration) && duration > 0 ? duration : null,
@@ -207,6 +240,7 @@ async function scan() {
             if (!row) continue;
             tracks.set(row.track.id, row);
             const id = hash(JSON.stringify([path.relative(root, row.albumDirectory), row.album, row.albumArtist]));
+            row.track.albumId = id;
             let album = albums.get(id);
             if (!album) {
                 album = { id, title: row.album, artist: row.albumArtist, trackRows: [] };
@@ -228,7 +262,7 @@ async function scan() {
             id: album.id, title: album.title, artist: album.artist,
             hasArtwork: !!(album.artwork || album.embedded),
             tracks: album.trackRows.map(row => ({
-                ...row.track, artworkId: row.embedded === undefined ? undefined : row.track.id
+                ...row.track, albumId: album.id, artworkId: row.embedded === undefined ? undefined : row.track.id
             }))
         };
     });
@@ -273,19 +307,83 @@ async function localRecommendationTracks() {
     await restoreIndex;
     if (!catalog) await refresh();
     return [...(catalog?.tracks.values() || [])].map(row => ({
-        id: row.track.id, artist: row.track.artist
+        id: row.track.id, artist: row.track.artist, album: row.album,
+        albumId: row.track.albumId, year: row.track.year
     }));
+}
+function artworkProgress() {
+    return {
+        active: Boolean(lookingUpArtwork), total: artworkState.total,
+        done: artworkState.done, failed: artworkState.failed
+    };
 }
 async function getCatalog(req, res) {
     await Promise.all([restoreIndex, restoreArtwork]);
     refresh();
     if (!catalog && scanFailed && !refreshing) return res.status(503).json({ error: 'No se pudo leer la carpeta de música.' });
     enrichArtwork();
-    const albums = (catalog?.summaries || []).map(album => ({
-        ...album, hasLocalArtwork: album.hasArtwork, hasArtwork: album.hasArtwork || onlineChoices.has(album.id),
-        artworkVersion: onlineChoices.get(album.id)?.id
-    }));
-    res.json({ albums, scanning: !catalog, artworkPending: Boolean(lookingUpArtwork) });
+    const summary = req.query?.summary === '1';
+    const albums = (catalog?.summaries || []).map(album => {
+        const { tracks, ...rest } = album;
+        return {
+            ...rest, trackCount: tracks.length,
+            ...(summary ? {} : { tracks }),
+            hasLocalArtwork: album.hasArtwork, hasArtwork: album.hasArtwork || onlineChoices.has(album.id),
+            artworkVersion: onlineChoices.get(album.id)?.id
+        };
+    });
+    res.json({
+        albums, scanning: !catalog, artworkPending: Boolean(lookingUpArtwork),
+        artworkProgress: artworkProgress()
+    });
+}
+async function getCatalogTracks(req, res) {
+    await Promise.all([restoreIndex, restoreArtwork]);
+    refresh();
+    if (!catalog && scanFailed && !refreshing) return res.status(503).json({ error: 'No se pudo leer la carpeta de música.' });
+    enrichArtwork();
+    const rawOffset = Number(req.query?.offset ?? 0);
+    const rawLimit = Number(req.query?.limit ?? 300);
+    const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
+    const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(500, rawLimit) : 300;
+    const rows = [];
+    let total = 0;
+    for (const album of catalog?.summaries || []) {
+        const hasArtwork = album.hasArtwork || onlineChoices.has(album.id);
+        const artworkVersion = onlineChoices.get(album.id)?.id;
+        for (const track of album.tracks) {
+            if (total >= offset && rows.length < limit) {
+                rows.push({
+                    ...track, albumId: album.id, artworkId: track.artworkId ?? (hasArtwork ? album.id : undefined),
+                    artworkVersion
+                });
+            }
+            total++;
+        }
+    }
+    res.json({ tracks: rows, total, offset, limit, hasMore: offset + rows.length < total, artworkProgress: artworkProgress() });
+}
+async function lyricsInfo(id) {
+    await restoreIndex;
+    const row = catalog?.tracks.get(id);
+    if (!row) return;
+    let text;
+    const base = path.join(path.dirname(row.filename), path.parse(row.filename).name + '.lrc');
+    try { text = await fs.readFile(base, 'utf8'); }
+    catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        try {
+            const directory = path.dirname(row.filename);
+            const wanted = (path.parse(row.filename).name + '.lrc').toLowerCase();
+            const match = (await fs.readdir(directory)).find(name => name.toLowerCase() === wanted);
+            if (match) text = await fs.readFile(path.join(directory, match), 'utf8');
+        } catch { /* No local lyrics file. */ }
+    }
+    if (typeof text === 'string' && text.length > 256 * 1024) text = undefined;
+    return {
+        text, title: row.track.title, artist: row.track.artist,
+        album: row.track.album, duration: row.track.duration
+    };
 }
 
 async function searchArtwork(req, res) {
@@ -427,4 +525,4 @@ function refreshAfterImport() {
     else void refresh(true);
 }
 
-module.exports = { refreshAfterImport, movedTrackIds, findYouTubeTrack, trackIdFor: (folder, name) => hash(path.join(folder, name)), conversionCount: () => activeConversions, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, localRecommendationTracks, hasLocalTrack, searchArtwork, selectArtwork, previewArtwork, sendArtwork, playTrack, downloadTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };
+module.exports = { refreshAfterImport, movedTrackIds, findYouTubeTrack, trackIdFor: (folder, name) => hash(path.join(folder, name)), conversionCount: () => activeConversions, isAudioFilename: filename => containers.has(path.extname(filename).toLowerCase()), getMusicas, getCatalog, getCatalogTracks, lyricsInfo, localRecommendationTracks, hasLocalTrack, searchArtwork, selectArtwork, previewArtwork, sendArtwork, playTrack, downloadTrack, refresh, scanStatus: () => scanner.read(!!refreshing) };

@@ -33,6 +33,18 @@ export class MusicMediaSession {
     this.session.playbackState = playing ? 'playing' : 'paused';
   }
 
+  updatePosition(duration: number, position: number): void {
+    if (!this.session || typeof this.session.setPositionState !== 'function') return;
+    if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) return;
+    try {
+      this.session.setPositionState({
+        duration,
+        playbackRate: 1,
+        position: Math.max(0, Math.min(position, duration))
+      });
+    } catch { /* Some browsers reject position updates for streams. */ }
+  }
+
   clear(): void {
     if (!this.session) return;
     this.session.metadata = null;

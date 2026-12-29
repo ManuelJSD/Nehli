@@ -4,7 +4,8 @@ const execute = promisify(execFile);
 
 const videoId = value => typeof value === 'string' && /^[\w-]{11}$/.test(value);
 function youtubeMetadata(track) {
-    if (!track || typeof track !== 'object') return { artist: '', duration: null };
+    if (!track || typeof track !== 'object') return { title: '', artist: '', duration: null };
+    const title = typeof track.title === 'string' ? track.title.trim().slice(0, 200) : '';
     const artists = Array.isArray(track.artists)
         ? [...new Set(track.artists.filter(value => typeof value === 'string' && value.trim()).map(value => value.trim()))].join(', ') : '';
     const rawArtist = [track.artist, artists, track.uploader, track.channel]
@@ -15,7 +16,7 @@ function youtubeMetadata(track) {
         const seconds = track.duration_string.split(':').reduce((total, part) => total * 60 + Number(part), 0);
         if (seconds > 0) duration = seconds;
     }
-    return { artist, duration };
+    return { title, artist, duration };
 }
 
 async function readYoutubeMetadata(id) {

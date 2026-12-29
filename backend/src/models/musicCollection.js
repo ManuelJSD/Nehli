@@ -9,6 +9,7 @@ module.exports = sequelize.define('music_collection', {
     },
     id: { type: DataTypes.STRING(64), primaryKey: true },
     kind: { type: DataTypes.ENUM('favorite', 'playlist'), allowNull: false },
+    origin: { type: DataTypes.STRING(16), allowNull: false, defaultValue: 'local' },
     name: DataTypes.STRING(100),
     tracks: DataTypes.JSON
 }, { tableName: 'music_collections', timestamps: false });

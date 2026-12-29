@@ -1,5 +1,6 @@
 const { Sequelize } = require('sequelize');
 const { createMySqlHealth } = require('./mysqlHealth');
+const { migrateMusicCollections } = require('../utils/musicTracks');
 
 const database = process.env.MYSQL_DATABASE;
 const username = process.env.MYSQL_USER;
@@ -16,6 +17,7 @@ const sequelize = new Sequelize(database, username, password, {
 async function dbConnectMySql() {
   await sequelize.authenticate();
   await sequelize.sync({ alter: false });
+  await migrateMusicCollections(sequelize);
   console.log('MySQL conectado y tablas sincronizadas.');
 }
 

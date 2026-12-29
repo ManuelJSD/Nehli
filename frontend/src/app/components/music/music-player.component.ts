@@ -2,12 +2,15 @@ import { PlaybackTitleService } from '../../services/playback-title.service';
 import { ChangeDetectionStrategy, AfterViewInit, Component, ElementRef, HostListener, Injector, NgZone, OnDestroy, ViewChild, afterNextRender, inject, viewChild } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { Subscription } from 'rxjs';
-import { MusicService } from '../../services/music.service';
+import { MusicLyrics, MusicService } from '../../services/music.service';
 import { PlaybackFocusService } from '../../services/playback-focus.service';
 import { isYoutubeTrack, MusicPlayerService, MusicQueue, MusicQueueTrack, YoutubeQueueTrack } from '../../services/music-player.service';
 import { MusicTrack } from '../../services/music.service';
 import { PlaybackFailureGuard } from './playback-failure-guard';
 import { MusicMediaSession } from './music-media-session';
+import { activeLyricIndex, normalizeLyricsLines } from './music-lyrics';
+import { formatQueueDuration, formatSleepCountdown } from './music-player-utils';
+import { trackRef } from './music-refs';
 import { loadYoutubePlayer, YoutubePlayer } from './youtube-player';
 import { youtubeNeedsAudioFallback } from './youtube-origin';
 
@@ -40,6 +43,8 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   selected: MusicQueue | null = null;
   error = '';
   showQueue = false;
+  showNowPlaying = false;
+  showLyrics = false;
   playing = false;
   elapsed = 0;
   duration = 0;
@@ -47,6 +52,17 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   volume = 1;
   muted = false;
   artworkFailed = false;
+  lyrics?: MusicLyrics;
+  lyricsLoading = false;
+  lyricsError = '';
+  readonly sleepOptions = [15, 30, 45, 60];
+  sleepRemaining?: number;
+  sleepAtTrackEnd = false;
+  private lyricsKey = '';
+  private readonly lyricsCache = new Map<string, MusicLyrics>();
+  private lyricsRequest?: Subscription;
+  private sleepEndsAt?: number;
+  private sleepTimer?: ReturnType<typeof setInterval>;
   private converting = false;
   private localPlayRequested = false;
   private recordedPlayback?: number;
@@ -58,11 +74,23 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.mediaSession.bind({
-      play: () => { if (this.audioTrack && this.audio.nativeElement.paused) { this.localPlayRequested = true; this.playAudio(); } },
-      pause: () => { if (this.audioTrack) { this.localPlayRequested = false; this.audio.nativeElement.pause(); } },
-      next: () => { if (this.audioTrack) this.player.skip(1); },
-      previous: () => { if (this.audioTrack) this.player.skip(-1); },
-      seek: time => { if (this.audioTrack && Number.isFinite(time)) this.seek(String(time)); }
+      play: () => {
+        if (this.youtubeTrack && !this.youtubeFallback) {
+          if (this.youtubeReady) this.youtubePlayer?.playVideo();
+          return;
+        }
+        if (this.audioTrack && this.audio.nativeElement.paused) { this.localPlayRequested = true; this.playAudio(); }
+      },
+      pause: () => {
+        if (this.youtubeTrack && !this.youtubeFallback) {
+          if (this.youtubeReady) this.youtubePlayer?.pauseVideo();
+          return;
+        }
+        if (this.audioTrack) { this.localPlayRequested = false; this.audio.nativeElement.pause(); }
+      },
+      next: () => { if (this.track) this.player.skip(1); },
+      previous: () => { if (this.track) this.player.skip(-1); },
+      seek: time => { if (this.track && Number.isFinite(time)) this.seekCurrent(time); }
     });
     const savedVolume = this.player.readVolume();
     this.volume = savedVolume.volume;
@@ -89,14 +117,23 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       this.artworkFailed = false;
       this.clearYoutube();
       this.mediaSession.clear();
+      this.mediaKey = '';
+      this.mediaPlaying = undefined;
+      this.lyrics = undefined;
+      this.lyricsError = '';
+      this.lyricsLoading = false;
+      this.lyricsKey = '';
       if (!selected) {
         this.showQueue = false;
+        this.showNowPlaying = false;
+        this.showLyrics = false;
         this.resetAudio();
         return;
       }
       const track = selected.tracks[selected.index];
       this.resumePosition = selected.resumeAt;
       if (selected.resumeAt === undefined) this.watchStall(selected.playbackId);
+      if (this.showLyrics) this.loadLyrics();
       if (isYoutubeTrack(track) && !this.youtubeFallback) {
         this.resetAudio();
         this.loadYoutube(track, selected.playbackId, selected.resumeAt);
@@ -122,7 +159,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   savingPlaylist = false;
 
   get queueCanBeSaved(): boolean {
-    return !!this.selected && !this.selected.tracks.some(isYoutubeTrack);
+    return !!this.selected && this.selected.tracks.length > 0;
   }
 
   saveQueue(): void {
@@ -130,7 +167,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     if (!this.selected || !this.queueCanBeSaved || !name || this.savingPlaylist) return;
     this.savingPlaylist = true;
     this.playlistStatus = '';
-    this.music.savePlaylist('new', name, this.selected.tracks.map(track => track.id)).subscribe({
+    this.music.savePlaylist('new', name, this.selected.tracks.map(track => trackRef(track))).subscribe({
       next: () => {
         this.playlistName = '';
         this.playlistStatus = 'Lista guardada.';
@@ -139,6 +176,120 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       },
       error: () => { this.playlistStatus = 'No se pudo guardar la lista.'; this.savingPlaylist = false; }
     });
+  }
+
+  queueDuration(queue: MusicQueue | null = this.selected): string {
+    if (!queue) return '';
+    const seconds = queue.tracks.reduce((total, track) => total + (track.duration || 0), 0);
+    return formatQueueDuration(seconds);
+  }
+
+  openQueue(): void {
+    this.showQueue = !this.showQueue;
+    if (this.showQueue) this.showNowPlaying = false;
+  }
+
+  openNowPlaying(): void {
+    this.showNowPlaying = !this.showNowPlaying;
+    if (this.showNowPlaying) this.showQueue = false;
+  }
+
+  toggleLyrics(): void {
+    this.showLyrics = !this.showLyrics;
+    if (this.showLyrics) this.loadLyrics();
+  }
+
+  openLyrics(): void {
+    this.showNowPlaying = true;
+    this.showQueue = false;
+    this.showLyrics = true;
+    this.loadLyrics();
+  }
+
+  loadLyrics(): void {
+    const track = this.track;
+    if (!track) return;
+    const key = (isYoutubeTrack(track) ? 'youtube:' : 'local:') + track.id;
+    const cached = this.lyricsCache.get(key);
+    if (cached) {
+      this.lyricsKey = key;
+      this.lyrics = cached;
+      this.lyricsError = '';
+      this.lyricsLoading = false;
+      return;
+    }
+    if (this.lyricsLoading && this.lyricsKey === key) return;
+    this.lyricsKey = key;
+    this.lyrics = undefined;
+    this.lyricsError = '';
+    this.lyricsLoading = true;
+    this.lyricsRequest?.unsubscribe();
+    const meta = isYoutubeTrack(track) ? { title: track.title, artist: track.artist } : {};
+    this.lyricsRequest = this.music.lyrics(track.id, meta).subscribe({
+      next: lyrics => {
+        if (this.lyricsKey !== key) return;
+        const normalized: MusicLyrics = {
+          source: lyrics?.source === 'lrclib' ? 'lrclib' : 'local',
+          synced: !!lyrics?.synced,
+          lines: normalizeLyricsLines(lyrics?.lines)
+        };
+        this.lyrics = normalized;
+        this.lyricsCache.set(key, normalized);
+        this.lyricsLoading = false;
+      },
+      error: () => {
+        if (this.lyricsKey !== key) return;
+        this.lyricsLoading = false;
+        this.lyricsError = 'No hay letra disponible para esta pista.';
+      }
+    });
+  }
+
+  lyricIndex(): number {
+    return activeLyricIndex(this.lyrics?.lines || [], this.elapsed);
+  }
+
+  get sleepLabel(): string {
+    if (this.sleepRemaining !== undefined) return formatSleepCountdown(this.sleepRemaining);
+    return this.sleepAtTrackEnd ? 'Fin de pista' : '';
+  }
+
+  setSleepTimer(option: number | 'track'): void {
+    this.clearSleepTimer();
+    if (option === 'track') {
+      this.sleepAtTrackEnd = true;
+      return;
+    }
+    if (!Number.isFinite(option) || option <= 0) return;
+    this.sleepEndsAt = Date.now() + option * 60_000;
+    this.sleepRemaining = this.sleepEndsAt - Date.now();
+    this.sleepTimer = setInterval(() => {
+      if (this.sleepEndsAt === undefined) return;
+      this.sleepRemaining = Math.max(0, this.sleepEndsAt - Date.now());
+      if (this.sleepRemaining <= 0) {
+        this.clearSleepTimer();
+        this.pauseForSleep();
+      }
+    }, 1000);
+  }
+
+  clearSleepTimer(): void {
+    clearInterval(this.sleepTimer);
+    this.sleepTimer = undefined;
+    this.sleepEndsAt = undefined;
+    this.sleepRemaining = undefined;
+    this.sleepAtTrackEnd = false;
+  }
+
+  private pauseForSleep(): void {
+    if (this.youtubeTrack && !this.youtubeFallback) {
+      this.youtubePlayer?.pauseVideo?.();
+      this.playing = false;
+    } else {
+      this.localPlayRequested = false;
+      this.audio.nativeElement.pause();
+    }
+    this.updateMediaSession(false);
   }
 
   get track() {
@@ -187,6 +338,8 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.duration = Number.isFinite(audio.duration) ? audio.duration : this.track?.duration || 0;
     this.seekable = Number.isFinite(audio.duration) && audio.seekable.length > 0;
     this.playing = !audio.paused && !audio.ended;
+    if (this.audioTrack) this.mediaSession.updatePosition(this.duration, this.elapsed);
+    this.updateMediaSession(this.playing);
     if (!this.playing) this.playbackTitle.clear('music');
     if (this.resumePosition === undefined && audio.readyState >= 1) {
       this.player.checkpoint(this.selected.playbackId, this.elapsed, flush);
@@ -242,6 +395,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       this.savePosition();
       return;
     }
+
     if (!this.audioTrack || !this.localPlayRequested || !this.selected) return;
     const audio = this.audio.nativeElement;
     if (audio.ended) this.onLocalEnded();
@@ -253,6 +407,59 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     if (this.seekable) this.audio.nativeElement.currentTime = Number(value);
   }
 
+  private seekCurrent(time: number): void {
+    if (!Number.isFinite(time)) return;
+    const target = Math.max(0, time);
+    if (this.youtubeTrack && !this.youtubeFallback) {
+      if (this.youtubeReady) {
+        this.youtubePlayer?.seekTo?.(target, true);
+        this.elapsed = target;
+      }
+      return;
+    }
+    if (this.seekable) {
+      this.audio.nativeElement.currentTime = target;
+      this.elapsed = target;
+    }
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  onKeydown(event: KeyboardEvent): void {
+    if (!this.selected || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (document.querySelector('dialog[open]')) return;
+    const target = event.target as HTMLElement | null;
+    const tag = target?.tagName?.toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) return;
+    const interactive = tag === 'button' || tag === 'a';
+    const key = event.key;
+    if (key === ' ' || key === 'k' || key === 'K') {
+      if (interactive) return;
+      event.preventDefault();
+      this.togglePlayback();
+    } else if (key === 'ArrowRight' || key === 'ArrowLeft') {
+      if (interactive) return;
+      const delta = key === 'ArrowRight' ? 5 : -5;
+      const current = this.youtubeTrack && !this.youtubeFallback
+        ? (this.youtubePlayer?.getCurrentTime?.() ?? this.elapsed)
+        : (this.audio.nativeElement.currentTime || 0);
+      const limit = this.duration || this.track?.duration || 0;
+      let next = Math.max(0, current + delta);
+      if (limit > 0) next = Math.min(limit, next);
+      event.preventDefault();
+      this.seekCurrent(next);
+    } else if (key === 'n' || key === 'N') {
+      if (!interactive) this.player.skip(1);
+    } else if (key === 'p' || key === 'P') {
+      if (!interactive) this.player.skip(-1);
+    } else if (key === 'm' || key === 'M') {
+      if (!interactive) this.toggleMute();
+    } else if (key === 's' || key === 'S') {
+      if (!interactive) this.player.toggleShuffle();
+    } else if (key === 'r' || key === 'R') {
+      if (!interactive) this.player.cycleRepeat();
+    }
+  }
+
   changeVolume(value: string): void {
     const audio = this.audio.nativeElement;
     audio.volume = Number(value);
@@ -261,6 +468,14 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   toggleMute(): void {
+    if (this.youtubeTrack && !this.youtubeFallback) {
+      if (!this.youtubeReady) return;
+      const nextMuted = !this.muted;
+      if (nextMuted) this.youtubePlayer?.mute?.();
+      else this.youtubePlayer?.unMute?.();
+      this.updateVolume(this.volume, nextMuted);
+      return;
+    }
     const audio = this.audio.nativeElement;
     audio.muted = !audio.muted;
   }
@@ -319,11 +534,27 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     if (!document.hidden || !this.localPlayRequested) this.updateMediaSession(false);
   }
 
+  private mediaKey = '';
+  private mediaPlaying?: boolean;
+
   private updateMediaSession(playing: boolean): void {
-    const track = this.audioTrack;
-    const artwork = track ? (isYoutubeTrack(track) ? 'https://i.ytimg.com/vi/' + track.id + '/mqdefault.jpg' :
-      track.artworkId ? this.music.artwork(track.artworkId) : undefined) : undefined;
-    this.mediaSession.update(track ? { title: track.title, artist: track.artist, artwork } : undefined, playing);
+    const track = this.track;
+    if (!track) {
+      if (this.mediaKey || this.mediaPlaying !== undefined) {
+        this.mediaKey = '';
+        this.mediaPlaying = undefined;
+        this.mediaSession.clear();
+      }
+      return;
+    }
+    const youtube = isYoutubeTrack(track);
+    const artwork = youtube ? 'https://i.ytimg.com/vi/' + track.id + '/mqdefault.jpg' :
+      track.artworkId ? this.music.artwork(track.artworkId, track.artworkVersion) : undefined;
+    const key = (youtube ? 'youtube:' : 'local:') + track.id + '|' + track.title + '|' + track.artist + '|' + (artwork || '');
+    if (key === this.mediaKey && playing === this.mediaPlaying) return;
+    this.mediaKey = key;
+    this.mediaPlaying = playing;
+    this.mediaSession.update({ title: track.title, artist: track.artist, artwork }, playing);
   }
 
   retryPlayback(): void {
@@ -357,6 +588,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     const paused = this.resumePosition !== undefined && this.selected.resumeAt !== undefined;
     this.playing = false;
     this.localPlayRequested = false;
+    this.updateMediaSession(false);
     this.playbackTitle.clear('music');
     if (this.youtubeTrack && !this.youtubeFallback) this.clearYoutube();
     else this.resetAudio();
@@ -390,6 +622,8 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.clearStall();
+    this.clearSleepTimer();
+    this.lyricsRequest?.unsubscribe();
     this.mediaSession.dispose();
     this.playbackTitle.clear('music');
     this.savePosition();
@@ -404,6 +638,12 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     if (!this.audioTrack) return;
     this.syncAudio();
     this.localPlayRequested = false;
+    if (this.sleepAtTrackEnd) {
+      this.clearSleepTimer();
+      this.playing = false;
+      this.updateMediaSession(false);
+      return;
+    }
     this.updateMediaSession(false);
     this.player.finish();
   }
@@ -436,8 +676,11 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     const position = this.youtubePlayer?.getCurrentTime?.();
     if (position !== undefined) {
       this.player.checkpoint(this.selected.playbackId, position, flush);
+      this.elapsed = position;
       const track = this.youtubeTrack;
-      const duration = track?.duration || 0;
+      const duration = this.duration || track?.duration || 0;
+      this.duration = duration;
+      this.mediaSession.updatePosition(duration, position);
       const threshold = duration > 0 ? Math.min(30, Math.max(5, duration / 2)) : 30;
       if (this.playing && track && position >= threshold && this.recordedPlayback !== this.selected.playbackId) {
         this.recordedPlayback = this.selected.playbackId;
@@ -477,6 +720,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
             if (this.muted) this.youtubePlayer?.mute?.();
             else this.youtubePlayer?.unMute?.();
             this.youtubeReady = true;
+            if (track.duration) this.duration = track.duration;
             this.youtubeTimer = setInterval(() => {
               this.syncYoutubeVolume();
               if (this.playing) this.syncYoutube();
@@ -485,7 +729,6 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
           onStateChange: ({ data }) => this.zone.run(() => {
             if (!current()) return;
             this.playing = data === 1;
-            if (data !== 1) this.playbackTitle.clear('music');
             if (data === 1) {
               this.clearStall();
               this.failures.reset();
@@ -501,7 +744,17 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
               this.clearStall();
               this.syncYoutube(true);
             }
-            if (data === 0) this.player.finish();
+            if (data !== 1) this.playbackTitle.clear('music');
+            this.updateMediaSession(this.playing);
+            if (data === 0) {
+              if (this.sleepAtTrackEnd) {
+                this.clearSleepTimer();
+                this.playing = false;
+                this.updateMediaSession(false);
+              } else {
+                this.player.finish();
+              }
+            }
           }),
           onAutoplayBlocked: () => this.zone.run(() => {
             if (!current()) return;

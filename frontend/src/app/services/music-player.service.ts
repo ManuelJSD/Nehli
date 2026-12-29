@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 import { LoginService } from './login.service';
-import { MusicAlbum, MusicTrack } from './music.service';
+import { MusicService, MusicTrack } from './music.service';
 
 export interface YoutubeQueueTrack {
   source: 'youtube';
@@ -32,6 +32,7 @@ type MusicVolume = { volume: number; muted: boolean };
 @Injectable({ providedIn: 'root' })
 export class MusicPlayerService {
   private readonly login = inject(LoginService);
+  private readonly music = inject(MusicService);
   private readonly current = new BehaviorSubject<MusicQueue | null>(null);
   private playbackId = 0;
   private position = 0;
@@ -39,12 +40,16 @@ export class MusicPlayerService {
   private savedPosition = 0;
   private activeKey?: string;
   private ended = false;
+  private votesAccount?: number;
   shuffle = false;
   repeat: 'off' | 'all' | 'one' = 'off';
+
+  constructor() { this.syncRadioVotes(); }
 
   toggleShuffle(): void { this.shuffle = !this.shuffle; }
   cycleRepeat(): void { this.repeat = this.repeat === 'off' ? 'all' : this.repeat === 'all' ? 'one' : 'off'; }
   readonly current$ = this.current.asObservable();
+  get queue(): MusicQueue | null { return this.current.value; }
 
   private get storageKey(): string | undefined {
     const account = this.login.accountId;
@@ -105,8 +110,22 @@ export class MusicPlayerService {
     this.current.next(null);
   }
 
-  play(album: MusicAlbum, index = 0): void {
+  play(album: { id?: string; title?: string; artist?: string; hasArtwork?: boolean; tracks: MusicQueueTrack[] }, index = 0): void {
     this.start(album.tracks, index);
+  }
+
+  /** Jump directly to a track in the current queue, keeping the rest of the queue. */
+  jumpTo(index: number): void {
+    const queue = this.current.value;
+    if (!queue || !Number.isInteger(index) || index < 0 || index >= queue.tracks.length || index === queue.index) return;
+    this.start(queue.tracks, index);
+  }
+
+  /** Remove everything after the current track. */
+  clearUpcoming(): void {
+    const queue = this.current.value;
+    if (!queue || queue.index >= queue.tracks.length - 1) return;
+    this.publish({ ...queue, tracks: queue.tracks.slice(0, queue.index + 1) });
   }
 
   private get radioKey(): string | undefined {
@@ -116,7 +135,27 @@ export class MusicPlayerService {
 
   private radioCache?: { key: string | undefined; value: RadioPreferences };
 
+  /** Loads the account's votes stored on the server and merges them into the local cache. */
+  private syncRadioVotes(): void {
+    const account = this.login.accountId;
+    if (account === undefined || this.votesAccount === account) return;
+    this.votesAccount = account;
+    this.music.radioVotes().subscribe({
+      next: ({ votes }) => {
+        if (!votes || typeof votes !== 'object') return;
+        const current = this.radioPreferences();
+        const merged = { ...current.votes };
+        for (const [key, score] of Object.entries(votes)) {
+          if (typeof key === 'string' && Number.isFinite(score) && Math.abs(score) <= 50) merged[key] = score;
+        }
+        this.saveRadioPreferences({ ...current, votes: merged });
+      },
+      error: () => { /* Local votes remain usable offline. */ }
+    });
+  }
+
   private radioPreferences(): RadioPreferences {
+    this.syncRadioVotes();
     const key = this.radioKey;
     if (this.radioCache && this.radioCache.key === key) return this.radioCache.value;
     let value: RadioPreferences = { source: 'library', votes: {} };
@@ -160,12 +199,14 @@ export class MusicPlayerService {
     const previous = votes[key] ?? 0;
     const next = vote === previous ? 0 : vote;
     const artist = this.radioArtistKey(track);
-    const artistScore = (votes[artist] ?? 0) + next - previous;
+    const artistScore = Math.max(-50, Math.min(50, (votes[artist] ?? 0) + next - previous));
     delete votes[key];
     delete votes[artist];
     votes[key] = next;
     votes[artist] = artistScore;
     this.saveRadioPreferences({ source, votes: Object.fromEntries(Object.entries(votes).slice(-600)) });
+    this.music.saveRadioVote(key, next).subscribe({ error: () => {} });
+    this.music.saveRadioVote(artist, artistScore).subscribe({ error: () => {} });
   }
 
   rankRadio<T extends MusicQueueTrack>(tracks: T[]): T[] {

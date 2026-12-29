@@ -1,16 +1,19 @@
 import { ActivatedRoute, Router } from '@angular/router';
 import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, OnInit, ViewChild } from '@angular/core';
-import { catchError, exhaustMap, finalize, from, map, mergeMap, of, skip, Subscription, takeUntil, takeWhile, timeout, timer, toArray } from 'rxjs';
+import { catchError, finalize, from, map, mergeMap, of, skip, Subscription, takeUntil, timeout, toArray } from 'rxjs';
 import {
-  MusicAlbum, MusicArtworkCandidate, MusicListeningEntry, MusicPlaylist, MusicService, MusicTrack,
-  MusicYoutubeListeningEntry
+  MusicAlbum, MusicArtworkCandidate, MusicArtworkProgress, MusicListeningEntry, MusicPlaylist, MusicService, MusicTrack,
+  MusicYoutubeListeningEntry, YoutubeMetadata
 } from '../../services/music.service';
 import { localRadioGroups, radioSong, radioTitle, youtubeRadio } from './music-radio';
 import { selectYoutubeDiscoveries } from './music-discovery';
 import { LoginService } from '../../services/login.service';
-import { MusicPlayerService, MusicQueueTrack, YoutubeQueueTrack } from '../../services/music-player.service';
+import {
+  isYoutubeTrack, MusicPlayerService, MusicQueueTrack, YoutubeQueueTrack
+} from '../../services/music-player.service';
 import { buildMusicQuery, MusicUrlState, MusicView, musicQueryKey, musicStateKey, parseMusicParams } from './music-url';
 import { groupMusicArtists, MusicArtist, normalizeMusicText } from './music-library';
+import { isYoutubeRef, trackRef, youtubeIdFromRef } from './music-refs';
 
 interface MusicFolder {
   name: string;
@@ -23,6 +26,16 @@ interface RecentTrack {
   track: MusicTrack;
   plays: number;
   lastPlayed: string;
+}
+
+export interface ResolvedEntry {
+  ref: string;
+  title: string;
+  artist: string;
+  duration: number | null;
+  local?: MusicTrack;
+  youtube?: YoutubeQueueTrack;
+  unavailable?: boolean;
 }
 
 @Component({
@@ -60,6 +73,11 @@ export class MusicComponent implements OnInit, OnDestroy {
   error = '';
   denied = false;
   queueStatus = '';
+  artworkProgress?: MusicArtworkProgress;
+  tracksLoading = false;
+  tracksLoaded = false;
+  tracksLoadedCount = 0;
+  tracksError = '';
   favorites = new Set<string>();
   playlists: MusicPlaylist[] = [];
   list?: MusicPlaylist;
@@ -81,15 +99,24 @@ export class MusicComponent implements OnInit, OnDestroy {
   historyError = '';
   historyLoaded = false;
   private recommendationRound = 0;
+  private readonly youtubeInfo = new Map<string, YoutubeMetadata>();
+  private readonly pendingYoutubeIds = new Set<string>();
+  private readonly shownRecommendationIds = new Set<string>();
+  private readonly shownYoutubeIds = new Set<string>();
   private youtubeRecommendationRequest?: Subscription;
   private youtubeMetadataRequest?: Subscription;
   private recommendationRequest?: Subscription;
+  private catalogRequest?: Subscription;
+  private trackRequest?: Subscription;
+  private catalogPollTimer?: ReturnType<typeof setTimeout>;
+  private catalogPollDue = false;
+  private catalogPollActive = false;
   private urlState?: MusicUrlState;
   private urlSyncKey = '';
   private urlDebounce?: ReturnType<typeof setTimeout>;
   collectionBusy = false;
   listName = '';
-  pendingTrack?: MusicTrack;
+  pendingTrack?: { ref: string; title: string };
   targetList = '';
   @ViewChild('choosePlaylist', { static: true }) private choosePlaylist!: ElementRef<HTMLDialogElement>;
   @ViewChild('coverDialog', { static: true }) private coverDialog!: ElementRef<HTMLDialogElement>;
@@ -103,11 +130,13 @@ export class MusicComponent implements OnInit, OnDestroy {
   private readonly collectionRequests = new Subscription();
   private request?: Subscription;
   private radioRequest?: Subscription;
+  private readonly onVisibilityChange = () => this.handleVisibilityChange();
 
   constructor(public music: MusicService, public player: MusicPlayerService, private route: ActivatedRoute,
               private router: Router, public login: LoginService) {}
 
   ngOnInit(): void {
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.load();
     this.loadCollection();
     this.collectionRequests.add(this.music.playlistsChanged$.subscribe(() => this.loadCollection()));
@@ -116,10 +145,14 @@ export class MusicComponent implements OnInit, OnDestroy {
     }));
   }
   ngOnDestroy(): void {
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    this.stopCatalogPoll();
     clearTimeout(this.urlDebounce);
     this.youtubeMetadataRequest?.unsubscribe();
     this.youtubeRecommendationRequest?.unsubscribe();
     this.recommendationRequest?.unsubscribe();
+    this.catalogRequest?.unsubscribe();
+    this.trackRequest?.unsubscribe();
     this.radioRequest?.unsubscribe();
     this.request?.unsubscribe();
     this.collectionRequests.unsubscribe();
@@ -224,35 +257,145 @@ export class MusicComponent implements OnInit, OnDestroy {
 
   load(quiet = false): void {
     this.request?.unsubscribe();
-    this.loading = !quiet;
+    this.stopCatalogPoll();
+    this.catalogRequest?.unsubscribe();
+    this.trackRequest?.unsubscribe();
+    if (!quiet) this.loading = true;
     this.error = '';
     this.denied = false;
-    let first = true;
-    this.request = timer(0, 5000).pipe(
-      exhaustMap(() => this.music.catalog()),
-      takeWhile(response => response.scanning || response.artworkPending === true, true)
-    ).subscribe({
+    this.scanning = false;
+    this.tracksError = '';
+    this.tracksLoaded = false;
+    this.tracksLoading = false;
+    this.tracksLoadedCount = 0;
+    this.fetchCatalog(true);
+  }
+
+  private fetchCatalog(initial: boolean): void {
+    this.catalogPollActive = true;
+    this.catalogRequest?.unsubscribe();
+    this.catalogRequest = this.music.catalog({ summary: true }).subscribe({
       next: response => {
+        this.catalogPollActive = false;
         this.loading = false;
         this.scanning = response.scanning;
-        this.albums = response.albums.map(album => ({
-          ...album,
-          tracks: album.tracks.map(track => ({ ...track, artworkId: track.artworkId ?? (album.hasArtwork ? album.id : undefined) }))
-        }));
-        this.libraryTracks = new Map(this.albums.flatMap(album => album.tracks.map(track => [track.id, track])));
-        this.trackTotal = this.libraryTracks.size;
-        this.updateArtists();
-        this.buildFolders();
+        this.artworkProgress = response.artworkProgress ?? this.artworkProgress;
+        const previous = new Map(this.albums.map(album => [album.id, album]));
+        this.albums = response.albums.map(album => {
+          const old = initial ? undefined : previous.get(album.id);
+          return {
+            ...album,
+            tracks: old?.tracks?.length ? old.tracks : (album.tracks || []),
+            trackCount: album.trackCount ?? old?.trackCount ?? album.tracks?.length ?? 0
+          };
+        });
+        this.trackTotal = this.albums.reduce((total, album) => total + (album.trackCount ?? album.tracks.length), 0);
+        this.rebuildLibrary();
         this.applyLoadedUrlState();
-        this.filter(first && !quiet);
-        first = false;
+        this.filter(initial);
+        if (!response.scanning) this.ensureTrackPages();
+        if (response.scanning || response.artworkPending || response.artworkProgress?.active) this.scheduleCatalogPoll();
       },
       error: response => {
-        this.loading = this.scanning = false;
+        this.catalogPollActive = false;
+        if (!initial) return;
+        this.loading = this.scanning = this.tracksLoading = false;
         this.denied = response.status === 403;
         this.error = response.error?.error || 'No se pudo cargar Música.';
       }
     });
+  }
+
+  private ensureTrackPages(): void {
+    if (this.tracksLoading || this.tracksLoaded) return;
+    if (!this.trackTotal || this.tracksLoadedCount >= this.trackTotal) {
+      this.tracksLoaded = true;
+      return;
+    }
+    this.loadTrackPage();
+  }
+
+  retryTracks(): void {
+    this.tracksError = '';
+    if (!this.tracksLoaded) {
+      if (this.tracksLoadedCount >= this.trackTotal && this.trackTotal > 0) this.tracksLoaded = true;
+      else this.loadTrackPage();
+    }
+  }
+
+  private loadTrackPage(): void {
+    if (this.tracksLoading) return;
+    this.tracksLoading = true;
+    this.tracksError = '';
+    const offset = this.tracksLoadedCount;
+    this.trackRequest?.unsubscribe();
+    this.trackRequest = this.music.catalogTracks(offset, 300).subscribe({
+      next: response => {
+        this.tracksLoading = false;
+        this.artworkProgress = response.artworkProgress ?? this.artworkProgress;
+        this.mergeTracks(response.tracks);
+        this.tracksLoadedCount = response.offset + response.tracks.length;
+        this.trackTotal = Math.max(this.trackTotal, response.total);
+        this.tracksLoaded = !response.hasMore;
+        this.rebuildLibrary();
+        this.applyLoadedUrlState();
+        this.filter(false);
+        if (!this.tracksLoaded) this.loadTrackPage();
+        if (response.artworkProgress?.active) this.scheduleCatalogPoll();
+      },
+      error: () => {
+        this.tracksLoading = false;
+        this.tracksError = 'No se pudieron cargar todas las pistas de la biblioteca.';
+      }
+    });
+  }
+
+  private mergeTracks(tracks: MusicTrack[]): void {
+    if (!tracks.length) return;
+    const byId = new Map(this.albums.map(album => [album.id, { ...album, tracks: [...album.tracks] }]));
+    for (const track of tracks) {
+      if (!track.albumId) continue;
+      const album = byId.get(track.albumId);
+      if (!album || album.tracks.some(item => item.id === track.id)) continue;
+      album.tracks.push(track);
+    }
+    this.albums = this.albums.map(album => byId.get(album.id) || album);
+  }
+
+  private rebuildLibrary(): void {
+    this.libraryTracks = new Map(this.albums.flatMap(album => album.tracks.map(track => [track.id, track])));
+    this.trackTotal = Math.max(this.trackTotal, this.libraryTracks.size);
+    this.updateArtists();
+    this.buildFolders();
+  }
+
+  private scheduleCatalogPoll(): void {
+    this.catalogPollDue = true;
+    if (this.catalogPollTimer !== undefined || document.hidden) return;
+    this.catalogPollTimer = setTimeout(() => {
+      this.catalogPollTimer = undefined;
+      if (document.hidden || !this.catalogPollDue || this.catalogPollActive) return;
+      this.catalogPollDue = false;
+      this.fetchCatalog(false);
+    }, 5000);
+  }
+
+  private stopCatalogPoll(): void {
+    clearTimeout(this.catalogPollTimer);
+    this.catalogPollTimer = undefined;
+    this.catalogPollDue = false;
+  }
+
+  private handleVisibilityChange(): void {
+    if (document.hidden) {
+      clearTimeout(this.catalogPollTimer);
+      this.catalogPollTimer = undefined;
+      return;
+    }
+    if (this.catalogPollDue && !this.catalogPollActive) {
+      this.catalogPollDue = false;
+      this.fetchCatalog(false);
+    }
   }
 
   private updateArtists(): void {
@@ -408,6 +551,10 @@ export class MusicComponent implements OnInit, OnDestroy {
     this.syncUrl();
   }
 
+  refreshForYou(): void {
+    this.loadForYou();
+  }
+
   private loadForYou(): void {
     this.recommendationRequest?.unsubscribe();
     this.youtubeRecommendationRequest?.unsubscribe();
@@ -420,17 +567,45 @@ export class MusicComponent implements OnInit, OnDestroy {
     this.youtubeHasSeeds = false;
     this.recommendationsLoading = true;
     this.recommendationsError = '';
-    this.recommendationRequest = this.music.recommendations().subscribe({
-      next: result => {
-        this.recommendations = result.tracks;
-        this.recommendationsLoading = false;
-        this.loadYoutubeRecommendations(result.youtubeQueries, result.heardYoutubeIds);
-      },
+    const exclude = [...this.shownRecommendationIds];
+    this.recommendationRequest = this.music.recommendations(exclude).subscribe({
+      next: result => this.applyRecommendations(result.tracks, result.youtubeQueries, result.heardYoutubeIds, exclude.length > 0),
       error: () => {
         this.recommendationsLoading = false;
         this.recommendationsError = 'No se pudieron cargar las recomendaciones.';
       }
     });
+  }
+
+  private applyRecommendations(tracks: { id: string; reason: string }[], queries: string[], heardIds: string[],
+                               retryWithoutExclude: boolean): void {
+    let next = tracks.filter(item => !this.shownRecommendationIds.has(item.id));
+    if (!next.length && !tracks.length && retryWithoutExclude) {
+      // Everything was already shown; start a fresh cycle without exclusions.
+      this.shownRecommendationIds.clear();
+      this.recommendationRequest = this.music.recommendations().subscribe({
+        next: fresh => {
+          this.recommendations = fresh.tracks;
+          fresh.tracks.forEach(item => this.shownRecommendationIds.add(item.id));
+          this.recommendationsLoading = false;
+          this.loadYoutubeRecommendations(fresh.youtubeQueries, fresh.heardYoutubeIds);
+        },
+        error: () => {
+          this.recommendationsLoading = false;
+          this.recommendationsError = 'No se pudieron cargar las recomendaciones.';
+        }
+      });
+      return;
+    }
+    if (!next.length && tracks.length) {
+      // The server only returned previously displayed suggestions; show them again once.
+      this.shownRecommendationIds.clear();
+      next = tracks;
+    }
+    this.recommendations = next;
+    next.forEach(item => this.shownRecommendationIds.add(item.id));
+    this.recommendationsLoading = false;
+    this.loadYoutubeRecommendations(queries, heardIds);
   }
 
   private loadYoutubeRecommendations(queries: string[], heardIds: string[]): void {
@@ -451,18 +626,181 @@ export class MusicComponent implements OnInit, OnDestroy {
       toArray()
     ).subscribe(results => {
       const batches = results.sort((a, b) => a.index - b.index).map(result => result.tracks);
-      this.youtubeRecommendations = selectYoutubeDiscoveries(batches, [...heard], 12, round)
+      let picks = selectYoutubeDiscoveries(batches, [...heard, ...this.shownYoutubeIds], 12, round);
+      if (!picks.length && this.shownYoutubeIds.size) {
+        this.shownYoutubeIds.clear();
+        picks = selectYoutubeDiscoveries(batches, [...heard], 12, round);
+      }
+      picks.forEach(track => this.shownYoutubeIds.add(track.id));
+      this.youtubeRecommendations = picks
         .map(track => ({ ...track, source: 'youtube' as const, duration: track.duration ?? null }));
-      this.youtubeMetadataRequest?.unsubscribe();
       this.youtubeMetadataPending = new Set(this.youtubeRecommendations.filter(track => !track.artist || !track.duration).map(track => track.id));
-      this.youtubeMetadataRequest = this.music.hydrateYoutubeTracks(this.youtubeRecommendations).subscribe(metadata => {
-        this.youtubeMetadataPending.delete(metadata.id);
-        this.youtubeRecommendations = this.youtubeRecommendations.map(track => track.id === metadata.id
-          ? { ...track, artist: track.artist || metadata.artist, duration: track.duration || metadata.duration } : track);
-      });
+      if (this.youtubeMetadataPending.size) {
+        this.youtubeMetadataRequest = this.music.hydrateYoutubeTracks(this.youtubeRecommendations).pipe(
+          finalize(() => this.youtubeMetadataPending.clear())
+        ).subscribe(metadataList => {
+          for (const metadata of metadataList) {
+            this.cacheYoutubeInfo(metadata);
+            this.youtubeMetadataPending.delete(metadata.id);
+            this.youtubeRecommendations = this.youtubeRecommendations.map(track => track.id === metadata.id
+              ? {
+                ...track,
+                title: track.title || metadata.title || track.title,
+                artist: track.artist || metadata.artist,
+                duration: track.duration || metadata.duration
+              } : track);
+          }
+        });
+      }
       this.youtubeRecommendationsLoading = false;
       if (failures === queries.length) this.youtubeRecommendationsError = 'No se pudieron consultar las sugerencias de YouTube Music.';
     });
+  }
+
+  private cacheYoutubeInfo(metadata: YoutubeMetadata): void {
+    if (!/^[\w-]{11}$/.test(metadata.id)) return;
+    const previous = this.youtubeInfo.get(metadata.id);
+    this.youtubeInfo.set(metadata.id, {
+      id: metadata.id,
+      title: metadata.title || previous?.title || '',
+      artist: metadata.artist || previous?.artist || '',
+      duration: metadata.duration ?? previous?.duration ?? null
+    });
+  }
+
+  private ensureYoutubeMetadata(refs: string[]): void {
+    const missing = [...new Set(refs.map(ref => youtubeIdFromRef(ref)).filter((id): id is string => !!id))]
+      .filter(id => !this.youtubeInfo.has(id) && !this.pendingYoutubeIds.has(id));
+    if (!missing.length) return;
+    missing.forEach(id => this.pendingYoutubeIds.add(id));
+    this.collectionRequests.add(this.music.youtubeMetadata(missing).pipe(
+      finalize(() => missing.forEach(id => this.pendingYoutubeIds.delete(id)))
+    ).subscribe(metadataList => {
+      for (const metadata of metadataList) this.cacheYoutubeInfo(metadata);
+    }));
+  }
+
+  entryFor(ref: string): ResolvedEntry {
+    if (isYoutubeRef(ref)) {
+      const id = youtubeIdFromRef(ref)!;
+      const meta = this.youtubeInfo.get(id);
+      const youtube: YoutubeQueueTrack = {
+        source: 'youtube', id, title: meta?.title || 'Vídeo de YouTube',
+        artist: meta?.artist || '', duration: meta?.duration ?? null
+      };
+      return { ref, title: youtube.title, artist: youtube.artist, duration: youtube.duration, youtube };
+    }
+    const local = this.libraryTracks.get(ref);
+    if (local) return { ref, title: local.title, artist: local.artist, duration: local.duration, local };
+    return { ref, title: 'Pista no disponible', artist: '', duration: null, unavailable: true };
+  }
+
+  readonly isYoutube = isYoutubeTrack;
+  readonly skeletonRows = [0, 1, 2, 3, 4];
+
+  get favoriteEntries(): ResolvedEntry[] {
+    return [...this.favorites].map(ref => this.entryFor(ref));
+  }
+
+  isFavorite(track: MusicQueueTrack | MusicTrack | undefined): boolean {
+    if (!track) return false;
+    return this.favorites.has(trackRef(track as MusicQueueTrack));
+  }
+
+  removeFavorite(ref: string): void {
+    this.collectionRequests.add(this.music.favorite(ref, false).subscribe({
+      next: () => { this.favorites.delete(ref); },
+      error: () => { this.collectionError = 'No se pudo actualizar el favorito.'; }
+    }));
+  }
+
+  clearFilters(): void {
+    this.search = '';
+    this.artist = '';
+    this.filter();
+    this.syncUrl();
+  }
+
+  get listEntries(): ResolvedEntry[] {
+    return this.list ? this.list.tracks.map(ref => this.entryFor(ref)) : [];
+  }
+
+  historyYoutubeTrack(entry: MusicYoutubeListeningEntry): YoutubeQueueTrack {
+    const meta = this.youtubeInfo.get(entry.id);
+    return {
+      source: 'youtube', id: entry.id, title: meta?.title || 'YouTube Music',
+      artist: entry.artist || meta?.artist || '', duration: meta?.duration ?? null
+    };
+  }
+
+  playYoutubeTrack(track: YoutubeQueueTrack): void {
+    this.cacheYoutubeInfo({ id: track.id, title: track.title, artist: track.artist, duration: track.duration });
+    this.player.playYoutube(track);
+  }
+
+  addYoutubeTrack(track: YoutubeQueueTrack): void {
+    this.cacheYoutubeInfo({ id: track.id, title: track.title, artist: track.artist, duration: track.duration });
+    this.addToQueueTrack(track);
+  }
+
+  private addToQueueTrack(track: MusicQueueTrack): void {
+    this.player.add(track);
+    this.queueStatus = 'Pista añadida a la cola: ' + track.title;
+  }
+
+  startYoutubeRadio(track: YoutubeQueueTrack): void {
+    this.radioRequest?.unsubscribe();
+    this.cacheYoutubeInfo({ id: track.id, title: track.title, artist: track.artist, duration: track.duration });
+    const query = (track.artist ? track.artist + ' radio' : track.title).slice(0, 100).trim();
+    if (query.length < 2) {
+      this.player.playYoutube(track);
+      return;
+    }
+    this.queueStatus = 'Buscando radio en YouTube Music…';
+    const seedTitle = radioTitle(track.title);
+    this.radioRequest = this.music.youtubeMusic({ q: query, section: 'songs' }).pipe(
+      timeout(16_000),
+      catchError(() => of([])),
+      finalize(() => {
+        if (this.queueStatus === 'Buscando radio en YouTube Music…') this.queueStatus = '';
+      })
+    ).subscribe(results => {
+      const seenIds = new Set([track.id]);
+      const seenTitles = new Set(seedTitle ? [seedTitle] : []);
+      const remote: YoutubeQueueTrack[] = [];
+      for (const item of results) {
+        const title = radioTitle(item.title);
+        if (!/^[\w-]{11}$/.test(item.id) || !title || seenIds.has(item.id) || seenTitles.has(title) ||
+            !radioSong({ title: item.title, duration: item.duration ?? null })) continue;
+        seenIds.add(item.id);
+        seenTitles.add(title);
+        remote.push({ ...item, duration: item.duration ?? null, source: 'youtube' });
+      }
+      const queue = this.player.rankRadio([track, ...remote]).slice(0, 30);
+      if (queue.length > 1) {
+        this.player.playRadio(queue);
+        this.queueStatus = 'Radio de YouTube iniciada: ' + track.title;
+      } else {
+        this.player.playYoutube(track);
+        this.queueStatus = 'No encontré más canciones similares; reproduciendo la pista.';
+      }
+    });
+  }
+
+  importYoutubeTrack(track: YoutubeQueueTrack): void {
+    const query = [track.title, track.artist].filter(Boolean).join(' ').slice(0, 100).trim();
+    this.youtubeExclude = track.id;
+    this.youtubeQuery = query.length >= 2 ? query : '';
+    this.setView('youtube');
+  }
+
+  isCurrentTrack(track: MusicQueueTrack | MusicTrack | undefined): boolean {
+    const queue = this.player.queue;
+    const current = queue?.tracks[queue.index];
+    if (!current || !track) return false;
+    const currentYoutube = isYoutubeTrack(current);
+    const candidateYoutube = 'source' in track && track.source === 'youtube';
+    return currentYoutube === candidateYoutube && track.id === current.id;
   }
 
   playRecommendations(index: number): void {
@@ -471,14 +809,24 @@ export class MusicComponent implements OnInit, OnDestroy {
     const position = selected ? tracks.findIndex(track => track.id === selected.id) : -1;
     if (position >= 0) this.player.play({ id: 'foryou', title: 'Para ti', artist: '', hasArtwork: false, tracks }, position);
   }
-  get favoriteTracks(): MusicTrack[] { return this.resolveTracks([...this.favorites]); }
 
   playFavorites(index = 0): void {
-    const tracks = this.favoriteTracks;
-    if (!tracks.length) return;
+    const entries = this.favoriteEntries;
+    const queue: MusicQueueTrack[] = [];
+    let position = 0;
+    entries.forEach((entry, entryIndex) => {
+      const track = entry.local || entry.youtube;
+      if (!track) return;
+      if (entryIndex < index) position++;
+      queue.push(track);
+    });
+    if (!queue.length) return;
+    const selected = entries[index];
+    const selectedTrack = selected?.local || selected?.youtube;
+    if (selectedTrack) position = Math.max(0, queue.indexOf(selectedTrack as MusicQueueTrack));
     this.player.play({
-      id: 'favorites', title: 'Favoritos', artist: '', hasArtwork: false, tracks
-    }, Math.max(0, Math.min(index, tracks.length - 1)));
+      id: 'favorites', title: 'Favoritos', artist: '', hasArtwork: false, tracks: queue
+    }, Math.max(0, Math.min(position, queue.length - 1)));
   }
 
   get recentLocalTracks(): RecentTrack[] {
@@ -516,9 +864,7 @@ export class MusicComponent implements OnInit, OnDestroy {
   }
 
   playHistoryYoutube(entry: MusicYoutubeListeningEntry): void {
-    this.player.playYoutube({
-      source: 'youtube', id: entry.id, title: 'YouTube Music', artist: entry.artist, duration: null
-    });
+    this.player.playYoutube(this.historyYoutubeTrack(entry));
   }
 
   loadCollection(): void {
@@ -526,6 +872,7 @@ export class MusicComponent implements OnInit, OnDestroy {
       next: data => {
         this.favorites = new Set(data.favorites);
         this.playlists = data.playlists;
+        this.ensureYoutubeMetadata([...data.favorites, ...data.playlists.flatMap(item => item.tracks)]);
         if (this.list) {
           const updated = this.playlists.find(item => item.id === this.list?.id);
           this.list = updated;
@@ -537,26 +884,40 @@ export class MusicComponent implements OnInit, OnDestroy {
     }));
   }
 
-  toggleFavorite(track: MusicTrack): void {
-    const favorite = !this.favorites.has(track.id);
-    this.collectionRequests.add(this.music.favorite(track.id, favorite).subscribe({
-      next: () => { if (favorite) this.favorites.add(track.id); else this.favorites.delete(track.id); },
+  toggleFavorite(track: MusicQueueTrack): void {
+    const ref = trackRef(track);
+    const favorite = !this.favorites.has(ref);
+    if (favorite && isYoutubeTrack(track)) {
+      this.cacheYoutubeInfo({ id: track.id, title: track.title, artist: track.artist, duration: track.duration });
+    }
+    this.collectionRequests.add(this.music.favorite(ref, favorite).subscribe({
+      next: () => { if (favorite) this.favorites.add(ref); else this.favorites.delete(ref); },
       error: () => { this.collectionError = 'No se pudo actualizar el favorito.'; }
     }));
   }
 
   playCollection(name: string, ids: string[], startIndex = 0): void {
-    const selectedId = ids[startIndex];
-    const tracks = this.resolveTracks(ids);
-    if (!tracks.length) return;
-    const position = selectedId ? Math.max(0, tracks.findIndex(track => track.id === selectedId)) : 0;
-    this.player.play({ id: name, title: name, artist: '', hasArtwork: false, tracks }, position);
+    const entries = ids.map(ref => this.entryFor(ref));
+    const queue: MusicQueueTrack[] = [];
+    let position = 0;
+    entries.forEach((entry, index) => {
+      const track = entry.local || entry.youtube;
+      if (!track) return;
+      if (index < startIndex) position++;
+      queue.push(track);
+    });
+    if (!queue.length) return;
+    const selected = entries[startIndex];
+    const selectedTrack = selected?.local || selected?.youtube;
+    if (selectedTrack) position = Math.max(0, queue.indexOf(selectedTrack as MusicQueueTrack));
+    this.player.play({ id: name, title: name, artist: '', hasArtwork: false, tracks: queue }, Math.max(0, position));
   }
 
   collectionDuration(ids: string[]): string {
     let total = 0;
     for (const id of ids) {
-      const seconds = this.libraryTracks.get(id)?.duration;
+      const entry = this.entryFor(id);
+      const seconds = entry.local?.duration ?? entry.youtube?.duration;
       if (seconds) total += seconds;
     }
     return this.formatTotalDuration(total);
@@ -590,7 +951,10 @@ export class MusicComponent implements OnInit, OnDestroy {
     return new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' }).format(new Date(time));
   }
 
-  trackLabel(id: string): string { return this.libraryTracks.get(id)?.title || 'Pista no disponible'; }
+  trackLabel(id: string): string {
+    const entry = this.entryFor(id);
+    return entry.local?.title || entry.youtube?.title || 'Pista no disponible';
+  }
 
   openList(list: MusicPlaylist, sync = true): void {
     this.list = list;
@@ -633,8 +997,11 @@ export class MusicComponent implements OnInit, OnDestroy {
     }));
   }
 
-  chooseList(track: MusicTrack): void {
-    this.pendingTrack = track;
+  chooseList(track: MusicQueueTrack): void {
+    if (isYoutubeTrack(track)) {
+      this.cacheYoutubeInfo({ id: track.id, title: track.title, artist: track.artist, duration: track.duration });
+    }
+    this.pendingTrack = { ref: trackRef(track), title: track.title };
     this.targetList = '';
     this.loadCollection();
     this.choosePlaylist.nativeElement.showModal();
@@ -643,7 +1010,7 @@ export class MusicComponent implements OnInit, OnDestroy {
   addToList(): void {
     const list = this.playlists.find(item => item.id === this.targetList);
     if (list && this.pendingTrack) {
-      this.updateList(list, list.name, [...list.tracks, this.pendingTrack.id], () => this.choosePlaylist.nativeElement.close());
+      this.updateList(list, list.name, [...list.tracks, this.pendingTrack.ref], () => this.choosePlaylist.nativeElement.close());
     }
   }
 
@@ -805,9 +1172,16 @@ export class MusicComponent implements OnInit, OnDestroy {
     });
   }
 
-  addTrack(track: MusicTrack): void {
-    this.player.add(track);
-    this.queueStatus = 'Pista añadida a la cola: ' + track.title;
+  addTrack(track: MusicQueueTrack | MusicTrack | undefined): void {
+    if (!track) return;
+    if (isYoutubeTrack(track as MusicQueueTrack)) this.addYoutubeTrack(track as YoutubeQueueTrack);
+    else this.addToQueueTrack(track);
+  }
+
+  startTrackRadio(track: MusicQueueTrack | MusicTrack | undefined): void {
+    if (!track) return;
+    if (isYoutubeTrack(track as MusicQueueTrack)) this.startYoutubeRadio(track as YoutubeQueueTrack);
+    else this.startRadio(track as MusicTrack);
   }
 
   duration(seconds: number | null): string {

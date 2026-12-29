@@ -8,6 +8,7 @@ import { environments } from 'src/environments/environments';
 import { MusicService } from '../../services/music.service';
 import { youtubeGenres } from './youtube-genres';
 import { uniqueDiscoveryTracks } from './music-discovery';
+import { youtubeImportHint, youtubeVideoIdFromUrl } from './youtube-jobs';
 import { LoginService } from '../../services/login.service';
 import { isYoutubeTrack, MusicPlayerService, YoutubeQueueTrack } from '../../services/music-player.service';
 
@@ -20,11 +21,12 @@ interface SuggestedTrack {
 
 interface ImportJob {
   id: string;
+  url?: string;
   state: 'queued' | 'running' | 'finished' | 'cancelled';
   imported: number;
   skipped: number;
-  failures: { message: string }[];
-  progress?: { percent?: number };
+  failures: { id?: string; message: string }[];
+  progress?: { percent?: number; phase?: string };
   message?: string;
 }
 
@@ -103,7 +105,32 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
         next: result => this.folders = result.folders.filter(folder => folder !== 'Importaciones'),
         error: () => { this.folders = []; }
       }));
+      this.recoverJobs();
     }
+  }
+
+  /** Restores queued or running imports after navigating back to YouTube Music. */
+  private recoverJobs(): void {
+    this.requests.add(this.http.get<ImportJob[]>(this.jobsUrl).subscribe({
+      next: jobs => {
+        let pending = false;
+        for (const job of jobs) {
+          if (job.state !== 'queued' && job.state !== 'running') continue;
+          const track = job.url ? youtubeVideoIdFromUrl(job.url) : undefined;
+          if (!track) continue;
+          this.pendingJobs.set(track, job.id);
+          const current = this.imports.get(track);
+          if (!current || job.state === 'running' && !current.includes('%')) {
+            const percent = job.progress?.percent;
+            this.imports.set(track, job.state === 'queued' ? 'En cola'
+              : percent == null ? 'Importando…' : 'Importando · ' + Math.round(percent) + '%');
+          }
+          pending = true;
+        }
+        if (pending) this.watchJobs();
+      },
+      error: () => { /* Jobs remain visible from the next import action. */ }
+    }));
   }
 
   ngOnChanges(): void {
@@ -185,10 +212,17 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
           const previousCount = append ? this.tracks.length : 0;
           this.tracks = uniqueDiscoveryTracks(append ? [...this.tracks, ...tracks] : tracks, excluded);
           this.metadataPending = new Set(this.tracks.filter(track => !track.artist || !track.duration).map(track => track.id));
-          this.metadataRequest = this.music.hydrateYoutubeTracks(this.tracks).subscribe(metadata => {
-            this.metadataPending.delete(metadata.id);
-            this.tracks = this.tracks.map(track => track.id === metadata.id
-              ? { ...track, artist: track.artist || metadata.artist, duration: track.duration || metadata.duration } : track);
+          this.metadataRequest = this.music.hydrateYoutubeTracks(this.tracks).subscribe(metadataList => {
+            for (const metadata of metadataList) {
+              this.metadataPending.delete(metadata.id);
+              this.tracks = this.tracks.map(track => track.id === metadata.id
+                ? {
+                  ...track,
+                  title: track.title || metadata.title || track.title,
+                  artist: track.artist || metadata.artist,
+                  duration: track.duration ?? metadata.duration
+                } : track);
+            }
           });
           if (this.searchTerm) {
             this.searchHasMore = tracks.length > 0 && this.tracks.length > previousCount && this.searchOffset < 180;
@@ -264,7 +298,11 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
     ))).subscribe(jobs => {
       for (const [track, id] of this.pendingJobs) {
         const job = jobs.find(item => item.id === id);
-        if (!job) continue;
+        if (!job) {
+          this.pendingJobs.delete(track);
+          this.imports.set(track, 'La importación ya no está en la cola.');
+          continue;
+        }
         if (job.state === 'queued') continue;
         if (job.state === 'running') {
           const percent = job.progress?.percent;
@@ -276,8 +314,9 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
           this.imports.set(track, 'Añadida a Música');
           this.imported.emit();
         } else {
-          this.imports.set(track, job.state === 'cancelled' ? 'Importación cancelada' :
-            job.failures[0]?.message || job.message || (job.skipped ? 'Ya existe en esa carpeta' : 'La importación no se completó'));
+          const message = job.state === 'cancelled' ? 'Importación cancelada' :
+            job.failures[0]?.message || job.message || (job.skipped ? 'Ya existe en esa carpeta' : 'La importación no se completó');
+          this.imports.set(track, this.withHint(message));
         }
       }
       if (!this.pendingJobs.size) this.jobPoll?.unsubscribe();
@@ -285,6 +324,11 @@ export class YouTubeMusicComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private describe(error: HttpErrorResponse, fallback: string): string {
-    return typeof error.error?.error === 'string' ? error.error.error : fallback;
+    return this.withHint(typeof error.error?.error === 'string' ? error.error.error : fallback);
+  }
+
+  private withHint(message: string): string {
+    const hint = youtubeImportHint(message);
+    return hint && !message.includes(hint) ? message + ' ' + hint : message;
   }
 }

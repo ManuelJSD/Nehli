@@ -30,11 +30,21 @@
     </div>
   </div>
 
-  <p *ngIf="loading" class="notice" role="status">Buscando en YouTube Music…</p>
+  <p *ngIf="loading" class="sr-label" role="status">Buscando en YouTube Music…</p>
+  <ul *ngIf="loading && !tracks.length" class="suggestions skeleton-list" aria-hidden="true">
+    <li *ngFor="let item of [0, 1, 2, 3, 4]">
+      <div class="skeleton-row">
+        <span class="skeleton skeleton-cover"></span>
+        <span class="skeleton skeleton-line"></span>
+        <span class="skeleton skeleton-line short"></span>
+      </div>
+    </li>
+  </ul>
   <div *ngIf="error" class="notice" role="alert">{{ error }} <button type="button" (click)="retrySearch()">Reintentar</button></div>
-  <p *ngIf="!loading && !error && !tracks.length" class="notice">
-    {{ searchTerm ? 'No se encontraron resultados.' : 'No hay sugerencias disponibles para este género.' }}
-  </p>
+  <div *ngIf="!loading && !error && !tracks.length" class="notice empty-notice">
+    <span>{{ searchTerm ? 'No se encontraron resultados.' : 'No hay sugerencias disponibles para este género.' }}</span>
+    <button type="button" (click)="searchTerm ? retrySearch() : load(theme)">Actualizar</button>
+  </div>
 
   <p *ngIf="queueStatus" class="track-status" role="status">{{ queueStatus }}</p>
 

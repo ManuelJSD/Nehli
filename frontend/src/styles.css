@@ -48,6 +48,19 @@
     --neh-error: #f0614e;
     --neh-error-bg: rgba(240, 97, 78, 0.1);
     --neh-error-border: rgba(240, 97, 78, 0.25);
+    --neh-error-text: #ffb3a7;
+
+    /* Music surfaces & lines */
+    --neh-line: rgba(255, 255, 255, 0.09);
+    --neh-line-strong: rgba(255, 255, 255, 0.15);
+    --neh-panel-soft: rgba(17, 22, 34, 0.72);
+    --neh-panel-gradient: linear-gradient(110deg, #17263b, #111c2c 60%, #0d1624);
+    --neh-player-gradient: linear-gradient(105deg, #142238, #0d1522 52%, #111e30);
+    --neh-popover-gradient: linear-gradient(165deg, #171b25, #0d1017 75%);
+    --neh-overlay: rgba(7, 9, 15, 0.78);
+    --neh-shadow-popover: 0 1rem 3rem rgba(0, 0, 0, 0.6);
+    --neh-skeleton: rgba(255, 255, 255, 0.06);
+    --neh-skeleton-highlight: rgba(255, 255, 255, 0.13);
 
     /* Radii */
     --neh-radius-sm: 10px;
@@ -314,4 +327,19 @@ body {
         transition-duration: .01ms !important;
         scroll-behavior: auto !important;
     }
+}
+
+/* ---------- Esqueletos de carga ---------- */
+@keyframes neh-skeleton-pulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+}
+.skeleton {
+    border-radius: 0.65rem;
+    background: linear-gradient(100deg, var(--neh-skeleton) 20%, var(--neh-skeleton-highlight) 40%, var(--neh-skeleton) 60%);
+    background-size: 220% 100%;
+    animation: neh-skeleton-pulse 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+    .skeleton { animation: none; }
 }
