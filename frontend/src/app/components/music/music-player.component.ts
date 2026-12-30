@@ -1,7 +1,7 @@
 import { PlaybackTitleService } from '../../services/playback-title.service';
 import { ChangeDetectionStrategy, AfterViewInit, Component, ElementRef, HostListener, Injector, NgZone, OnDestroy, ViewChild, afterNextRender, inject, viewChild } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { Subscription } from 'rxjs';
+import { Observable, Subscription, catchError, finalize, from, map, of } from 'rxjs';
 import { MusicLyrics, MusicService } from '../../services/music.service';
 import { PlaybackFocusService } from '../../services/playback-focus.service';
 import { isYoutubeTrack, MusicPlayerService, MusicQueue, MusicQueueTrack, YoutubeQueueTrack } from '../../services/music-player.service';
@@ -9,7 +9,7 @@ import { MusicTrack } from '../../services/music.service';
 import { PlaybackFailureGuard } from './playback-failure-guard';
 import { MusicMediaSession } from './music-media-session';
 import { activeLyricIndex, normalizeLyricsLines } from './music-lyrics';
-import { formatQueueDuration, formatSleepCountdown } from './music-player-utils';
+import { formatQueueDuration, formatSleepCountdown, youtubeDownloadFilename } from './music-player-utils';
 import { trackRef } from './music-refs';
 import { loadYoutubePlayer, YoutubePlayer } from './youtube-player';
 import { youtubeNeedsAudioFallback } from './youtube-origin';
@@ -69,6 +69,11 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   private request?: Subscription;
   private restoreRequest?: Subscription;
   private focusRequest?: Subscription;
+  private downloadRequest?: Subscription;
+  private downloadNoticeTimer?: ReturnType<typeof setTimeout>;
+  downloadingId = '';
+  downloadNotice = '';
+  downloadError = '';
 
   constructor(public player: MusicPlayerService, public music: MusicService) {}
 
@@ -115,6 +120,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       this.failedPlayback = false;
       this.error = '';
       this.artworkFailed = false;
+      this.clearDownloadNotice();
       this.clearYoutube();
       this.mediaSession.clear();
       this.mediaKey = '';
@@ -361,6 +367,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     if (!track) return;
     this.clearStall();
     this.failures.reset();
+    this.skipNotice = '';
     this.error = '';
     this.syncAudio();
     this.updateMediaSession(true);
@@ -560,7 +567,78 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   retryPlayback(): void {
     this.failures.reset();
     this.skipNotice = '';
+    this.error = '';
     this.player.retryCurrent();
+  }
+
+  dismissPlaybackNotice(): void {
+    this.skipNotice = '';
+    this.error = '';
+  }
+
+  downloadYoutubeTrack(track: YoutubeQueueTrack): void {
+    if (this.downloadingId) return;
+    this.downloadingId = track.id;
+    this.clearDownloadNotice();
+    this.downloadRequest = this.music.youtubeDownload(track.id).pipe(
+      finalize(() => { if (this.downloadingId === track.id) this.downloadingId = ''; })
+    ).subscribe({
+      next: blob => {
+        this.saveAudioBlob(blob, youtubeDownloadFilename(track.title, track.id));
+        this.showDownloadNotice('Descarga lista: ' + track.title + '.');
+      },
+      error: error => this.readDownloadError(error).subscribe(message => this.showDownloadNotice(message, true))
+    });
+  }
+
+  clearDownloadNotice(): void {
+    clearTimeout(this.downloadNoticeTimer);
+    this.downloadNoticeTimer = undefined;
+    this.downloadNotice = '';
+    this.downloadError = '';
+  }
+
+  private showDownloadNotice(message: string, isError = false): void {
+    this.clearDownloadNotice();
+    if (isError) {
+      this.downloadError = message;
+      return;
+    }
+    this.downloadNotice = message;
+    this.downloadNoticeTimer = setTimeout(() => {
+      this.downloadNotice = '';
+      this.downloadNoticeTimer = undefined;
+    }, 6000);
+  }
+
+  private readDownloadError(error: unknown): Observable<string> {
+    const fallback = 'No se pudo descargar la pista de YouTube Music.';
+    const body = (error as { error?: unknown })?.error;
+    if (body && typeof (body as Blob).text === 'function') {
+      return from((body as Blob).text()).pipe(
+        map(text => {
+          try {
+            const parsed = JSON.parse(text) as { error?: unknown };
+            return typeof parsed?.error === 'string' ? parsed.error : fallback;
+          } catch { return fallback; }
+        }),
+        catchError(() => of(fallback))
+      );
+    }
+    const message = (body as { error?: unknown })?.error;
+    return of(typeof message === 'string' ? message : fallback);
+  }
+
+  private saveAudioBlob(blob: Blob, filename: string): void {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   private clearStall(): void {
@@ -624,6 +702,8 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.clearStall();
     this.clearSleepTimer();
     this.lyricsRequest?.unsubscribe();
+    this.downloadRequest?.unsubscribe();
+    this.clearDownloadNotice();
     this.mediaSession.dispose();
     this.playbackTitle.clear('music');
     this.savePosition();
@@ -732,6 +812,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
             if (data === 1) {
               this.clearStall();
               this.failures.reset();
+              this.skipNotice = '';
               this.error = '';
               this.playbackTitle.show('music', track.title);
               this.playbackFocus.notifyStarted('music');

@@ -74,6 +74,11 @@
       </div>
 
       <div class="now-playing-tools">
+        <button *ngIf="youtubeTrack as yt" type="button" class="pill-button download-button" [disabled]="!!downloadingId"
+                (click)="downloadYoutubeTrack(yt)">
+          <i class="pi" [ngClass]="downloadingId === yt.id ? 'pi-spinner pi-spin' : 'pi-download'" aria-hidden="true"></i>
+          {{ downloadingId === yt.id ? 'Descargando…' : 'Descargar' }}
+        </button>
         <button type="button" class="pill-button" [attr.aria-pressed]="showLyrics" (click)="toggleLyrics()">
           <i class="pi pi-align-left" aria-hidden="true"></i> {{ showLyrics ? 'Ocultar letra' : 'Ver letra' }}
         </button>
@@ -163,6 +168,12 @@
     <button *ngIf="sleepLabel" type="button" class="sleep-badge" (click)="clearSleepTimer()"
             [attr.aria-label]="'Cancelar temporizador de apagado: faltan ' + sleepLabel" title="Cancelar temporizador de apagado">
       <i class="pi pi-clock" aria-hidden="true"></i> {{ sleepLabel }}
+    </button>
+    <button *ngIf="youtubeTrack as yt" type="button" class="icon-button download-button" [disabled]="!!downloadingId"
+            (click)="downloadYoutubeTrack(yt)"
+            [attr.aria-label]="downloadingId === yt.id ? 'Descargando pista de YouTube Music' : 'Descargar pista de YouTube Music: ' + yt.title"
+            [title]="downloadingId === yt.id ? 'Descargando…' : 'Descargar pista'">
+      <i class="pi" [ngClass]="downloadingId === yt.id ? 'pi-spinner pi-spin' : 'pi-download'" aria-hidden="true"></i>
     </button>
     <button type="button" class="icon-button lyrics-button" [attr.aria-pressed]="showLyrics" (click)="openLyrics()"
             aria-label="Mostrar letra de la canción" title="Letra">
@@ -273,10 +284,29 @@
          (waiting)="onAudioWaiting()" (playing)="onAudioPlaying()" (pause)="onAudioPause()" (timeupdate)="syncAudio()" (seeked)="syncAudio(true)"
          (loadedmetadata)="onAudioMetadata()" (progress)="syncAudio()" (volumechange)="onAudioVolume()"
          (ended)="onLocalEnded()" (error)="onMediaError()"></audio>
-  <p *ngIf="skipNotice" class="player-error" role="status">{{ skipNotice }}
-    <button type="button" class="icon-button" (click)="skipNotice = ''" aria-label="Cerrar aviso"><i class="pi pi-times" aria-hidden="true"></i></button>
-  </p>
-  <p *ngIf="error" class="player-error" role="alert">{{ error }}
-    <button type="button" class="icon-button" (click)="retryPlayback()" aria-label="Reintentar reproducción"><i class="pi pi-refresh" aria-hidden="true"></i></button>
-  </p>
 </div>
+<aside *ngIf="skipNotice || error" class="player-toast" [class.has-error]="!!error"
+       role="alert" aria-live="assertive" aria-atomic="true">
+  <i class="pi pi-exclamation-circle" aria-hidden="true"></i>
+  <div class="player-toast-copy">
+    <strong>{{ error ? 'Problema de reproducción' : 'Pista omitida' }}</strong>
+    <p *ngIf="skipNotice">{{ skipNotice }}</p>
+    <p *ngIf="error">{{ error }}</p>
+  </div>
+  <button *ngIf="error" type="button" class="player-toast-action" (click)="retryPlayback()">Reintentar</button>
+  <button type="button" class="player-toast-close" (click)="dismissPlaybackNotice()" aria-label="Cerrar aviso">
+    <i class="pi pi-times" aria-hidden="true"></i>
+  </button>
+</aside>
+<aside *ngIf="downloadNotice || downloadError" class="player-toast download-toast" [class.has-error]="!!downloadError"
+       [class.is-success]="!downloadError" [class.stacked]="!!(skipNotice || error)"
+       role="status" aria-live="polite" aria-atomic="true">
+  <i class="pi" [ngClass]="downloadError ? 'pi-exclamation-circle' : 'pi-check-circle'" aria-hidden="true"></i>
+  <div class="player-toast-copy">
+    <strong>{{ downloadError ? 'No se pudo descargar' : 'Descarga lista' }}</strong>
+    <p>{{ downloadError || downloadNotice }}</p>
+  </div>
+  <button type="button" class="player-toast-close" (click)="clearDownloadNotice()" aria-label="Cerrar aviso de descarga">
+    <i class="pi pi-times" aria-hidden="true"></i>
+  </button>
+</aside>

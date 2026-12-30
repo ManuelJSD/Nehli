@@ -276,6 +276,15 @@ test('lyrics endpoint serves local .lrc, falls back to LRCLIB and validates YouT
     assert.equal(lookups, 2);
 });
 
+test('YouTube download endpoint validates identifiers', async t => {
+    const { request, close } = await setup();
+    t.after(close);
+
+    const response = await request(1, '/api/musica/youtube-download/not-an-id');
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /identificador/);
+});
+
 test('YouTube metadata endpoint groups batch lookups and filters invalid or duplicate ids', async t => {
     let received;
     const { request, close } = await setup({

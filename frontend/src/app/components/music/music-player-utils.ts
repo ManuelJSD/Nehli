@@ -12,6 +12,12 @@ export function formatQueueDuration(seconds: number): string {
   return hours ? hours + ' h ' + (minutes % 60) + ' min' : minutes + ' min';
 }
 
+export function youtubeDownloadFilename(title: string, id: string): string {
+  const clean = String(title || '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ')
+    .replace(/^[. ]+|[. ]+$/g, '').slice(0, 120).replace(/[. ]+$/g, '');
+  return clean ? clean + ' [' + id + '].mp3' : 'YouTube-' + id + '.mp3';
+}
+
 export function formatSleepCountdown(remainingMs: number): string {
   const total = Math.max(0, Math.ceil((Number.isFinite(remainingMs) ? remainingMs : 0) / 1000));
   const hours = Math.floor(total / 3600);

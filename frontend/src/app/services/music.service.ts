@@ -210,4 +210,8 @@ export class MusicService {
   youtubeAudio(id: string) {
     return this.url + '/youtube-audio/' + encodeURIComponent(id);
   }
+
+  youtubeDownload(id: string) {
+    return this.http.get(this.url + '/youtube-download/' + encodeURIComponent(id), { responseType: 'blob' });
+  }
 }

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { LoginService } from '../../services/login.service';
 import { MusicPlayerService, YoutubeQueueTrack } from '../../services/music-player.service';
 import { MusicService, MusicTrack } from '../../services/music.service';
@@ -34,6 +34,7 @@ describe('MusicPlayerComponent', () => {
       artwork: jasmine.createSpy('artwork').and.callFake((id: string) => '/art/' + id),
       stream: jasmine.createSpy('stream').and.callFake((id: string) => '/stream/' + id),
       youtubeAudio: jasmine.createSpy('youtubeAudio').and.callFake((id: string) => '/youtube-audio/' + id),
+      youtubeDownload: jasmine.createSpy('youtubeDownload').and.returnValue(of(new Blob(['audio'], { type: 'audio/mpeg' }))),
       lyrics: jasmine.createSpy('lyrics').and.returnValue(of({
         source: 'local' as const, synced: true, lines: [
           { time: 0, text: 'Primera línea' },
@@ -192,6 +193,49 @@ describe('MusicPlayerComponent', () => {
     expect(player.queue?.index).toBe(1);
     input.remove();
   });
+
+  it('downloads the current YouTube Music track as an MP3 file', () => {
+    const createObjectURL = spyOn(URL, 'createObjectURL').and.returnValue('blob:track');
+    spyOn(URL, 'revokeObjectURL');
+    const click = spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
+    select([youtubeTrack]);
+    fixture.detectChanges();
+
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.player-actions .download-button');
+    expect(button).toBeTruthy();
+    button.click();
+    fixture.detectChanges();
+
+    expect(music.youtubeDownload).toHaveBeenCalledWith(youtubeTrack.id);
+    expect(createObjectURL).toHaveBeenCalled();
+    expect(click).toHaveBeenCalled();
+    expect(component.downloadNotice).toContain(youtubeTrack.title);
+    expect(fixture.nativeElement.querySelector('.download-toast')?.textContent).toContain('Descarga lista');
+
+    fixture.detectChanges();
+    const expandedDownload: HTMLButtonElement = (() => {
+      component.openNowPlaying();
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('.now-playing-tools .download-button');
+    })();
+    expect(expandedDownload.textContent).toContain('Descargar');
+  });
+
+  it('shows a backend error when the YouTube download fails', fakeAsync(() => {
+    spyOn(Blob.prototype, 'text').and.returnValue(Promise.resolve(JSON.stringify({ error: 'La pista no está disponible.' })));
+    music.youtubeDownload.and.returnValue(throwError(() => ({
+      error: new Blob([JSON.stringify({ error: 'La pista no está disponible.' })], { type: 'application/json' })
+    })));
+    select([youtubeTrack]);
+    fixture.detectChanges();
+
+    component.downloadYoutubeTrack(youtubeTrack);
+    tick(10);
+    fixture.detectChanges();
+
+    expect(component.downloadError).toBe('La pista no está disponible.');
+    expect(fixture.nativeElement.querySelector('.download-toast')?.textContent).toContain('No se pudo descargar');
+  }));
 
   it('publishes embedded YouTube playback to the system Media Session', () => {
     select([youtubeTrack]);
