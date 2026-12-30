@@ -108,15 +108,44 @@ export interface MusicLyrics {
 
 export type MusicRadioVotes = Record<string, number>;
 
+export interface MusicImportJob {
+  id: string;
+  url?: string;
+  state: 'queued' | 'running' | 'finished' | 'cancelled';
+  imported: number;
+  skipped: number;
+  failures: { id?: string; message: string }[];
+  progress?: { percent?: number; phase?: string };
+  message?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class MusicService {
   private readonly url = environments.baseURL + '/api/musica';
+  private readonly musicImportUrl = environments.baseURL + '/api/music-import';
   private readonly playlistsChanged = new Subject<void>();
+  private readonly libraryChanged = new Subject<void>();
   readonly playlistsChanged$ = this.playlistsChanged.asObservable();
+  readonly libraryChanged$ = this.libraryChanged.asObservable();
 
   constructor(private http: HttpClient) {}
 
   notifyPlaylistsChanged(): void { this.playlistsChanged.next(); }
+  notifyLibraryChanged(): void { this.libraryChanged.next(); }
+
+  importFolders() {
+    return this.http.get<{ folders: string[] }>(this.musicImportUrl + '/folders');
+  }
+
+  importYoutubeTrack(id: string, folder: string, newFolder = '') {
+    return this.http.post<{ id: string }>(this.musicImportUrl + '/youtube/jobs', {
+      url: 'https://music.youtube.com/watch?v=' + encodeURIComponent(id), folder, newFolder
+    });
+  }
+
+  importJobs() {
+    return this.http.get<MusicImportJob[]>(this.musicImportUrl + '/youtube/jobs');
+  }
 
   youtubeMusic(params: Record<string, string>) {
     return this.http.get<{ id: string; title: string; artist: string; duration?: number | null }[]>(this.url + '/youtube-music', { params });
@@ -209,9 +238,5 @@ export class MusicService {
 
   youtubeAudio(id: string) {
     return this.url + '/youtube-audio/' + encodeURIComponent(id);
-  }
-
-  youtubeDownload(id: string) {
-    return this.http.get(this.url + '/youtube-download/' + encodeURIComponent(id), { responseType: 'blob' });
   }
 }

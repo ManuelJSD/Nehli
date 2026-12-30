@@ -5,7 +5,6 @@ const admin = require('../middleware/rol')(['admin']);
 const { canAccessMusic, requireMusic, setMediaCookie } = require('../utils/accessPolicy');
 const { notePlayback } = require('../utils/metadataCache');
 const { streamYoutubeAudio } = require('../utils/youtubeAudio');
-const { downloadYoutubeAudio } = require('../utils/youtubeDownload');
 const controller = require('../controllers/musica');
 
 router.use((req, res, next) => {
@@ -154,10 +153,6 @@ router.get('/artwork/:id', session.mediaSession, requireMusic, controller.sendAr
 router.get('/youtube-audio/:id', session.mediaSession, requireMusic, (req, res) => {
     setMediaCookie(req, res);
     return streamYoutubeAudio(req, res);
-});
-router.get('/youtube-download/:id', session.mediaSession, requireMusic, (req, res, next) => {
-    setMediaCookie(req, res);
-    return downloadYoutubeAudio(req, res, next);
 });
 router.get('/track/:id', session.mediaSession, requireMusic, notePlayback, controller.playTrack);
 router.get('/download/:id', session.mediaSession, requireMusic, controller.downloadTrack);

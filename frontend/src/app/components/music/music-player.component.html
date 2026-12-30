@@ -74,10 +74,11 @@
       </div>
 
       <div class="now-playing-tools">
-        <button *ngIf="youtubeTrack as yt" type="button" class="pill-button download-button" [disabled]="!!downloadingId"
-                (click)="downloadYoutubeTrack(yt)">
-          <i class="pi" [ngClass]="downloadingId === yt.id ? 'pi-spinner pi-spin' : 'pi-download'" aria-hidden="true"></i>
-          {{ downloadingId === yt.id ? 'Descargando…' : 'Descargar' }}
+        <button *ngIf="canImport && youtubeTrack as yt" type="button" class="pill-button import-button"
+                [attr.aria-expanded]="showImportForm" [disabled]="importSubmitting || !!importingId"
+                (click)="toggleImportForm(yt)">
+          <i class="pi" [ngClass]="importingId === yt.id ? 'pi-spinner pi-spin' : 'pi-plus'" aria-hidden="true"></i>
+          {{ importingId === yt.id ? (importProgress || 'Importando…') : 'Añadir a Música' }}
         </button>
         <button type="button" class="pill-button" [attr.aria-pressed]="showLyrics" (click)="toggleLyrics()">
           <i class="pi pi-align-left" aria-hidden="true"></i> {{ showLyrics ? 'Ocultar letra' : 'Ver letra' }}
@@ -93,6 +94,25 @@
           </div>
         </details>
       </div>
+
+      <form *ngIf="showImportForm && youtubeTrack as yt" class="music-import-form" (ngSubmit)="importYoutubeTrack(yt)">
+        <label>Carpeta de destino
+          <select name="importFolder" [(ngModel)]="importFolder" [disabled]="importSubmitting || !!importingId">
+            <option value="Importaciones">Importaciones</option>
+            <option *ngFor="let folder of importFolders" [value]="folder">{{ folder || 'Música (raíz)' }}</option>
+          </select>
+        </label>
+        <label>Nueva subcarpeta (opcional)
+          <input name="importNewFolder" [(ngModel)]="importNewFolder" maxlength="100"
+                 placeholder="Nombre de la subcarpeta" [disabled]="importSubmitting || !!importingId">
+        </label>
+        <div class="import-actions">
+          <button type="submit" [disabled]="importSubmitting || !!importingId">
+            {{ importSubmitting ? 'Añadiendo…' : 'Añadir a Música' }}
+          </button>
+          <button type="button" [disabled]="importSubmitting" (click)="showImportForm = false">Cancelar</button>
+        </div>
+      </form>
 
       <section class="lyrics-panel" *ngIf="showLyrics" aria-label="Letras">
         <p *ngIf="lyricsLoading" role="status">Buscando letra…</p>
@@ -169,11 +189,11 @@
             [attr.aria-label]="'Cancelar temporizador de apagado: faltan ' + sleepLabel" title="Cancelar temporizador de apagado">
       <i class="pi pi-clock" aria-hidden="true"></i> {{ sleepLabel }}
     </button>
-    <button *ngIf="youtubeTrack as yt" type="button" class="icon-button download-button" [disabled]="!!downloadingId"
-            (click)="downloadYoutubeTrack(yt)"
-            [attr.aria-label]="downloadingId === yt.id ? 'Descargando pista de YouTube Music' : 'Descargar pista de YouTube Music: ' + yt.title"
-            [title]="downloadingId === yt.id ? 'Descargando…' : 'Descargar pista'">
-      <i class="pi" [ngClass]="downloadingId === yt.id ? 'pi-spinner pi-spin' : 'pi-download'" aria-hidden="true"></i>
+    <button *ngIf="canImport && youtubeTrack as yt" type="button" class="icon-button import-button"
+            [disabled]="importSubmitting || !!importingId" (click)="openImportForm(yt)"
+            [attr.aria-label]="importingId === yt.id ? (importProgress || 'Importando en Música') : 'Añadir a Música: ' + yt.title"
+            [title]="importingId === yt.id ? (importProgress || 'Importando…') : 'Añadir a Música'">
+      <i class="pi" [ngClass]="importingId === yt.id ? 'pi-spinner pi-spin' : 'pi-plus'" aria-hidden="true"></i>
     </button>
     <button type="button" class="icon-button lyrics-button" [attr.aria-pressed]="showLyrics" (click)="openLyrics()"
             aria-label="Mostrar letra de la canción" title="Letra">
@@ -298,15 +318,15 @@
     <i class="pi pi-times" aria-hidden="true"></i>
   </button>
 </aside>
-<aside *ngIf="downloadNotice || downloadError" class="player-toast download-toast" [class.has-error]="!!downloadError"
-       [class.is-success]="!downloadError" [class.stacked]="!!(skipNotice || error)"
+<aside *ngIf="importNotice || importError" class="player-toast import-toast" [class.has-error]="!!importError"
+       [class.is-success]="!importError" [class.stacked]="!!(skipNotice || error)"
        role="status" aria-live="polite" aria-atomic="true">
-  <i class="pi" [ngClass]="downloadError ? 'pi-exclamation-circle' : 'pi-check-circle'" aria-hidden="true"></i>
+  <i class="pi" [ngClass]="importError ? 'pi-exclamation-circle' : 'pi-check-circle'" aria-hidden="true"></i>
   <div class="player-toast-copy">
-    <strong>{{ downloadError ? 'No se pudo descargar' : 'Descarga lista' }}</strong>
-    <p>{{ downloadError || downloadNotice }}</p>
+    <strong>{{ importError ? 'No se pudo añadir a Música' : 'Añadida a Música' }}</strong>
+    <p>{{ importError || importNotice }}</p>
   </div>
-  <button type="button" class="player-toast-close" (click)="clearDownloadNotice()" aria-label="Cerrar aviso de descarga">
+  <button type="button" class="player-toast-close" (click)="clearImportNotice()" aria-label="Cerrar aviso de importación">
     <i class="pi pi-times" aria-hidden="true"></i>
   </button>
 </aside>

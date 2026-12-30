@@ -18,13 +18,14 @@ describe('MusicComponent collections', () => {
   };
   let fixture: ComponentFixture<MusicComponent>;
   let component: MusicComponent;
-  let music: jasmine.SpyObj<MusicService> & { playlistsChanged$: Subject<void> };
+  let music: jasmine.SpyObj<MusicService> & { playlistsChanged$: Subject<void>; libraryChanged$: Subject<void> };
   let player: { queue: null; play: jasmine.Spy; add: jasmine.Spy; playYoutube: jasmine.Spy; playRadio: jasmine.Spy; rankRadio: (tracks: unknown[]) => unknown[] };
 
   beforeEach(async () => {
     const playlists: MusicPlaylist[] = [{ id: 'list-1', name: 'Lista mixta', tracks: [localId, youtubeRef] }];
     music = {
       playlistsChanged$: new Subject<void>(),
+      libraryChanged$: new Subject<void>(),
       catalog: jasmine.createSpy('catalog').and.returnValue(of({
         albums: [{ id: 'album-1', title: 'Álbum', artist: 'Artista local', hasArtwork: true, trackCount: 1, tracks: [] }],
         scanning: false
@@ -46,7 +47,7 @@ describe('MusicComponent collections', () => {
       youtubeMusic: jasmine.createSpy('youtubeMusic').and.returnValue(of([])),
       history: jasmine.createSpy('history').and.returnValue(of({ local: [], youtube: [] })),
       hydrateYoutubeTracks: jasmine.createSpy('hydrateYoutubeTracks').and.returnValue(of([]))
-    } as unknown as jasmine.SpyObj<MusicService> & { playlistsChanged$: Subject<void> };
+    } as unknown as jasmine.SpyObj<MusicService> & { playlistsChanged$: Subject<void>; libraryChanged$: Subject<void> };
     player = {
       queue: null,
       play: jasmine.createSpy('play'),

@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { LoginService } from '../../services/login.service';
@@ -28,18 +28,18 @@ describe('MusicPlayerComponent', () => {
     setPositionState: jasmine.Spy;
   };
   let originalMediaSession: PropertyDescriptor | undefined;
-  let originalSaveFilePicker: PropertyDescriptor | undefined;
-
-  function setSaveFilePicker(picker: unknown): void {
-    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, writable: true, value: picker });
-  }
+  let admin = false;
 
   beforeEach(async () => {
+    admin = false;
     music = {
       artwork: jasmine.createSpy('artwork').and.callFake((id: string) => '/art/' + id),
       stream: jasmine.createSpy('stream').and.callFake((id: string) => '/stream/' + id),
       youtubeAudio: jasmine.createSpy('youtubeAudio').and.callFake((id: string) => '/youtube-audio/' + id),
-      youtubeDownload: jasmine.createSpy('youtubeDownload').and.returnValue(of(new Blob(['audio'], { type: 'audio/mpeg' }))),
+      importFolders: jasmine.createSpy('importFolders').and.returnValue(of({ folders: ['', 'Rock'] })),
+      importYoutubeTrack: jasmine.createSpy('importYoutubeTrack').and.returnValue(of({ id: 'job-1' })),
+      importJobs: jasmine.createSpy('importJobs').and.returnValue(of([])),
+      notifyLibraryChanged: jasmine.createSpy('notifyLibraryChanged'),
       lyrics: jasmine.createSpy('lyrics').and.returnValue(of({
         source: 'local' as const, synced: true, lines: [
           { time: 0, text: 'Primera línea' },
@@ -69,8 +69,6 @@ describe('MusicPlayerComponent', () => {
     };
     originalMediaSession = Object.getOwnPropertyDescriptor(navigator, 'mediaSession');
     Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: mediaSession });
-    originalSaveFilePicker = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
-    setSaveFilePicker(undefined);
 
     await TestBed.configureTestingModule({
       imports: [ComponentsModule],
@@ -79,7 +77,7 @@ describe('MusicPlayerComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: MusicService, useValue: music },
-        { provide: LoginService, useValue: { accountId: undefined, isLoggedIn: () => true, isAdmin: () => false } }
+        { provide: LoginService, useValue: { accountId: undefined, isLoggedIn: () => true, isAdmin: () => admin } }
       ]
     }).compileComponents();
 
@@ -93,8 +91,6 @@ describe('MusicPlayerComponent', () => {
     fixture.destroy();
     if (originalMediaSession) Object.defineProperty(navigator, 'mediaSession', originalMediaSession);
     else delete (navigator as unknown as { mediaSession?: unknown }).mediaSession;
-    if (originalSaveFilePicker) Object.defineProperty(window, 'showSaveFilePicker', originalSaveFilePicker);
-    else delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker;
   });
 
   function select(tracks: (MusicTrack | YoutubeQueueTrack)[], index = 0): void {
@@ -203,91 +199,92 @@ describe('MusicPlayerComponent', () => {
     input.remove();
   });
 
-  it('downloads the current YouTube Music track as an MP3 file when no save picker is available', () => {
-    const createObjectURL = spyOn(URL, 'createObjectURL').and.returnValue('blob:track');
-    spyOn(URL, 'revokeObjectURL');
-    const click = spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
+  it('hides the Añadir a Música action for non-admin users', () => {
+    select([youtubeTrack]);
+    component.openNowPlaying();
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.player-actions .import-button')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.now-playing-tools .import-button')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.music-import-form')).toBeNull();
+  });
+
+  it('opens the Música destination form and adds the current YouTube track to the library', fakeAsync(() => {
+    admin = true;
     select([youtubeTrack]);
     fixture.detectChanges();
 
-    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.player-actions .download-button');
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.player-actions .import-button');
     expect(button).toBeTruthy();
     button.click();
     fixture.detectChanges();
 
-    expect(music.youtubeDownload).toHaveBeenCalledWith(youtubeTrack.id);
-    expect(createObjectURL).toHaveBeenCalled();
-    expect(click).toHaveBeenCalled();
-    expect(component.downloadNotice).toContain(youtubeTrack.title);
-    expect(fixture.nativeElement.querySelector('.download-toast')?.textContent).toContain('Descarga lista');
+    expect(component.showNowPlaying).toBeTrue();
+    expect(component.showImportForm).toBeTrue();
+    expect(music.importFolders).toHaveBeenCalled();
+    const form: HTMLFormElement = fixture.nativeElement.querySelector('.music-import-form');
+    expect(form).toBeTruthy();
+    expect(form.textContent).toContain('Importaciones');
+    expect(form.textContent).toContain('Música (raíz)');
 
+    component.importFolder = '';
+    component.importNewFolder = ' Favoritas ';
+    music.importJobs.and.returnValue(of([{
+      id: 'job-1', state: 'running', imported: 0, skipped: 0, failures: [], progress: { percent: 42 }
+    }]));
+    form.dispatchEvent(new Event('submit'));
     fixture.detectChanges();
-    const expandedDownload: HTMLButtonElement = (() => {
-      component.openNowPlaying();
-      fixture.detectChanges();
-      return fixture.nativeElement.querySelector('.now-playing-tools .download-button');
-    })();
-    expect(expandedDownload.textContent).toContain('Descargar');
+
+    expect(music.importYoutubeTrack).toHaveBeenCalledWith(youtubeTrack.id, '', 'Favoritas');
+    expect(component.showImportForm).toBeFalse();
+    expect(component.importingId).toBe(youtubeTrack.id);
+
+    tick();
+    fixture.detectChanges();
+    expect(component.importProgress).toBe('Importando 42%');
+    expect(fixture.nativeElement.querySelector('.now-playing-tools .import-button')?.textContent).toContain('Importando 42%');
+
+    music.importJobs.and.returnValue(of([{
+      id: 'job-1', state: 'finished', imported: 1, skipped: 0, failures: []
+    }]));
+    tick(3000);
+    fixture.detectChanges();
+
+    expect(component.importingId).toBe('');
+    expect(component.importNotice).toContain(youtubeTrack.title);
+    expect(music.notifyLibraryChanged).toHaveBeenCalled();
+    expect(fixture.nativeElement.querySelector('.import-toast')?.textContent).toContain('Añadida a Música');
+  }));
+
+  it('shows a backend error when queueing the Música import fails', () => {
+    admin = true;
+    music.importYoutubeTrack.and.returnValue(throwError(() => ({ error: { error: 'La pista no está disponible.' } })));
+    select([youtubeTrack]);
+    fixture.detectChanges();
+
+    component.importYoutubeTrack(youtubeTrack);
+    fixture.detectChanges();
+
+    expect(component.importError).toContain('La pista no está disponible.');
+    expect(component.importingId).toBe('');
+    expect(fixture.nativeElement.querySelector('.import-toast')?.textContent).toContain('No se pudo añadir a Música');
   });
 
-  it('asks for a destination file before downloading the YouTube track', fakeAsync(() => {
-    const write = jasmine.createSpy('write').and.returnValue(Promise.resolve());
-    const close = jasmine.createSpy('close').and.returnValue(Promise.resolve());
-    const abort = jasmine.createSpy('abort').and.returnValue(Promise.resolve());
-    const createWritable = jasmine.createSpy('createWritable')
-      .and.returnValue(Promise.resolve({ write, close, abort }));
-    const picker = jasmine.createSpy('showSaveFilePicker')
-      .and.returnValue(Promise.resolve({ createWritable }));
-    setSaveFilePicker(picker);
+  it('reports when the Música import job finishes without importing the track', fakeAsync(() => {
+    admin = true;
     select([youtubeTrack]);
     fixture.detectChanges();
+    music.importJobs.and.returnValue(of([{
+      id: 'job-1', state: 'finished', imported: 0, skipped: 1, failures: []
+    }]));
 
-    fixture.nativeElement.querySelector('.player-actions .download-button').click();
-    flushMicrotasks();
-
-    expect(picker).toHaveBeenCalledWith({
-      suggestedName: 'Vídeo [dQw4w9WgXcQ].mp3',
-      types: [{ description: 'Audio MP3', accept: { 'audio/mpeg': ['.mp3'] } }]
-    });
-    expect(music.youtubeDownload).toHaveBeenCalledWith(youtubeTrack.id);
-    expect(createWritable).toHaveBeenCalled();
-    expect(write).toHaveBeenCalledWith(jasmine.any(Blob));
-    expect(close).toHaveBeenCalled();
-    expect(abort).not.toHaveBeenCalled();
-    expect(component.downloadingId).toBe('');
-    expect(component.downloadNotice).toContain(youtubeTrack.title);
-  }));
-
-  it('does not download when the destination dialog is cancelled', fakeAsync(() => {
-    const picker = jasmine.createSpy('showSaveFilePicker')
-      .and.returnValue(Promise.reject(Object.assign(new Error('cancelled'), { name: 'AbortError' })));
-    setSaveFilePicker(picker);
-    select([youtubeTrack]);
+    component.importYoutubeTrack(youtubeTrack);
+    tick();
     fixture.detectChanges();
 
-    component.downloadYoutubeTrack(youtubeTrack);
-    flushMicrotasks();
-
-    expect(picker).toHaveBeenCalled();
-    expect(music.youtubeDownload).not.toHaveBeenCalled();
-    expect(component.downloadingId).toBe('');
-    expect(component.downloadError).toBe('');
-  }));
-
-  it('shows a backend error when the YouTube download fails', fakeAsync(() => {
-    spyOn(Blob.prototype, 'text').and.returnValue(Promise.resolve(JSON.stringify({ error: 'La pista no está disponible.' })));
-    music.youtubeDownload.and.returnValue(throwError(() => ({
-      error: new Blob([JSON.stringify({ error: 'La pista no está disponible.' })], { type: 'application/json' })
-    })));
-    select([youtubeTrack]);
-    fixture.detectChanges();
-
-    component.downloadYoutubeTrack(youtubeTrack);
-    tick(10);
-    fixture.detectChanges();
-
-    expect(component.downloadError).toBe('La pista no está disponible.');
-    expect(fixture.nativeElement.querySelector('.download-toast')?.textContent).toContain('No se pudo descargar');
+    expect(component.importingId).toBe('');
+    expect(component.importError).toContain('Ya existe en esa carpeta de Música.');
+    expect(music.notifyLibraryChanged).not.toHaveBeenCalled();
   }));
 
   it('keeps the Media Session playing while moving to the next track', () => {

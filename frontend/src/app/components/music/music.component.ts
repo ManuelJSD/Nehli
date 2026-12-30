@@ -140,6 +140,7 @@ export class MusicComponent implements OnInit, OnDestroy {
     this.load();
     this.loadCollection();
     this.collectionRequests.add(this.music.playlistsChanged$.subscribe(() => this.loadCollection()));
+    this.collectionRequests.add(this.music.libraryChanged$.subscribe(() => this.load(true)));
     this.collectionRequests.add(this.route.queryParamMap.subscribe(params => {
       this.applyUrlState(parseMusicParams(params));
     }));

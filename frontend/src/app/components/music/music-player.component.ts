@@ -1,33 +1,20 @@
 import { PlaybackTitleService } from '../../services/playback-title.service';
 import { ChangeDetectionStrategy, AfterViewInit, Component, ElementRef, HostListener, Injector, NgZone, OnDestroy, ViewChild, afterNextRender, inject, viewChild } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { Observable, Subscription, catchError, finalize, from, map, of, switchMap } from 'rxjs';
-import { MusicLyrics, MusicService } from '../../services/music.service';
+import { EMPTY, Subscription, catchError, exhaustMap, timer } from 'rxjs';
+import { MusicImportJob, MusicLyrics, MusicService } from '../../services/music.service';
+import { LoginService } from '../../services/login.service';
 import { PlaybackFocusService } from '../../services/playback-focus.service';
 import { isYoutubeTrack, MusicPlayerService, MusicQueue, MusicQueueTrack, YoutubeQueueTrack } from '../../services/music-player.service';
 import { MusicTrack } from '../../services/music.service';
 import { PlaybackFailureGuard } from './playback-failure-guard';
 import { MusicMediaSession } from './music-media-session';
 import { activeLyricIndex, normalizeLyricsLines } from './music-lyrics';
-import { formatQueueDuration, formatSleepCountdown, youtubeDownloadFilename } from './music-player-utils';
+import { formatQueueDuration, formatSleepCountdown } from './music-player-utils';
 import { trackRef } from './music-refs';
 import { loadYoutubePlayer, YoutubePlayer } from './youtube-player';
 import { youtubeNeedsAudioFallback } from './youtube-origin';
-
-interface SaveFileWritable {
-  write(data: Blob): Promise<void>;
-  close(): Promise<void>;
-  abort?(): Promise<void>;
-}
-
-interface SaveFileHandle {
-  createWritable(): Promise<SaveFileWritable>;
-}
-
-type SaveFilePicker = (options: {
-  suggestedName?: string;
-  types?: { description?: string; accept: Record<string, string[]> }[];
-}) => Promise<SaveFileHandle>;
+import { youtubeImportHint } from './youtube-jobs';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -90,13 +77,24 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   private request?: Subscription;
   private restoreRequest?: Subscription;
   private focusRequest?: Subscription;
-  private downloadRequest?: Subscription;
-  private downloadNoticeTimer?: ReturnType<typeof setTimeout>;
-  downloadingId = '';
-  downloadNotice = '';
-  downloadError = '';
+  private importFoldersRequest?: Subscription;
+  private importSubmitRequest?: Subscription;
+  private importPoll?: Subscription;
+  private importNoticeTimer?: ReturnType<typeof setTimeout>;
+  private importFoldersLoaded = false;
+  importFolders: string[] = [];
+  importFolder = 'Importaciones';
+  importNewFolder = '';
+  showImportForm = false;
+  importSubmitting = false;
+  importingId = '';
+  importProgress = '';
+  importNotice = '';
+  importError = '';
 
-  constructor(public player: MusicPlayerService, public music: MusicService) {}
+  constructor(public player: MusicPlayerService, public music: MusicService, public login: LoginService) {}
+
+  get canImport(): boolean { return this.login.isAdmin(); }
 
   ngAfterViewInit(): void {
     this.mediaSession.bind({
@@ -146,7 +144,9 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       this.failedPlayback = false;
       this.error = '';
       this.artworkFailed = false;
-      this.clearDownloadNotice();
+      this.clearImportNotice();
+      this.showImportForm = false;
+      this.importNewFolder = '';
       this.mediaKey = '';
       this.mediaPlaying = undefined;
       this.lyrics = undefined;
@@ -631,127 +631,126 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.error = '';
   }
 
-  downloadYoutubeTrack(track: YoutubeQueueTrack): void {
-    if (this.downloadingId) return;
-    this.clearDownloadNotice();
-    const filename = youtubeDownloadFilename(track.title, track.id);
-    const picker = this.saveFilePicker();
-    if (!picker) {
-      this.startYoutubeDownload(track, filename);
-      return;
-    }
-    let choice: Promise<SaveFileHandle>;
-    try {
-      choice = picker({
-        suggestedName: filename,
-        types: [{ description: 'Audio MP3', accept: { 'audio/mpeg': ['.mp3'] } }]
-      });
-    } catch (error) {
-      this.handleSavePickerFailure(track, filename, error);
-      return;
-    }
-    this.downloadingId = track.id;
-    choice.then(handle => {
-      if (this.downloadingId !== track.id) return;
-      this.startYoutubeDownload(track, filename, handle);
-    }, error => {
-      if (this.downloadingId !== track.id) return;
-      this.downloadingId = '';
-      this.handleSavePickerFailure(track, filename, error);
+  toggleImportForm(track: YoutubeQueueTrack): void {
+    if (!this.canImport || this.importSubmitting || this.importingId) return;
+    this.clearImportNotice();
+    this.showImportForm = !this.showImportForm;
+    if (this.showImportForm) this.loadImportFolders();
+  }
+
+  openImportForm(track: YoutubeQueueTrack): void {
+    if (!this.canImport || this.importSubmitting || this.importingId) return;
+    this.clearImportNotice();
+    this.showNowPlaying = true;
+    this.showQueue = false;
+    this.showImportForm = true;
+    this.loadImportFolders();
+  }
+
+  private loadImportFolders(): void {
+    if (this.importFoldersLoaded || this.importFoldersRequest) return;
+    this.importFoldersRequest = this.music.importFolders().subscribe({
+      next: result => {
+        this.importFolders = (result.folders || []).filter(folder => folder !== 'Importaciones');
+        this.importFoldersLoaded = true;
+        this.importFoldersRequest = undefined;
+      },
+      error: () => { this.importFoldersRequest = undefined; }
     });
   }
 
-  private startYoutubeDownload(track: YoutubeQueueTrack, filename: string, handle?: SaveFileHandle): void {
-    this.downloadingId = track.id;
-    const request = this.music.youtubeDownload(track.id);
-    const save: Observable<unknown> = handle
-      ? request.pipe(switchMap(async blob => { await this.writeAudioFile(handle, blob); }))
-      : request.pipe(switchMap(blob => {
-          this.saveAudioBlob(blob, filename);
-          return of(blob);
-        }));
-    this.downloadRequest = save.pipe(
-      finalize(() => { if (this.downloadingId === track.id) this.downloadingId = ''; })
-    ).subscribe({
-      next: () => this.showDownloadNotice('Descarga lista: ' + track.title + '.'),
-      error: error => this.readDownloadError(error).subscribe(message => this.showDownloadNotice(message, true))
+  importYoutubeTrack(track: YoutubeQueueTrack): void {
+    if (!this.canImport || this.importSubmitting || this.importingId) return;
+    this.clearImportNotice();
+    this.importSubmitting = true;
+    const newFolder = this.importNewFolder.trim();
+    this.importSubmitRequest = this.music.importYoutubeTrack(track.id, this.importFolder, newFolder).subscribe({
+      next: job => {
+        this.importSubmitting = false;
+        this.showImportForm = false;
+        this.importNewFolder = '';
+        this.importingId = track.id;
+        this.importProgress = 'En cola';
+        this.watchImportJob(job.id, track);
+      },
+      error: error => {
+        this.importSubmitting = false;
+        this.showImportNotice(this.describeImportError(error), true);
+      }
     });
   }
 
-  private handleSavePickerFailure(track: YoutubeQueueTrack, filename: string, error: unknown): void {
-    if ((error as { name?: string })?.name === 'AbortError') return;
-    this.startYoutubeDownload(track, filename);
+  private watchImportJob(jobId: string, track: YoutubeQueueTrack): void {
+    this.importPoll?.unsubscribe();
+    this.importPoll = timer(0, 3000).pipe(
+      exhaustMap(() => this.music.importJobs().pipe(catchError(() => EMPTY)))
+    ).subscribe(jobs => this.updateImportJob(jobs, jobId, track));
   }
 
-  private saveFilePicker(): SaveFilePicker | null {
-    const picker = (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker;
-    return typeof picker === 'function' ? (picker as SaveFilePicker).bind(window) : null;
-  }
-
-  private async writeAudioFile(handle: SaveFileHandle, blob: Blob): Promise<void> {
-    const writable = await handle.createWritable();
-    try {
-      await writable.write(blob);
-      await writable.close();
-    } catch (error) {
-      await writable.abort?.().catch(() => {});
-      throw error;
+  private updateImportJob(jobs: MusicImportJob[], jobId: string, track: YoutubeQueueTrack): void {
+    const job = jobs.find(item => item.id === jobId);
+    if (!job) {
+      this.finishImport();
+      this.showImportNotice('La importación ya no está en la cola.', true);
+      return;
+    }
+    if (job.state === 'queued') {
+      this.importProgress = 'En cola';
+      return;
+    }
+    if (job.state === 'running') {
+      const percent = job.progress?.percent;
+      this.importProgress = percent == null ? 'Importando…' : 'Importando ' + Math.round(percent) + '%';
+      return;
+    }
+    this.finishImport();
+    if (job.imported) {
+      this.music.notifyLibraryChanged();
+      this.showImportNotice('Añadida a Música: ' + track.title + '.');
+    } else {
+      const message = job.state === 'cancelled' ? 'Importación cancelada.' :
+        job.failures?.[0]?.message || job.message ||
+        (job.skipped ? 'Ya existe en esa carpeta de Música.' : 'La importación no se completó.');
+      this.showImportNotice(this.withImportHint(message), true);
     }
   }
 
-  clearDownloadNotice(): void {
-    clearTimeout(this.downloadNoticeTimer);
-    this.downloadNoticeTimer = undefined;
-    this.downloadNotice = '';
-    this.downloadError = '';
+  private finishImport(): void {
+    this.importPoll?.unsubscribe();
+    this.importPoll = undefined;
+    this.importingId = '';
+    this.importProgress = '';
   }
 
-  private showDownloadNotice(message: string, isError = false): void {
-    this.clearDownloadNotice();
+  private describeImportError(error: unknown): string {
+    const message = (error as { error?: { error?: unknown } })?.error?.error;
+    const text = typeof message === 'string' ? message : 'No se pudo añadir la pista a Música.';
+    return this.withImportHint(text);
+  }
+
+  private withImportHint(message: string): string {
+    const hint = youtubeImportHint(message);
+    return hint && !message.includes(hint) ? message + ' ' + hint : message;
+  }
+
+  clearImportNotice(): void {
+    clearTimeout(this.importNoticeTimer);
+    this.importNoticeTimer = undefined;
+    this.importNotice = '';
+    this.importError = '';
+  }
+
+  private showImportNotice(message: string, isError = false): void {
+    this.clearImportNotice();
     if (isError) {
-      this.downloadError = message;
+      this.importError = message;
       return;
     }
-    this.downloadNotice = message;
-    this.downloadNoticeTimer = setTimeout(() => {
-      this.downloadNotice = '';
-      this.downloadNoticeTimer = undefined;
+    this.importNotice = message;
+    this.importNoticeTimer = setTimeout(() => {
+      this.importNotice = '';
+      this.importNoticeTimer = undefined;
     }, 6000);
-  }
-
-  private readDownloadError(error: unknown): Observable<string> {
-    const fallback = 'No se pudo descargar la pista de YouTube Music.';
-    const body = (error as { error?: unknown })?.error;
-    if (body && typeof (body as Blob).text === 'function') {
-      return from((body as Blob).text()).pipe(
-        map(text => {
-          try {
-            const parsed = JSON.parse(text) as { error?: unknown };
-            return typeof parsed?.error === 'string' ? parsed.error : fallback;
-          } catch { return fallback; }
-        }),
-        catchError(() => of(fallback))
-      );
-    }
-    const message = (body as { error?: unknown })?.error;
-    if (typeof message === 'string') return of(message);
-    const name = (error as { name?: unknown })?.name;
-    if (typeof name === 'string' && name !== 'HttpErrorResponse') {
-      return of('No se pudo guardar el archivo en la ubicación elegida.');
-    }
-    return of(fallback);
-  }
-
-  private saveAudioBlob(blob: Blob, filename: string): void {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    link.rel = 'noopener';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   private clearStall(): void {
@@ -838,9 +837,11 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.clearHiddenPlayRetry();
     this.clearSleepTimer();
     this.lyricsRequest?.unsubscribe();
-    this.downloadRequest?.unsubscribe();
-    this.downloadingId = '';
-    this.clearDownloadNotice();
+    this.importFoldersRequest?.unsubscribe();
+    this.importSubmitRequest?.unsubscribe();
+    this.importPoll?.unsubscribe();
+    this.importingId = '';
+    this.clearImportNotice();
     this.mediaSession.dispose();
     this.playbackTitle.clear('music');
     this.savePosition();

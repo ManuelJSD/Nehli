@@ -126,10 +126,10 @@ input[type="range"]:disabled { cursor: default; opacity: 0.65; }
 .player-toast-close { width: 2.15rem; padding: 0; }
 .player-toast-action:hover, .player-toast-close:hover { background: rgba(255, 255, 255, 0.1); }
 .player-toast-action:focus-visible, .player-toast-close:focus-visible { outline: 2px solid #a7c3ff; outline-offset: 2px; }
-.player-toast.download-toast { grid-template-columns: auto minmax(0, 1fr) auto; }
-.player-toast.download-toast.is-success { border-color: rgba(141, 229, 176, 0.3); }
-.player-toast.download-toast.is-success > .pi { color: #8de5b0; }
-.player-toast.download-toast.stacked { inset-block-end: calc(11.4rem + env(safe-area-inset-bottom)); }
+.player-toast.import-toast { grid-template-columns: auto minmax(0, 1fr) auto; }
+.player-toast.import-toast.is-success { border-color: rgba(141, 229, 176, 0.3); }
+.player-toast.import-toast.is-success > .pi { color: #8de5b0; }
+.player-toast.import-toast.stacked { inset-block-end: calc(11.4rem + env(safe-area-inset-bottom)); }
 @keyframes player-toast-in { from { opacity: 0; transform: translateY(0.35rem); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { .player-toast { animation: none; } }
 @media (max-width: 760px) {
@@ -140,7 +140,7 @@ input[type="range"]:disabled { cursor: default; opacity: 0.65; }
   .player-actions .volume { display: none; }
   .player-spacer { height: calc(8.6rem + env(safe-area-inset-bottom)); }
   .player-toast { inset-inline-end: max(0.65rem, env(safe-area-inset-right)); inset-block-end: calc(9rem + env(safe-area-inset-bottom)); width: calc(100vw - 1.3rem); }
-  .player-toast.download-toast.stacked { inset-block-end: calc(14.2rem + env(safe-area-inset-bottom)); }
+  .player-toast.import-toast.stacked { inset-block-end: calc(14.2rem + env(safe-area-inset-bottom)); }
 }
 
 .queue-panel {
@@ -403,6 +403,14 @@ input[type="range"]:disabled { cursor: default; opacity: 0.65; }
 .now-playing-tools .sleep-settings { margin: 0; }
 .now-playing-tools .sleep-settings > summary { margin: 0; }
 .now-playing-tools .sleep-options { position: absolute; z-index: 2; max-width: 20rem; padding: 0.55rem; margin-top: 0.35rem; border: 1px solid var(--p-line); border-radius: var(--neh-radius-sm, 10px); background: var(--p-panel); box-shadow: var(--neh-shadow-popover, 0 1rem 3rem rgba(0, 0, 0, 0.6)); }
+.music-import-form { display: grid; gap: 0.55rem; margin: 0 0 0.75rem; padding: 0.75rem; border: 1px solid var(--p-line); border-radius: 0.85rem; background: rgba(0, 0, 0, 0.22); }
+.music-import-form label { display: grid; gap: 0.3rem; color: var(--p-muted); font-size: 0.78rem; }
+.music-import-form select, .music-import-form input { min-height: 2.5rem; min-width: 0; box-sizing: border-box; padding: 0.45rem 0.7rem; border: 1px solid var(--p-line); border-radius: 0.7rem; color: var(--p-bone); background: #0e1420; font: inherit; font-size: 0.85rem; }
+.music-import-form select:focus-visible, .music-import-form input:focus-visible { outline: 2px solid #a7c3ff; outline-offset: 2px; }
+.music-import-form .import-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.music-import-form .import-actions button { min-height: 2.35rem; padding: 0.35rem 0.8rem; border: 1px solid var(--p-line); border-radius: 999px; color: var(--p-bone); background: rgba(255, 255, 255, 0.05); font: inherit; font-size: 0.8rem; cursor: pointer; }
+.music-import-form .import-actions button[type="submit"] { border-color: transparent; background: var(--neh-accent-gradient, linear-gradient(135deg, #4f8aff, #6366f1)); color: #fff; }
+.music-import-form .import-actions button:disabled { opacity: 0.55; cursor: default; }
 
 .lyrics-panel {
   max-height: 16rem;
