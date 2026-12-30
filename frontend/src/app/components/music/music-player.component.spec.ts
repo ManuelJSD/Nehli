@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { LoginService } from '../../services/login.service';
@@ -28,6 +28,11 @@ describe('MusicPlayerComponent', () => {
     setPositionState: jasmine.Spy;
   };
   let originalMediaSession: PropertyDescriptor | undefined;
+  let originalSaveFilePicker: PropertyDescriptor | undefined;
+
+  function setSaveFilePicker(picker: unknown): void {
+    Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, writable: true, value: picker });
+  }
 
   beforeEach(async () => {
     music = {
@@ -64,6 +69,8 @@ describe('MusicPlayerComponent', () => {
     };
     originalMediaSession = Object.getOwnPropertyDescriptor(navigator, 'mediaSession');
     Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: mediaSession });
+    originalSaveFilePicker = Object.getOwnPropertyDescriptor(window, 'showSaveFilePicker');
+    setSaveFilePicker(undefined);
 
     await TestBed.configureTestingModule({
       imports: [ComponentsModule],
@@ -86,6 +93,8 @@ describe('MusicPlayerComponent', () => {
     fixture.destroy();
     if (originalMediaSession) Object.defineProperty(navigator, 'mediaSession', originalMediaSession);
     else delete (navigator as unknown as { mediaSession?: unknown }).mediaSession;
+    if (originalSaveFilePicker) Object.defineProperty(window, 'showSaveFilePicker', originalSaveFilePicker);
+    else delete (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker;
   });
 
   function select(tracks: (MusicTrack | YoutubeQueueTrack)[], index = 0): void {
@@ -194,7 +203,7 @@ describe('MusicPlayerComponent', () => {
     input.remove();
   });
 
-  it('downloads the current YouTube Music track as an MP3 file', () => {
+  it('downloads the current YouTube Music track as an MP3 file when no save picker is available', () => {
     const createObjectURL = spyOn(URL, 'createObjectURL').and.returnValue('blob:track');
     spyOn(URL, 'revokeObjectURL');
     const click = spyOn(HTMLAnchorElement.prototype, 'click').and.stub();
@@ -220,6 +229,50 @@ describe('MusicPlayerComponent', () => {
     })();
     expect(expandedDownload.textContent).toContain('Descargar');
   });
+
+  it('asks for a destination file before downloading the YouTube track', fakeAsync(() => {
+    const write = jasmine.createSpy('write').and.returnValue(Promise.resolve());
+    const close = jasmine.createSpy('close').and.returnValue(Promise.resolve());
+    const abort = jasmine.createSpy('abort').and.returnValue(Promise.resolve());
+    const createWritable = jasmine.createSpy('createWritable')
+      .and.returnValue(Promise.resolve({ write, close, abort }));
+    const picker = jasmine.createSpy('showSaveFilePicker')
+      .and.returnValue(Promise.resolve({ createWritable }));
+    setSaveFilePicker(picker);
+    select([youtubeTrack]);
+    fixture.detectChanges();
+
+    fixture.nativeElement.querySelector('.player-actions .download-button').click();
+    flushMicrotasks();
+
+    expect(picker).toHaveBeenCalledWith({
+      suggestedName: 'Vídeo [dQw4w9WgXcQ].mp3',
+      types: [{ description: 'Audio MP3', accept: { 'audio/mpeg': ['.mp3'] } }]
+    });
+    expect(music.youtubeDownload).toHaveBeenCalledWith(youtubeTrack.id);
+    expect(createWritable).toHaveBeenCalled();
+    expect(write).toHaveBeenCalledWith(jasmine.any(Blob));
+    expect(close).toHaveBeenCalled();
+    expect(abort).not.toHaveBeenCalled();
+    expect(component.downloadingId).toBe('');
+    expect(component.downloadNotice).toContain(youtubeTrack.title);
+  }));
+
+  it('does not download when the destination dialog is cancelled', fakeAsync(() => {
+    const picker = jasmine.createSpy('showSaveFilePicker')
+      .and.returnValue(Promise.reject(Object.assign(new Error('cancelled'), { name: 'AbortError' })));
+    setSaveFilePicker(picker);
+    select([youtubeTrack]);
+    fixture.detectChanges();
+
+    component.downloadYoutubeTrack(youtubeTrack);
+    flushMicrotasks();
+
+    expect(picker).toHaveBeenCalled();
+    expect(music.youtubeDownload).not.toHaveBeenCalled();
+    expect(component.downloadingId).toBe('');
+    expect(component.downloadError).toBe('');
+  }));
 
   it('shows a backend error when the YouTube download fails', fakeAsync(() => {
     spyOn(Blob.prototype, 'text').and.returnValue(Promise.resolve(JSON.stringify({ error: 'La pista no está disponible.' })));

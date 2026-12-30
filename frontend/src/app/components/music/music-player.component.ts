@@ -1,7 +1,7 @@
 import { PlaybackTitleService } from '../../services/playback-title.service';
 import { ChangeDetectionStrategy, AfterViewInit, Component, ElementRef, HostListener, Injector, NgZone, OnDestroy, ViewChild, afterNextRender, inject, viewChild } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { Observable, Subscription, catchError, finalize, from, map, of } from 'rxjs';
+import { Observable, Subscription, catchError, finalize, from, map, of, switchMap } from 'rxjs';
 import { MusicLyrics, MusicService } from '../../services/music.service';
 import { PlaybackFocusService } from '../../services/playback-focus.service';
 import { isYoutubeTrack, MusicPlayerService, MusicQueue, MusicQueueTrack, YoutubeQueueTrack } from '../../services/music-player.service';
@@ -13,6 +13,21 @@ import { formatQueueDuration, formatSleepCountdown, youtubeDownloadFilename } fr
 import { trackRef } from './music-refs';
 import { loadYoutubePlayer, YoutubePlayer } from './youtube-player';
 import { youtubeNeedsAudioFallback } from './youtube-origin';
+
+interface SaveFileWritable {
+  write(data: Blob): Promise<void>;
+  close(): Promise<void>;
+  abort?(): Promise<void>;
+}
+
+interface SaveFileHandle {
+  createWritable(): Promise<SaveFileWritable>;
+}
+
+type SaveFilePicker = (options: {
+  suggestedName?: string;
+  types?: { description?: string; accept: Record<string, string[]> }[];
+}) => Promise<SaveFileHandle>;
 
 @Component({
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -35,6 +50,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   youtubeIframeKey = 0;
   private youtubePlayRequested = false;
   private youtubeStartedPlaybackId?: number;
+  private finishedPlaybackId?: number;
   private resumePosition?: number;
   private readonly failures = new PlaybackFailureGuard();
   private readonly mediaSession = new MusicMediaSession(typeof navigator !== 'undefined' ? navigator.mediaSession : undefined);
@@ -138,6 +154,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       this.lyricsLoading = false;
       this.lyricsKey = '';
       this.youtubeStartedPlaybackId = undefined;
+      this.finishedPlaybackId = undefined;
       if (!selected) {
         this.showQueue = false;
         this.showNowPlaying = false;
@@ -362,15 +379,10 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.syncAudio();
     if (document.visibilityState !== 'hidden' || !this.audioTrack || !this.selected || !this.localPlayRequested) return;
     const audio = this.audio.nativeElement;
-    if (audio.ended) {
-      this.onLocalEnded();
-      return;
-    }
-    if (audio.paused) return;
     const total = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : this.track?.duration || 0;
-    // While the screen is off some browsers delay the ended event; start the next track
-    // just before the end so the page keeps active media and is not frozen.
-    if (total > 0 && audio.currentTime >= total - 0.4) this.onLocalEnded();
+    if (audio.ended || (total > 0 && audio.currentTime >= total - 0.65)) {
+      this.onLocalEnded();
+    }
   }
 
   syncAudio(flush = false): void {
@@ -403,6 +415,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     if (!track) return;
     this.clearStall();
     this.clearHiddenPlayRetry();
+    this.finishedPlaybackId = undefined;
     this.failures.reset();
     this.skipNotice = '';
     this.error = '';
@@ -446,7 +459,8 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     }
     if (!this.audioTrack || !this.localPlayRequested || !this.selected) return;
     const audio = this.audio.nativeElement;
-    if (audio.ended) this.onLocalEnded();
+    const total = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : this.track?.duration || 0;
+    if (audio.ended || (total > 0 && audio.currentTime >= total - 0.75)) this.onLocalEnded();
     else if (audio.paused) this.playAudio();
     else if (audio.readyState < 3) this.watchStall(this.selected.playbackId);
   }
@@ -619,17 +633,70 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
 
   downloadYoutubeTrack(track: YoutubeQueueTrack): void {
     if (this.downloadingId) return;
-    this.downloadingId = track.id;
     this.clearDownloadNotice();
-    this.downloadRequest = this.music.youtubeDownload(track.id).pipe(
+    const filename = youtubeDownloadFilename(track.title, track.id);
+    const picker = this.saveFilePicker();
+    if (!picker) {
+      this.startYoutubeDownload(track, filename);
+      return;
+    }
+    let choice: Promise<SaveFileHandle>;
+    try {
+      choice = picker({
+        suggestedName: filename,
+        types: [{ description: 'Audio MP3', accept: { 'audio/mpeg': ['.mp3'] } }]
+      });
+    } catch (error) {
+      this.handleSavePickerFailure(track, filename, error);
+      return;
+    }
+    this.downloadingId = track.id;
+    choice.then(handle => {
+      if (this.downloadingId !== track.id) return;
+      this.startYoutubeDownload(track, filename, handle);
+    }, error => {
+      if (this.downloadingId !== track.id) return;
+      this.downloadingId = '';
+      this.handleSavePickerFailure(track, filename, error);
+    });
+  }
+
+  private startYoutubeDownload(track: YoutubeQueueTrack, filename: string, handle?: SaveFileHandle): void {
+    this.downloadingId = track.id;
+    const request = this.music.youtubeDownload(track.id);
+    const save: Observable<unknown> = handle
+      ? request.pipe(switchMap(async blob => { await this.writeAudioFile(handle, blob); }))
+      : request.pipe(switchMap(blob => {
+          this.saveAudioBlob(blob, filename);
+          return of(blob);
+        }));
+    this.downloadRequest = save.pipe(
       finalize(() => { if (this.downloadingId === track.id) this.downloadingId = ''; })
     ).subscribe({
-      next: blob => {
-        this.saveAudioBlob(blob, youtubeDownloadFilename(track.title, track.id));
-        this.showDownloadNotice('Descarga lista: ' + track.title + '.');
-      },
+      next: () => this.showDownloadNotice('Descarga lista: ' + track.title + '.'),
       error: error => this.readDownloadError(error).subscribe(message => this.showDownloadNotice(message, true))
     });
+  }
+
+  private handleSavePickerFailure(track: YoutubeQueueTrack, filename: string, error: unknown): void {
+    if ((error as { name?: string })?.name === 'AbortError') return;
+    this.startYoutubeDownload(track, filename);
+  }
+
+  private saveFilePicker(): SaveFilePicker | null {
+    const picker = (window as unknown as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+    return typeof picker === 'function' ? (picker as SaveFilePicker).bind(window) : null;
+  }
+
+  private async writeAudioFile(handle: SaveFileHandle, blob: Blob): Promise<void> {
+    const writable = await handle.createWritable();
+    try {
+      await writable.write(blob);
+      await writable.close();
+    } catch (error) {
+      await writable.abort?.().catch(() => {});
+      throw error;
+    }
   }
 
   clearDownloadNotice(): void {
@@ -667,7 +734,12 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
       );
     }
     const message = (body as { error?: unknown })?.error;
-    return of(typeof message === 'string' ? message : fallback);
+    if (typeof message === 'string') return of(message);
+    const name = (error as { name?: unknown })?.name;
+    if (typeof name === 'string' && name !== 'HttpErrorResponse') {
+      return of('No se pudo guardar el archivo en la ubicación elegida.');
+    }
+    return of(fallback);
   }
 
   private saveAudioBlob(blob: Blob, filename: string): void {
@@ -751,6 +823,8 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
           return;
         }
         this.localPlayRequested = false;
+        this.playing = false;
+        this.updateMediaSession(false);
         this.error = 'Pulsa Reproducir para continuar.';
         return;
       }
@@ -765,6 +839,7 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
     this.clearSleepTimer();
     this.lyricsRequest?.unsubscribe();
     this.downloadRequest?.unsubscribe();
+    this.downloadingId = '';
     this.clearDownloadNotice();
     this.mediaSession.dispose();
     this.playbackTitle.clear('music');
@@ -782,7 +857,9 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
   }
 
   onLocalEnded(): void {
-    if (!this.audioTrack) return;
+    const playbackId = this.selected?.playbackId;
+    if (!this.audioTrack || playbackId === undefined || this.finishedPlaybackId === playbackId) return;
+    this.finishedPlaybackId = playbackId;
     this.clearHiddenPlayRetry();
     this.syncAudio();
     this.localPlayRequested = false;
@@ -946,6 +1023,8 @@ export class MusicPlayerComponent implements AfterViewInit, OnDestroy {
             if (!current()) return;
             this.clearStall();
             if (document.hidden && this.youtubePlayRequested) return;
+            this.playing = false;
+            this.updateMediaSession(false);
             this.error = 'Pulsa Reproducir para continuar.';
           }),
           onError: () => this.zone.run(failCurrent)
