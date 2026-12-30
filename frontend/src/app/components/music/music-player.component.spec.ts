@@ -237,6 +237,112 @@ describe('MusicPlayerComponent', () => {
     expect(fixture.nativeElement.querySelector('.download-toast')?.textContent).toContain('No se pudo descargar');
   }));
 
+  it('keeps the Media Session playing while moving to the next track', () => {
+    select([localTracks[0], localTracks[1]]);
+    component.onAudioPlaying();
+    expect(mediaSession.playbackState).toBe('playing');
+
+    component.onLocalEnded();
+    fixture.detectChanges();
+
+    expect(player.queue?.index).toBe(1);
+    expect(mediaSession.playbackState).toBe('playing');
+    if (typeof MediaMetadata !== 'undefined') {
+      expect(mediaSession.metadata?.title).toBe('Pista 2');
+    }
+  });
+
+  it('advances a hidden local track just before the browser can suspend the page', () => {
+    select([localTracks[0], localTracks[1]]);
+    const audio: HTMLAudioElement = component['audio'].nativeElement;
+    spyOnProperty(document, 'visibilityState', 'get').and.returnValue('hidden');
+    spyOnProperty(audio, 'duration', 'get').and.returnValue(200);
+    spyOnProperty(audio, 'currentTime', 'get').and.returnValue(199.8);
+    spyOnProperty(audio, 'paused', 'get').and.returnValue(false);
+    spyOnProperty(audio, 'ended', 'get').and.returnValue(false);
+
+    component.onAudioTimeUpdate();
+    fixture.detectChanges();
+
+    expect(player.queue?.index).toBe(1);
+  });
+
+  it('retries hidden playback blocked by the autoplay policy when the screen unlocks', fakeAsync(() => {
+    select([localTracks[0], localTracks[1]]);
+    const play = HTMLMediaElement.prototype.play as jasmine.Spy;
+    let state: DocumentVisibilityState = 'hidden';
+    spyOnProperty(document, 'visibilityState', 'get').and.callFake(() => state);
+    spyOnProperty(document, 'hidden', 'get').and.callFake(() => state === 'hidden');
+    play.and.returnValue(Promise.reject(new DOMException('Bloqueado', 'NotAllowedError')));
+    component['localPlayRequested'] = true;
+    component['playAudio']();
+    tick();
+
+    expect(component.error).toBe('');
+    expect(component['localPlayRequested']).toBeTrue();
+
+    play.and.returnValue(Promise.resolve());
+    state = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    tick();
+
+    expect(play).toHaveBeenCalled();
+    expect(component.error).toBe('');
+  }));
+
+  it('reuses the embedded YouTube player when advancing through a YouTube queue', () => {
+    const secondYoutube: YoutubeQueueTrack = {
+      source: 'youtube', id: 'abcdefghijk', title: 'Segundo vídeo', artist: 'Canal', duration: 120
+    };
+    select([youtubeTrack, secondYoutube]);
+    const loadVideoById = jasmine.createSpy('loadVideoById');
+    const destroy = jasmine.createSpy('destroy');
+    component.youtubeEmbed = component['sanitizer'].bypassSecurityTrustResourceUrl(
+      'https://www.youtube-nocookie.com/embed/' + youtubeTrack.id);
+    component['youtubeReady'] = true;
+    component['youtubePlayer'] = {
+      getCurrentTime: () => 0, getVolume: () => 100, isMuted: () => false,
+      setVolume: () => {}, mute: () => {}, unMute: () => {}, playVideo: () => {}, pauseVideo: () => {},
+      seekTo: () => {}, destroy, loadVideoById, getPlayerState: () => 1
+    };
+
+    player.skip(1);
+    fixture.detectChanges();
+
+    expect(loadVideoById).toHaveBeenCalledWith(secondYoutube.id, 0);
+    expect(destroy).not.toHaveBeenCalled();
+    expect(player.queue?.index).toBe(1);
+    expect(mediaSession.playbackState).toBe('playing');
+    if (typeof MediaMetadata !== 'undefined') {
+      expect(mediaSession.metadata?.title).toBe('Segundo vídeo');
+    }
+  });
+
+  it('advances an embedded YouTube track when its end event was missed while hidden', () => {
+    const secondYoutube: YoutubeQueueTrack = {
+      source: 'youtube', id: 'abcdefghijk', title: 'Segundo vídeo', artist: 'Canal', duration: 120
+    };
+    select([youtubeTrack, secondYoutube]);
+    const loadVideoById = jasmine.createSpy('loadVideoById');
+    component.youtubeEmbed = component['sanitizer'].bypassSecurityTrustResourceUrl(
+      'https://www.youtube-nocookie.com/embed/' + youtubeTrack.id);
+    component['youtubeReady'] = true;
+    component['youtubePlayRequested'] = true;
+    component['youtubeStartedPlaybackId'] = player.queue?.playbackId;
+    component['youtubePlayer'] = {
+      getCurrentTime: () => 0, getVolume: () => 100, isMuted: () => false,
+      setVolume: () => {}, mute: () => {}, unMute: () => {}, playVideo: () => {}, pauseVideo: () => {},
+      seekTo: () => {}, destroy: () => {}, loadVideoById, getPlayerState: () => 0
+    };
+    spyOnProperty(document, 'visibilityState', 'get').and.returnValue('visible');
+
+    component['savePositionWhenHidden']();
+    fixture.detectChanges();
+
+    expect(player.queue?.index).toBe(1);
+    expect(loadVideoById).toHaveBeenCalledWith(secondYoutube.id, 0);
+  });
+
   it('publishes embedded YouTube playback to the system Media Session', () => {
     select([youtubeTrack]);
     component.youtubeReady = true;

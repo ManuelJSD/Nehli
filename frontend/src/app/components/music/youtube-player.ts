@@ -2,6 +2,8 @@ export interface YoutubePlayer {
   destroy(): void;
   playVideo(): void;
   pauseVideo(): void;
+  loadVideoById?(videoId: string, startSeconds?: number): void;
+  getPlayerState?(): number;
   getCurrentTime(): number;
   getVolume(): number;
   setVolume(volume: number): void;

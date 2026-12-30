@@ -5,7 +5,7 @@
     <button class="icon-button" type="button" (click)="player.dismissYoutube()" aria-label="Cerrar vídeo"><i class="pi pi-times" aria-hidden="true"></i></button>
   </header>
   @if (youtubeEmbed; as embed) {
-    @for (id of [selected?.playbackId]; track id) {
+    @for (key of [youtubeIframeKey]; track key) {
       <div>
         <iframe #youtubeFrame [src]="embed" [title]="'YouTube · ' + current.title"
               referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>
@@ -281,9 +281,9 @@
   </section>
 
   <audio #audio hidden preload="none" crossorigin="use-credentials"
-         (waiting)="onAudioWaiting()" (playing)="onAudioPlaying()" (pause)="onAudioPause()" (timeupdate)="syncAudio()" (seeked)="syncAudio(true)"
+         (waiting)="onAudioWaiting()" (playing)="onAudioPlaying()" (pause)="onAudioPause()" (timeupdate)="onAudioTimeUpdate()" (seeked)="syncAudio(true)"
          (loadedmetadata)="onAudioMetadata()" (progress)="syncAudio()" (volumechange)="onAudioVolume()"
-         (ended)="onLocalEnded()" (error)="onMediaError()"></audio>
+         (ended)="onAudioEnded()" (error)="onMediaError()"></audio>
 </div>
 <aside *ngIf="skipNotice || error" class="player-toast" [class.has-error]="!!error"
        role="alert" aria-live="assertive" aria-atomic="true">
