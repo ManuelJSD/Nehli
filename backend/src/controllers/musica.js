@@ -25,6 +25,7 @@ let activeConversions = 0;
 let artworkQueue = Promise.resolve();
 let lookingUpArtwork;
 const onlineChoices = new Map();
+const trackArtworkKey = id => 'track:' + id;
 const retryArtworkAfter = new Map();
 const artworkState = { total: 0, done: 0, failed: 0 };
 const artworkWorkers = 3;
@@ -325,9 +326,13 @@ async function getCatalog(req, res) {
     const summary = req.query?.summary === '1';
     const albums = (catalog?.summaries || []).map(album => {
         const { tracks, ...rest } = album;
+        const enrichedTracks = tracks.map(track => {
+            const trackChoice = onlineChoices.get(trackArtworkKey(track.id));
+            return trackChoice ? { ...track, artworkId: track.id, artworkVersion: trackChoice.id } : track;
+        });
         return {
             ...rest, trackCount: tracks.length,
-            ...(summary ? {} : { tracks }),
+            ...(summary ? {} : { tracks: enrichedTracks }),
             hasLocalArtwork: album.hasArtwork, hasArtwork: album.hasArtwork || onlineChoices.has(album.id),
             artworkVersion: onlineChoices.get(album.id)?.id
         };
@@ -353,9 +358,11 @@ async function getCatalogTracks(req, res) {
         const artworkVersion = onlineChoices.get(album.id)?.id;
         for (const track of album.tracks) {
             if (total >= offset && rows.length < limit) {
+                const trackChoice = onlineChoices.get(trackArtworkKey(track.id));
                 rows.push({
-                    ...track, albumId: album.id, artworkId: track.artworkId ?? (hasArtwork ? album.id : undefined),
-                    artworkVersion
+                    ...track, albumId: album.id,
+                    artworkId: trackChoice ? track.id : track.artworkId ?? (hasArtwork ? album.id : undefined),
+                    artworkVersion: trackChoice?.id ?? artworkVersion
                 });
             }
             total++;
@@ -389,7 +396,8 @@ async function lyricsInfo(id) {
 async function searchArtwork(req, res) {
     await restoreIndex;
     const album = catalog?.albums.get(req.params.id);
-    if (!album) return res.sendStatus(404);
+    const trackRow = catalog?.tracks.get(req.params.id);
+    if (!album && !trackRow) return res.sendStatus(404);
     const { artist, title, track } = req.query;
     if (typeof artist !== 'string' || typeof title !== 'string' || !artist.trim() || !title.trim() ||
         artist.length > 200 || title.length > 200 || !['0', '1'].includes(track)) return res.sendStatus(400);
@@ -399,11 +407,12 @@ async function searchArtwork(req, res) {
 async function selectArtwork(req, res) {
     await Promise.all([restoreIndex, restoreArtwork]);
     const album = catalog?.albums.get(req.params.id);
-    if (!album) return res.sendStatus(404);
+    const trackRow = catalog?.tracks.get(req.params.id);
+    if (!album && !trackRow) return res.sendStatus(404);
     const { kind, id } = req.body || {};
     if (!onlineArt.validChoice(kind, id)) return res.sendStatus(400);
     if (!(await onlineArt.cover(kind, id))) return res.status(422).json({ message: 'Esa edición no tiene portada disponible.' });
-    await rememberArtwork(album.id, { kind, id, manual: true });
+    await rememberArtwork(trackRow ? trackArtworkKey(trackRow.track.id) : album.id, { kind, id, manual: true });
     res.json({ hasArtwork: true, artworkVersion: id });
 }
 
@@ -428,8 +437,9 @@ async function findYouTubeTrack(videoId) {
 async function sendArtwork(req, res, next) {
     try {
         const album = catalog?.albums.get(req.params.id);
+        const trackRow = catalog?.tracks.get(req.params.id);
         await restoreArtwork;
-        const choice = album && onlineChoices.get(album.id);
+        const choice = (trackRow && onlineChoices.get(trackArtworkKey(trackRow.track.id))) || (album && onlineChoices.get(album.id));
         if (choice?.manual) {
             const bytes = await onlineArt.cover(choice.kind, choice.id).catch(() => undefined);
             if (res.destroyed) return;
@@ -443,7 +453,7 @@ async function sendArtwork(req, res, next) {
             }
         }
 
-        const row = album?.embedded || catalog?.tracks.get(req.params.id);
+        const row = album?.embedded || trackRow;
         if (row?.embedded === undefined) {
             const bytes = choice && !choice.manual && await onlineArt.cover(choice.kind, choice.id);
             if (!res.destroyed) return bytes ? res.type(onlineArt.imageType(bytes)).send(bytes) : res.sendStatus(404);

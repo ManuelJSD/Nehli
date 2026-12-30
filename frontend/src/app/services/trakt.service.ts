@@ -62,6 +62,7 @@ export interface TraktDismissalItem {
   poster: string | null;
 }
 export interface TraktCalendarItem {
+  type?: TraktKind;
   id: number;
   title: string;
   year: number | null;
@@ -161,8 +162,8 @@ export class TraktService {
   statistics(timezone: string) {
     return this.http.get<TraktStatistics>(this.url + '/statistics', { params: { timezone } });
   }
-  calendar(type: TraktKind, start: string) {
-    return this.http.get<{ items: TraktCalendarItem[] }>(this.url + '/calendar/' + type, { params: { start } });
+  calendar(type: TraktKind, start: string, days = 7) {
+    return this.http.get<{ items: TraktCalendarItem[] }>(this.url + '/calendar/' + type, { params: { start, days } });
   }
   discover(type: TraktKind, chart: TraktChart, page: number, query = '', filters: Record<string, string | number> = {}) {
     return this.http.get<{

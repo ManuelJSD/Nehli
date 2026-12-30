@@ -123,6 +123,7 @@ export class MusicComponent implements OnInit, OnDestroy {
   coverArtist = '';
   coverTitle = '';
   coverIsTrack = false;
+  coverTarget: 'album' | 'track' = 'album';
   coverChoices?: MusicArtworkCandidate[];
   coverBusy = false;
   coverError = '';
@@ -511,10 +512,22 @@ export class MusicComponent implements OnInit, OnDestroy {
 
   openCoverSearch(album: MusicAlbum): void {
     this.coverAlbumId = album.id;
+    this.coverTarget = 'album';
     this.coverIsTrack = album.tracks.length === 1 && album.title === 'Sin álbum';
     const track = this.coverIsTrack ? album.tracks[0] : undefined;
     this.coverArtist = track?.artist || album.artist;
     this.coverTitle = track?.title || album.title;
+    this.coverChoices = undefined;
+    this.coverError = '';
+    this.coverDialog.nativeElement.showModal();
+  }
+
+  openTrackCoverSearch(track: MusicTrack): void {
+    this.coverAlbumId = track.id;
+    this.coverTarget = 'track';
+    this.coverIsTrack = true;
+    this.coverArtist = track.artist || '';
+    this.coverTitle = track.title;
     this.coverChoices = undefined;
     this.coverError = '';
     this.coverDialog.nativeElement.showModal();

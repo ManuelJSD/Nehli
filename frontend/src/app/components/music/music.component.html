@@ -606,7 +606,7 @@
               </button>
               <button *ngIf="login.isAdmin()" type="button" class="music-button cover-search"
                       (click)="openCoverSearch(selected)">
-                <i class="pi pi-image" aria-hidden="true"></i> Buscar portada
+                <i class="pi pi-image" aria-hidden="true"></i> Buscar portada del álbum
               </button>
             </div>
           </div>
@@ -731,8 +731,8 @@
         (cancel)="coverBusy && $event.preventDefault()">
   <header class="dialog-head">
     <div>
-      <p class="eyebrow">Administración</p>
-      <h2 id="cover-dialog-title">Buscar portada</h2>
+      <p class="eyebrow">Imagen para {{ coverTarget === 'track' ? 'esta canción' : 'este álbum' }}</p>
+      <h2 id="cover-dialog-title">Buscar {{ coverTarget === 'track' ? 'portada de canción' : 'portada de álbum' }}</h2>
     </div>
     <button class="icon-close" type="button" [disabled]="coverBusy" (click)="coverDialog.close()" aria-label="Cerrar">
       <i class="pi pi-times" aria-hidden="true"></i>
@@ -776,6 +776,10 @@
        class="music-track-popover track-actions" aria-label="Acciones de pista">
     <ng-template ngMenuContent>
       <div class="track-actions-list" *ngIf="track">
+        <button *ngIf="login.isAdmin() && !isYoutube(track)" ngMenuItem value="artwork" class="music-button" type="button"
+                (click)="trigger.close(); openTrackCoverSearch(track)">
+          <i class="pi pi-image" aria-hidden="true"></i> Buscar imagen para esta canción
+        </button>
         <button ngMenuItem value="favorite" class="music-button" type="button" (click)="toggleFavorite(track)">
           <i class="pi" [ngClass]="isFavorite(track) ? 'pi-heart-fill' : 'pi-heart'" aria-hidden="true"></i>
           {{ isFavorite(track) ? 'Quitar de favoritos' : 'Añadir a favoritos' }}

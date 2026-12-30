@@ -200,8 +200,9 @@ router.get('/statistics', writes, async (req, res) => {
 router.get('/calendar/:type', writes, async (req, res) => {
     const { type } = req.params;
     const { start } = req.query;
+    const days = req.query.days === undefined ? 7 : Number(req.query.days);
     const date = typeof start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(start) ? new Date(start + 'T00:00:00Z') : null;
-    if (!['show', 'movie'].includes(type) || !date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== start) {
+    if (!['show', 'movie'].includes(type) || !Number.isInteger(days) || days < 1 || days > 31 || !date || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== start) {
         return res.sendStatus(400);
     }
 
@@ -213,10 +214,10 @@ router.get('/calendar/:type', writes, async (req, res) => {
             token = await oauth.accessToken(config, req.user.id);
             if (!token) return res.status(409).json({ message: 'Vincula tu cuenta de Trakt para ver los próximos episodios de tus series.' });
         }
-        // Include both adjacent UTC dates so clients can filter the seven days in their own time zone.
-        date.setUTCDate(date.getUTCDate() - 1);
-        const path = type === 'show' ? '/calendars/my/shows/' + date.toISOString().slice(0, 10) + '/9' :
-            '/calendars/all/movies/' + start + '/7';
+        // Include the prior UTC date and a one day buffer for timezone filtering.
+        if (type === 'show') date.setUTCDate(date.getUTCDate() - 1);
+        const path = type === 'show' ? '/calendars/my/shows/' + date.toISOString().slice(0, 10) + '/' + (days + 2) :
+            '/calendars/all/movies/' + start + '/' + days;
         const rows = await (await traktRequest(config, token, path)).json();
         const items = new Map();
         for (const row of rows) {

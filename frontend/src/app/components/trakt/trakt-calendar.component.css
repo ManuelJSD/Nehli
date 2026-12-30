@@ -4,6 +4,9 @@
   flex-wrap: wrap;
   gap: .55rem;
 }
+.calendar-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-block-end: 1rem; }
+.calendar-toolbar .filters { margin: 0; }
+.date-controls { margin-block-end: 1.25rem; }
 .calendar-controls { justify-content: space-between; margin-block-end: 1.6rem; }
 .calendar-controls .filters { margin: 0; }
 .date-range { color: #dce9ff; font-variant-numeric: tabular-nums; }
@@ -27,3 +30,16 @@
 .calendar-copy h3 { margin: 0; font-size: 1rem; }
 .calendar-copy p { margin: .2rem 0 0; color: var(--cinema-muted); font-size: .88rem; }
 .calendar-copy strong { margin-inline-end: .3rem; color: #dce9ff; }
+.calendar-time { flex: 0 0 4.25rem; color: var(--cinema-accent); font-size: .86rem; }
+.calendar-kind { display: inline-block; margin-block-end: .2rem; color: var(--cinema-accent); font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.calendar-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-block-start: .7rem; }
+.calendar-actions .action { min-height: 2.25rem; padding: .35rem .65rem; font-size: .85rem; }
+.calendar-message { padding: .65rem .8rem; border-inline-start: 3px solid var(--cinema-accent); background: var(--cinema-panel); }
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; margin-block: 1rem 1.5rem; }
+.month-weekday { padding: .4rem 0; color: var(--cinema-muted); text-align: center; font-size: .82rem; }
+.month-day, .month-blank { min-height: 3.5rem; }
+.month-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: .45rem; padding: .5rem .25rem; border: 1px solid var(--cinema-border); border-radius: .55rem; background: var(--cinema-panel); color: var(--neh-text); font: inherit; cursor: pointer; }
+.month-day[aria-pressed="true"] { border-color: var(--cinema-accent); box-shadow: inset 0 0 0 1px var(--cinema-accent); }
+.month-day.has-events { font-weight: 700; }
+.month-dot { width: .45rem; height: .45rem; border-radius: 50%; background: var(--cinema-accent); }
+@media (max-width: 38rem) { .calendar-toolbar { align-items: flex-start; flex-direction: column; } .calendar-entries li { align-items: flex-start; gap: .55rem; } .calendar-time { flex-basis: 3.6rem; } .month-day, .month-blank { min-height: 2.8rem; } }
