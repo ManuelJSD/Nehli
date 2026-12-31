@@ -109,30 +109,6 @@ export class NavbarComponent implements OnDestroy {
           },
         ]
       },
-      {
-        label: 'Enlaces de interés',
-        icon: 'pi pi-link',
-        items: [
-          {
-            label: 'FilmAffinity',
-            icon: 'pi pi-star',
-            url: 'https://www.filmaffinity.com',
-            target: '_blank'
-          },
-          {
-            label: 'MyAnimeList',
-            icon: 'pi pi-list',
-            url: 'https://myanimelist.net',
-            target: '_blank'
-          },
-          {
-            label: 'YouTube',
-            icon: 'pi pi-youtube',
-            url: 'https://www.youtube.com',
-            target: '_blank'
-          },
-        ]
-      },
     ];
     this.musicRequest = this.music.access().subscribe({
       next: ({ allowed }) => {

@@ -152,6 +152,15 @@ const server = http.createServer(async (req,res) => {
         heardYoutubeIds:[]
       });
       if(p === '/api/musica/access') return json(res,{allowed:true});
+      if(p === '/api/iptv/sources') return json(res,{sources:[{
+        id:'lista-demo',name:'Canales de demostración',updatedAt:'2026-12-30T12:00:00.000Z',refreshable:false,
+        channels:[
+          ['nehli-1','Nehli Uno','General'],['nehli-2','Nehli Cultura','Cultura'],['nehli-3','Nehli Noticias','Noticias'],
+          ['nehli-4','Nehli Cine','Cine'],['nehli-5','Nehli Series','Series'],['nehli-6','Nehli Ciencia','Documentales'],
+          ['nehli-7','Nehli Música','Música'],['nehli-8','Nehli Infantil','Infantil'],['nehli-9','Nehli Deportes','Deportes'],
+          ['nehli-10','Nehli Mundo','Internacional'],['nehli-11','Nehli Archivo','Cultura']
+        ].map(([id,name,group])=>({id,name,group,logo:null,tvgId:'',url:'https://example.com/demo.m3u8'}))
+      }]});
       if(p === '/api/viewing') return json(res,{autoplay:true,watchlist:[]});
       if(p === '/api/progress') return json(res,[]);
       if(p === '/api/trakt/status' || p === '/api/mal/status') return json(res,{available:false,connected:false});

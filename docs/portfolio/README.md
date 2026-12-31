@@ -14,7 +14,7 @@ cd ..
 node docs/portfolio/demo.mjs
 ```
 
-Abre http://127.0.0.1:4178/nehli/browser. Puedes navegar por Música, Explorar anime y Explorar cine y series. Para detener la demo, pulsa Ctrl+C.
+Abre http://127.0.0.1:4178/nehli/browser. Puedes navegar por Música, TV en directo, Explorar anime y Explorar cine y series. La sección de TV usa una lista de canales ficticia para mostrar la interfaz; no reproduce emisiones. Para detener la demo, pulsa Ctrl+C.
 
 ## Regenerar las capturas
 
@@ -31,7 +31,7 @@ $env:NEHLI_BROWSER = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.e
 node docs/portfolio/capturar.mjs
 ```
 
-Las imágenes se guardan en esta carpeta. `NEHLI_DEMO_PORT` permite cambiar el puerto del servidor y `NEHLI_DEMO_URL` permite indicar su URL base al capturador.
+Las imágenes se guardan en esta carpeta. El capturador regenera todas las capturas del README, incluida TV en directo. `NEHLI_DEMO_PORT` permite cambiar el puerto del servidor y `NEHLI_DEMO_URL` permite indicar su URL base al capturador.
 
 ## Contenido
 

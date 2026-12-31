@@ -27,7 +27,7 @@ try {
   await send('Runtime.enable');
   await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
-  const pages=[['biblioteca','browser','Biblioteca'],['musica','musica','Música'],['anime','anime/explorar','Explorar anime'],['cine','cine-y-series/descubrir','Explorar cine y series']];
+  const pages=[['biblioteca','browser','Biblioteca'],['musica','musica','Música'],['anime','anime/explorar','Explorar anime'],['cine','cine-y-series/descubrir','Explorar cine y series'],['television','iptv','TV en directo']];
   for(const [name,route,heading] of pages) {
     await send('Page.navigate',{url:(process.env.NEHLI_DEMO_URL || 'http://127.0.0.1:4178')+'/nehli/'+route});
     let ready=false;

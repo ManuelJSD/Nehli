@@ -58,6 +58,10 @@ Capturas de la interfaz de Nehli con una biblioteca ficticia y portadas gráfica
     <td width="50%"><img src="docs/portfolio/anime.png" alt="Explorador de anime con ideas de búsqueda"><br><strong>Explorar anime</strong></td>
     <td width="50%"><img src="docs/portfolio/cine.png" alt="Explorador de cine y series con filtros"><br><strong>Explorar cine y series</strong></td>
   </tr>
+  <tr>
+    <td width="50%"><img src="docs/portfolio/television.png" alt="Sección de TV en directo con una lista de canales"><br><strong>TV en directo</strong></td>
+    <td width="50%"></td>
+  </tr>
 </table>
 
 [Cómo reproducir la demo y las capturas](docs/portfolio/README.md)
