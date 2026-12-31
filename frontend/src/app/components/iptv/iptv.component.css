@@ -1,0 +1,113 @@
+:host { display: block; }
+.iptv-page { width: min(100% - 2rem, 86rem); margin: clamp(1.25rem, 4vw, 3rem) auto; color: var(--neh-text); }
+.iptv-heading, .panel-heading, .player-title { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.iptv-heading { margin-block-end: 1.4rem; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--neh-border); border-radius: 1rem; background: linear-gradient(120deg, #18283f, #14233a); }
+.eyebrow { margin: 0 0 .35rem; color: var(--neh-highlight); font-size: .76rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.iptv-heading h1 { margin: 0; font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.04em; }
+.iptv-heading p:last-child { margin: .4rem 0 0; color: var(--neh-text-muted); }
+.channel-count, .live-badge { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; }
+.channel-count { padding: .5rem .75rem; border: 1px solid var(--neh-border); border-radius: 999px; background: #101c2c; }
+.iptv-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(18rem, .85fr); align-items: start; gap: 1rem; }
+.panel, .iptv-player-panel { min-width: 0; border: 1px solid var(--neh-border); border-radius: .9rem; background: var(--neh-panel); }
+.iptv-player-panel { overflow: hidden; padding: 1rem; }
+.player-title { margin-block-end: .8rem; }
+.player-title h2, .panel-heading h2 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.player-meta { margin: .3rem 0 0; color: var(--neh-text-muted); font-size: .88rem; }
+.live-badge { color: #ff9a90; font-size: .75rem; font-weight: 800; letter-spacing: .06em; }
+.live-badge i { width: .5rem; height: .5rem; border-radius: 50%; background: #f04e45; box-shadow: 0 0 .55rem #f04e45; }
+.iptv-video { width: 100%; aspect-ratio: 16 / 9; background: #05080e; }
+/* Match Video.js' controls to Nehli's dark panels and blue accent. */
+:host ::ng-deep .iptv-video.video-js {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--neh-border);
+  border-radius: .65rem;
+  background: #05080e;
+  color: var(--neh-text);
+  font-family: inherit;
+}
+:host ::ng-deep .iptv-video .vjs-control-bar {
+  height: 3rem;
+  padding: 0 .35rem;
+  background: linear-gradient(0deg, rgba(7, 13, 23, .96), rgba(13, 23, 38, .82));
+  color: var(--neh-text);
+}
+:host ::ng-deep .iptv-video .vjs-button > .vjs-icon-placeholder::before { line-height: 3rem; }
+:host ::ng-deep .iptv-video .vjs-button:hover,
+:host ::ng-deep .iptv-video .vjs-button:focus { color: var(--neh-highlight); }
+:host ::ng-deep .iptv-video .vjs-play-progress,
+:host ::ng-deep .iptv-video .vjs-volume-level { background: var(--neh-highlight); }
+:host ::ng-deep .iptv-video .vjs-play-progress::before { color: var(--neh-highlight); }
+:host ::ng-deep .iptv-video .vjs-load-progress,
+:host ::ng-deep .iptv-video .vjs-load-progress div { background: rgba(169, 204, 255, .28); }
+:host ::ng-deep .iptv-video .vjs-big-play-button {
+  top: 50%;
+  left: 50%;
+  width: 4.25rem;
+  height: 4.25rem;
+  margin: -2.125rem 0 0 -2.125rem;
+  border: 1px solid rgba(169, 204, 255, .7);
+  border-radius: 50%;
+  background: rgba(17, 28, 44, .82);
+  color: var(--neh-highlight);
+  line-height: 4.1rem;
+  transition: background .18s ease, transform .18s ease;
+}
+:host ::ng-deep .iptv-video.video-js:hover .vjs-big-play-button {
+  background: rgba(25, 40, 60, .96);
+  transform: scale(1.05);
+}
+:host ::ng-deep .iptv-video .vjs-menu-content {
+  border: 1px solid var(--neh-border);
+  border-radius: .5rem;
+  background: #111c2c;
+  color: var(--neh-text);
+}
+:host ::ng-deep .iptv-video .vjs-menu li:hover,
+:host ::ng-deep .iptv-video .vjs-menu li:focus,
+:host ::ng-deep .iptv-video .vjs-menu li.vjs-selected { background: #19283c; color: var(--neh-highlight); }
+.iptv-video:focus-visible { outline: 2px solid var(--neh-highlight); outline-offset: 3px; }
+.player-hint, .iptv-state { margin: .75rem 0 0; color: var(--neh-text-muted); }
+.iptv-channels { max-height: 44rem; overflow: hidden; padding: .9rem; }
+.panel-heading { margin-block-end: .8rem; }
+.icon-button { display: grid; width: 2.45rem; height: 2.45rem; place-items: center; border: 1px solid var(--neh-border); border-radius: .55rem; background: var(--neh-panel-raised); color: var(--neh-text); cursor: pointer; }
+.icon-button:disabled { opacity: .55; }
+.channel-filters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(8rem, .7fr); gap: .5rem; margin-block-end: .7rem; }
+.search-box { display: flex; align-items: center; gap: .5rem; min-width: 0; padding: .45rem .65rem; border: 1px solid var(--neh-border); border-radius: .55rem; background: #101c2c; color: var(--neh-text-muted); }
+.search-box input, .channel-filters select, .source-form input:not([type=file]) { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--neh-text); font: inherit; }
+.channel-filters select { padding: .5rem; border: 1px solid var(--neh-border); border-radius: .55rem; background: #101c2c; }
+.channel-list, .source-list { max-height: 34rem; overflow: auto; margin: 0; padding: 0; list-style: none; }
+.channel-list li + li { margin-block-start: .25rem; }
+.channel-button { display: flex; align-items: center; gap: .7rem; width: 100%; min-width: 0; padding: .55rem; border: 1px solid transparent; border-radius: .6rem; background: transparent; color: var(--neh-text); text-align: start; cursor: pointer; }
+.channel-button:hover { background: var(--neh-panel-raised); }
+.channel-button.active { border-color: var(--neh-highlight); background: color-mix(in srgb, var(--neh-highlight) 12%, var(--neh-panel-raised)); }
+.channel-logo { display: grid; flex: 0 0 2.65rem; width: 2.65rem; height: 2.65rem; place-items: center; overflow: hidden; border-radius: .45rem; background: #101c2c; color: var(--neh-highlight); }
+.channel-logo img { width: 100%; height: 100%; object-fit: contain; }
+.channel-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: .15rem; }
+.channel-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-copy small { overflow: hidden; color: var(--neh-text-muted); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
+.channel-play { color: var(--neh-highlight); }
+.iptv-manage { margin-block-start: 1rem; padding: .9rem 1rem; }
+.iptv-manage summary { cursor: pointer; font-weight: 700; }
+.iptv-manage summary .pi { margin-inline-end: .4rem; color: var(--neh-highlight); }
+.manage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-block-start: 1rem; }
+.source-form { display: grid; align-content: start; gap: .55rem; padding: .9rem; border: 1px solid var(--neh-border); border-radius: .7rem; background: var(--neh-panel-raised); }
+.source-form h2 { margin: 0; font-size: 1rem; }
+.source-form p { margin: 0; color: var(--neh-text-muted); font-size: .9rem; }
+.source-form label { display: grid; gap: .3rem; color: var(--neh-text-muted); font-size: .87rem; }
+.source-form input:not([type=file]) { padding: .55rem .65rem; border: 1px solid var(--neh-border); border-radius: .45rem; background: #101c2c; }
+.iptv-button, .file-picker { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: 2.35rem; padding: .45rem .7rem; border: 1px solid var(--neh-border); border-radius: .5rem; background: #101c2c; color: var(--neh-text); font: inherit; text-decoration: none; cursor: pointer; }
+.iptv-button.primary { border-color: var(--neh-highlight); background: var(--neh-highlight); color: #10223c; font-weight: 700; }
+.iptv-button.danger { color: #ffc1ba; }
+.iptv-button:disabled, .file-picker:has(input:disabled) { opacity: .55; cursor: default; }
+.file-picker input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+.source-list { margin-block-start: .8rem; }
+.source-list li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .6rem 0; border-block-start: 1px solid var(--neh-border); }
+.source-list li > span { display: flex; min-width: 0; flex-direction: column; gap: .12rem; }
+.source-list small { color: var(--neh-text-muted); }
+.source-list li > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+.iptv-notice { margin: .7rem 0; padding: .7rem .85rem; border-inline-start: 3px solid var(--neh-highlight); border-radius: .25rem; background: var(--neh-panel); }
+.iptv-notice.error { border-color: #e8867d; color: #ffc1ba; }
+@media (max-width: 58rem) { .iptv-layout { grid-template-columns: minmax(0, 1fr); } .iptv-channels { max-height: none; } }
+@media (max-width: 42rem) { .iptv-heading { align-items: flex-start; flex-direction: column; } .manage-grid { grid-template-columns: minmax(0, 1fr); } .channel-filters { grid-template-columns: minmax(0, 1fr); } .source-list li { align-items: flex-start; flex-direction: column; } }

@@ -67,6 +67,7 @@ export class NavbarComponent implements OnDestroy {
         routerLink: '/browser'
       },
       musicItem,
+      { label: 'TV en directo', icon: 'pi pi-desktop', routerLink: '/iptv' },
       {
         label: 'Explorar cine y series',
         icon: 'pi pi-video',

@@ -1,0 +1,94 @@
+<main class="iptv-page" aria-labelledby="iptv-heading">
+  <header class="iptv-heading">
+    <div>
+      <p class="eyebrow">Televisión</p>
+      <h1 id="iptv-heading">TV en directo</h1>
+      <p>Reúne tus canales favoritos desde listas M3U.</p>
+    </div>
+    <span class="channel-count"><i class="pi pi-sitemap" aria-hidden="true"></i> {{ entries.length }} canales</span>
+  </header>
+
+  <p *ngIf="message" class="iptv-notice" role="status">{{ message }}</p>
+  <p *ngIf="error" class="iptv-notice error" role="alert">{{ error }}</p>
+
+  <section class="iptv-layout" aria-label="Canales y reproducción">
+    <section class="iptv-player-panel" aria-labelledby="player-heading">
+      <div class="player-title">
+        <div>
+          <p class="eyebrow">Ahora en directo</p>
+          <h2 id="player-heading">{{ selected?.name || 'Elige un canal' }}</h2>
+          <p *ngIf="selected" class="player-meta">{{ selected.group }} · {{ selected.sourceName }}</p>
+        </div>
+        <span *ngIf="selected" class="live-badge"><i aria-hidden="true"></i> EN VIVO</span>
+      </div>
+      <video #video class="video-js vjs-big-play-centered iptv-video" playsinline></video>
+      <p *ngIf="playbackError" class="iptv-notice error" role="alert">{{ playbackError }}</p>
+      <p *ngIf="!selected" class="player-hint">Selecciona un canal de la lista para empezar a verlo.</p>
+    </section>
+
+    <section class="iptv-channels panel" aria-labelledby="channels-heading">
+      <header class="panel-heading">
+        <div><p class="eyebrow">Tus listas</p><h2 id="channels-heading">Canales</h2></div>
+        <button class="icon-button" type="button" aria-label="Actualizar listas" [disabled]="loading" (click)="load()">
+          <i class="pi pi-refresh" aria-hidden="true"></i>
+        </button>
+      </header>
+      <div class="channel-filters">
+        <label class="search-box"><i class="pi pi-search" aria-hidden="true"></i><span class="sr-only">Buscar canales</span>
+          <input type="search" [(ngModel)]="search" placeholder="Buscar canal o lista">
+        </label>
+        <label class="sr-only" for="iptv-group">Filtrar por grupo</label>
+        <select id="iptv-group" [(ngModel)]="selectedGroup">
+          <option value="">Todos los grupos</option>
+          <option *ngFor="let group of groups" [value]="group">{{ group }}</option>
+        </select>
+      </div>
+      <p *ngIf="loading" class="iptv-state" role="status">Cargando canales…</p>
+      <p *ngIf="!loading && !entries.length" class="iptv-state">Aún no has añadido ninguna lista M3U.</p>
+      <p *ngIf="!loading && entries.length && !visibleChannels.length" class="iptv-state">No hay canales que coincidan.</p>
+      <ul class="channel-list" *ngIf="visibleChannels.length">
+        <li *ngFor="let channel of visibleChannels; trackBy: trackByChannel">
+          <button type="button" class="channel-button" [class.active]="selected?.id === channel.id"
+                  [attr.aria-current]="selected?.id === channel.id ? 'true' : null" (click)="play(channel)">
+            <span class="channel-logo">
+              <img *ngIf="channel.logo && !logoErrors.has(channel.id)" [src]="channel.logo" alt="" loading="lazy" (error)="markLogoError(channel)">
+              <i *ngIf="!channel.logo || logoErrors.has(channel.id)" class="pi pi-play" aria-hidden="true"></i>
+            </span>
+            <span class="channel-copy"><strong>{{ channel.name }}</strong><small>{{ channel.group }} · {{ channel.sourceName }}</small></span>
+            <i class="pi pi-play-circle channel-play" aria-hidden="true"></i>
+          </button>
+        </li>
+      </ul>
+    </section>
+  </section>
+
+  <details class="iptv-manage panel">
+    <summary><i class="pi pi-cog" aria-hidden="true"></i> Gestionar listas M3U</summary>
+    <div class="manage-grid">
+      <form class="source-form" (ngSubmit)="addUrl()">
+        <h2>Añadir lista por URL</h2>
+        <label>Nombre de la lista<input name="sourceName" [(ngModel)]="sourceName" maxlength="120" required placeholder="Por ejemplo, Canales favoritos"></label>
+        <label>URL M3U<input name="sourceUrl" [(ngModel)]="sourceUrl" type="url" maxlength="4096" required placeholder="https://…/playlist.m3u"></label>
+        <button class="iptv-button primary" type="submit" [disabled]="busy || !sourceName.trim() || !sourceUrl.trim()">
+          <i class="pi pi-plus" aria-hidden="true"></i> {{ busy ? 'Cargando…' : 'Añadir URL' }}
+        </button>
+      </form>
+      <div class="source-form">
+        <h2>Importar archivo M3U</h2>
+        <p>El archivo se importa en Nehli; puedes añadir listas .m3u y .m3u8.</p>
+        <label class="file-picker"><i class="pi pi-upload" aria-hidden="true"></i> Elegir archivo
+          <input type="file" accept=".m3u,.m3u8,.txt,audio/x-mpegurl,application/vnd.apple.mpegurl" [disabled]="busy" (change)="importFile($event)">
+        </label>
+      </div>
+    </div>
+    <ul class="source-list" *ngIf="sources.length">
+      <li *ngFor="let source of sources">
+        <span><strong>{{ source.name }}</strong><small>{{ source.channels.length }} canales</small></span>
+        <div>
+          <button *ngIf="source.refreshable" class="iptv-button" type="button" [disabled]="busy" (click)="refresh(source)"><i class="pi pi-refresh" aria-hidden="true"></i> Actualizar</button>
+          <button class="iptv-button danger" type="button" [disabled]="busy" (click)="remove(source)"><i class="pi pi-trash" aria-hidden="true"></i> Eliminar</button>
+        </div>
+      </li>
+    </ul>
+  </details>
+</main>

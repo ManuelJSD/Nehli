@@ -88,6 +88,11 @@ const routes: Routes = [
     canActivate: [AuthGuard]
   },
   {
+    path: 'iptv',
+    loadComponent: () => import('./components/iptv/iptv.component').then(module => module.IptvComponent),
+    canActivate: [AuthGuard]
+  },
+  {
     path: 'cine-y-series',
     redirectTo: 'cine-y-series/descubrir',
     pathMatch: 'full'
