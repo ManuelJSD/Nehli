@@ -1,4 +1,4 @@
-<nav class="p-menubar nehli-navigation" aria-label="Navegación principal">
+<nav #navigation class="p-menubar nehli-navigation" aria-label="Navegación principal">
   <a routerLink="/browser" aria-label="Nehli · Biblioteca"><img src="assets/images/logo.webp" alt="Nehli" class="navbar-logo"></a>
   <div class="navigation-links" (keydown.escape)="navigationOpen = false">
     <button type="button" class="navigation-toggle" aria-controls="navigation-items" [attr.aria-expanded]="navigationOpen" (click)="navigationOpen = !navigationOpen"><i class="pi pi-bars" aria-hidden="true"></i> Menú</button>

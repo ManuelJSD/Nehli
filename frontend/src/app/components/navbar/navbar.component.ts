@@ -22,6 +22,7 @@ interface MenuItem {
   styleUrls: ['./navbar.component.css']
 })
 export class NavbarComponent implements OnDestroy {
+  @ViewChild('navigation') private navigation!: ElementRef<HTMLElement>;
   @ViewChild('accountMenu') private menu!: ElementRef<HTMLDetailsElement>;
   @ViewChild('accountDialog') private dialog!: ElementRef<HTMLDialogElement>;
   items!: MenuItem[];
@@ -120,9 +121,13 @@ export class NavbarComponent implements OnDestroy {
   }
 
   @HostListener('document:click', ['$event'])
-  closeMenuFromOutside(event: MouseEvent): void {
+  closeMenusFromOutside(event: MouseEvent): void {
+    if (!(event.target instanceof Node)) return;
+    for (const submenu of this.navigation.nativeElement.querySelectorAll<HTMLDetailsElement>('.navigation-submenu[open]')) {
+      if (!submenu.contains(event.target)) submenu.open = false;
+    }
     const menu = this.menu.nativeElement;
-    if (menu.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
   }
 
   closeMenuWithKeyboard(event: Event): void {
